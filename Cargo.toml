@@ -1,0 +1,27 @@
+[package]
+name = "loglens"
+version = "0.1.0"
+edition = "2021"
+description = "Local multi-source log parser and timeline viewer for incident response"
+
+[dependencies]
+axum = { version = "0.7", features = ["multipart"] }
+base64 = "0.22"
+futures-util = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+csv = "1"
+sha2 = "0.10"
+imagesize = "0.13"
+chrono = "0.4"
+quick-xml = "0.31"
+maxminddb = "0.33"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rfd = "0.15"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
