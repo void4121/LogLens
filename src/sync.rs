@@ -2,7 +2,7 @@
 //!
 //! The files on disk are the truth. Every change re-reads the case first, a save names the
 //! revision it started from, and files are replaced whole so no copy ever reads half a file.
-use super::*;
+use crate::*;
 use std::{path::Path as FsPath, time::SystemTime};
 
 /// Modified time and size: a cheap way to tell that another copy replaced a file.
