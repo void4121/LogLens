@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { moveItem, playbookDraft, playbookFromDraft, draftResponse, wallClock, wallText, momentOf, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, landRings, providerNames, lookupsToSave, savedLookups, indicatorText } = require("../static/case-tools.js");
+const { moveItem, playbookDraft, playbookFromDraft, draftResponse, wallClock, wallText, momentOf, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, mapLines, providerNames, lookupsToSave, savedLookups, indicatorText } = require("../static/case-tools.js");
 
 test("a write-up is drafted from case details and findings", () => {
   const draft = draftResponse({ category: "phishing", fields: {
@@ -72,7 +72,7 @@ test("a checked indicator copies as clean lines", () => {
 });
 
 test("the built-in map has land where known cities are and sea where oceans are", () => {
-  const rings = landRings(fs.readFileSync(`${__dirname}/../assets/world-map.svg`, "utf8"));
+  const rings = mapLines(fs.readFileSync(`${__dirname}/../assets/world-map.svg`, "utf8"), "land");
   const onLand = (lon, lat) => rings.reduce((inside, ring) => ring.reduce((odd, [x1, y1], i) => {
     const [x2, y2] = ring[(i + 1) % ring.length];
     return (y1 > lat) !== (y2 > lat) && lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1 ? !odd : odd;
@@ -80,6 +80,17 @@ test("the built-in map has land where known cities are and sea where oceans are"
   const cities = { Albany: [-73.76, 42.65], Chicago: [-87.7, 41.85], Denver: [-104.99, 39.74], Madrid: [-3.7, 40.42], Moscow: [37.62, 55.75], Delhi: [77.21, 28.61], Nairobi: [36.82, -1.29], Brasilia: [-47.88, -15.79], "Alice Springs": [133.88, -23.7] };
   for (const [city, at] of Object.entries(cities)) assert.equal(onLand(...at), true, city);
   for (const [sea, at] of Object.entries({ Atlantic: [-40, 30], Pacific: [-150, 0], Indian: [80, -30] })) assert.equal(onLand(...at), false, sea);
+});
+
+test("country and state lines run between the right cities", () => {
+  const svg = fs.readFileSync(`${__dirname}/../assets/world-map.svg`, "utf8");
+  const side = ([ax, ay], [bx, by], [px, py]) => (bx - ax) * (py - ay) - (by - ay) * (px - ax) > 0;
+  const crossings = (layer, a, b) => mapLines(svg, layer).reduce((n, line) => n + line.slice(1).filter((q, i) => side(a, b, line[i]) !== side(a, b, q) && side(line[i], q, a) !== side(line[i], q, b)).length, 0);
+  const at = { Albany: [-73.76, 42.65], Buffalo: [-78.88, 42.89], Boston: [-71.06, 42.36], Chicago: [-87.7, 41.85], Indianapolis: [-86.16, 39.77], Dallas: [-96.8, 32.78], Houston: [-95.37, 29.76], Denver: [-104.99, 39.74], Cheyenne: [-104.82, 41.14], "El Paso": [-106.49, 31.79], Chihuahua: [-106.09, 28.63], Toronto: [-79.38, 43.65], Ottawa: [-75.7, 45.42], Montreal: [-73.57, 45.5], Sydney: [151.21, -33.87], Melbourne: [144.96, -37.81], Paris: [2.35, 48.86], Lyon: [4.84, 45.76], Berlin: [13.4, 52.52] };
+  const between = (layer, from, to) => crossings(layer, at[from], at[to]) > 0;
+  for (const [from, to] of [["Albany", "Buffalo"], ["Dallas", "Houston"], ["Toronto", "Ottawa"], ["Paris", "Lyon"]]) assert.equal(between("states", from, to) || between("countries", from, to), false, `${from} to ${to}`);
+  for (const [from, to] of [["Albany", "Boston"], ["Chicago", "Indianapolis"], ["Denver", "Cheyenne"], ["Ottawa", "Montreal"], ["Sydney", "Melbourne"]]) assert.equal(between("states", from, to), true, `${from} to ${to}`);
+  for (const [from, to] of [["El Paso", "Chihuahua"], ["Buffalo", "Toronto"], ["Paris", "Berlin"]]) assert.equal(between("countries", from, to), true, `${from} to ${to}`);
 });
 
 test("provider names stay whole words", () => {
