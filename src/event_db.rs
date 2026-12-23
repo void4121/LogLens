@@ -14,6 +14,7 @@ const CHART_BARS: i64 = 80;
 const OPEN_COPIES: usize = 4;
 const MAX_COLUMNS: usize = 40;
 const MAX_RULES: usize = 25;
+const MAX_LISTED_VALUES: usize = 200;
 
 const SCHEMA: &str = "
 CREATE TABLE source (layout BIGINT, stamp VARCHAR);
@@ -63,12 +64,34 @@ pub(crate) struct EventQuery {
     /// Keep events that match any rule, instead of all of them.
     #[serde(default)]
     pub(crate) match_any: bool,
+    /// Ticked values of other fields. An event must match one value from every list.
+    #[serde(default)]
+    pub(crate) lists: Vec<FieldList>,
+    /// Only these events, for example the pinned ones.
+    pub(crate) ids: Option<Vec<u64>>,
+    /// Return every original field with each row.
+    #[serde(default)]
+    pub(crate) with_fields: bool,
     /// Imported fields to show as extra columns.
     #[serde(default)]
     pub(crate) columns: Vec<String>,
     #[serde(default)]
     pub(crate) offset: usize,
     pub(crate) limit: Option<usize>,
+}
+
+#[derive(Deserialize, Clone)]
+pub(crate) struct FieldList {
+    pub(crate) field: String,
+    pub(crate) values: Vec<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ValuesQuery {
+    /// An imported field name, or a main column such as `@source`.
+    field: String,
+    #[serde(flatten)]
+    query: EventQuery,
 }
 
 #[derive(Deserialize, Clone)]
@@ -101,6 +124,9 @@ pub(crate) struct EventRow {
     pub(crate) summary: String,
     /// Values of the requested `columns`, in the same order.
     pub(crate) extra: Vec<String>,
+    /// Present only when the query asks for `with_fields`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fields: Option<serde_json::Value>,
 }
 
 #[derive(Serialize)]
@@ -316,7 +342,7 @@ impl EventDatabases {
         if query.rules.len() > MAX_RULES {
             return Err(format!("Use at most {MAX_RULES} rules."));
         }
-        let fields = if query.columns.is_empty() {
+        let fields = if query.columns.is_empty() && !query.with_fields {
             "''"
         } else {
             "fields"
@@ -331,6 +357,7 @@ impl EventDatabases {
         self.with_copy(case_id, repo(query), case_folder, |connection| {
             let mut statement = connection.prepare(&sql)?;
             let rows = statement.query_map(params_from_iter(values), |row| {
+                let fields: String = row.get(9)?;
                 Ok(EventRow {
                     id: row.get(0)?,
                     ts: row.get(1)?,
@@ -341,7 +368,10 @@ impl EventDatabases {
                     event: row.get(6)?,
                     ip: row.get(7)?,
                     summary: row.get(8)?,
-                    extra: pick_columns(&row.get::<_, String>(9)?, &query.columns),
+                    extra: pick_columns(&fields, &query.columns),
+                    fields: query
+                        .with_fields
+                        .then(|| serde_json::from_str(&fields).unwrap_or_default()),
                 })
             })?;
             rows.collect()
@@ -422,6 +452,31 @@ impl EventDatabases {
     ) -> Result<EventSummary, String> {
         self.with_copy(case_id, repo(query), case_folder, |connection| {
             summarize(connection, query)
+        })
+    }
+
+    /// The most common values of one field among the matching events. The field's own list is left
+    /// out, so that it keeps offering the values that could still be ticked.
+    pub(crate) fn field_values(
+        &self,
+        case_id: &str,
+        case_folder: &FsPath,
+        wanted: &ValuesQuery,
+    ) -> Result<FacetCounts, String> {
+        let mut query = wanted.query.clone();
+        let own = query
+            .lists
+            .iter()
+            .position(|list| list.field == wanted.field)
+            .map(|index| query.lists.remove(index).values)
+            .unwrap_or_default();
+        let limit = query.limit.unwrap_or(FACET_LIMIT).min(MAX_LISTED_VALUES);
+        self.with_copy(case_id, repo(&query), case_folder, |connection| {
+            let mut bound = vec![];
+            let subject = field_text(&wanted.field, &mut bound);
+            let (condition, values) = conditions(&query, None);
+            bound.extend(values);
+            count_values(connection, &subject, &condition, bound, &own, limit)
         })
     }
 
@@ -564,6 +619,22 @@ fn conditions(query: &EventQuery, without: Option<&str>) -> (String, Vec<Value>)
             values.extend(chosen.iter().cloned().map(Value::Text));
         }
     }
+    for list in query.lists.iter().filter(|list| !list.values.is_empty()) {
+        let subject = field_text(&list.field, &mut values);
+        parts.push(format!(
+            "{subject} IN ({})",
+            vec!["?"; list.values.len()].join(", ")
+        ));
+        values.extend(list.values.iter().cloned().map(Value::Text));
+    }
+    if let Some(ids) = &query.ids {
+        let ids: Vec<String> = ids.iter().map(u64::to_string).collect();
+        parts.push(if ids.is_empty() {
+            "false".into()
+        } else {
+            format!("id IN ({})", ids.join(", "))
+        });
+    }
     let rules: Vec<String> = query
         .rules
         .iter()
@@ -576,24 +647,33 @@ fn conditions(query: &EventQuery, without: Option<&str>) -> (String, Vec<Value>)
     (parts.join(" AND "), values)
 }
 
-/// One rule as SQL. An event without the field counts as having an empty value there.
-fn rule_condition(rule: &EventRule, values: &mut Vec<Value>) -> String {
-    let any_field = rule.field.is_empty();
-    let subject = match rule.field.as_str() {
-        // Each value sits on its own line in `search`.
-        "" => "concat(chr(10), search, chr(10))",
-        "@type" => "lower(log_type)",
-        "@event" => "lower(event)",
-        "@actor" => "lower(actor)",
-        "@ip" => "lower(ip)",
-        "@summary" => "lower(summary)",
-        "@source" => "lower(source)",
-        "@file" => "lower(file)",
+/// SQL for the text of a main column such as `@actor`, or of an imported field ('' when missing).
+fn field_text(field: &str, values: &mut Vec<Value>) -> String {
+    let column = match field {
+        "@type" => "log_type",
+        "@event" => "event",
+        "@actor" => "actor",
+        "@ip" => "ip",
+        "@summary" => "summary",
+        "@source" => "source",
+        "@file" => "file",
         name => {
             let pointer = format!("/{}", name.replace('~', "~0").replace('/', "~1"));
             values.push(Value::Text(pointer));
-            "lower(coalesce(json_extract_string(fields, ?), ''))"
+            "coalesce(json_extract_string(fields, ?), '')"
         }
+    };
+    column.into()
+}
+
+/// One rule as SQL. An event without the field counts as having an empty value there.
+fn rule_condition(rule: &EventRule, values: &mut Vec<Value>) -> String {
+    let any_field = rule.field.is_empty();
+    let subject = if any_field {
+        // Each value sits on its own line in `search`.
+        "concat(chr(10), search, chr(10))".to_string()
+    } else {
+        format!("lower({})", field_text(&rule.field, values))
     };
     let text = rule.value.trim().to_lowercase();
     let exact = matches!(
@@ -644,6 +724,45 @@ fn facet_columns(query: &EventQuery) -> [(&'static str, &'static str, &[String])
     ]
 }
 
+/// Counts the values of `subject`, most common first. `bound` holds the values for `subject` and
+/// then for `condition`.
+fn count_values(
+    connection: &Connection,
+    subject: &str,
+    condition: &str,
+    mut bound: Vec<Value>,
+    chosen: &[String],
+    limit: usize,
+) -> duckdb::Result<FacetCounts> {
+    // Chosen values come first, so they stay visible and can be unticked.
+    let chosen_first = if chosen.is_empty() {
+        String::new()
+    } else {
+        bound.extend(chosen.iter().cloned().map(Value::Text));
+        format!("value IN ({}) DESC, ", vec!["?"; chosen.len()].join(", "))
+    };
+    let mut statement = connection.prepare(&format!(
+        "WITH found AS (SELECT {subject} AS value FROM events WHERE {condition}),
+              counted AS (SELECT value, count(*) AS n FROM found WHERE value <> '' GROUP BY 1)
+         SELECT value, n::UBIGINT, (SELECT count(*) FROM counted)::UBIGINT FROM counted
+         ORDER BY {chosen_first}n DESC, value LIMIT {}",
+        limit.max(chosen.len())
+    ))?;
+    let mut facet = FacetCounts {
+        values: vec![],
+        distinct: 0,
+    };
+    let mut rows = statement.query(params_from_iter(bound))?;
+    while let Some(row) = rows.next()? {
+        facet.values.push(FacetValue {
+            value: row.get(0)?,
+            count: row.get(1)?,
+        });
+        facet.distinct = row.get(2)?;
+    }
+    Ok(facet)
+}
+
 fn summarize(connection: &Connection, query: &EventQuery) -> duckdb::Result<EventSummary> {
     let (condition, values) = conditions(query, None);
     let (total, undated, first, last): (u64, u64, Option<i64>, Option<i64>) = connection
@@ -658,33 +777,8 @@ fn summarize(connection: &Connection, query: &EventQuery) -> duckdb::Result<Even
 
     let mut facets = BTreeMap::new();
     for (name, column, chosen) in facet_columns(query) {
-        let (condition, mut values) = conditions(query, Some(column));
-        // Chosen values come first, so they stay visible and can be unticked.
-        let chosen_first = if chosen.is_empty() {
-            String::new()
-        } else {
-            values.extend(chosen.iter().cloned().map(Value::Text));
-            format!("value IN ({}) DESC, ", vec!["?"; chosen.len()].join(", "))
-        };
-        let mut statement = connection.prepare(&format!(
-            "WITH counted AS (SELECT {column} AS value, count(*) AS n FROM events
-                              WHERE {condition} AND {column} <> '' GROUP BY 1)
-             SELECT value, n::UBIGINT, (SELECT count(*) FROM counted)::UBIGINT FROM counted
-             ORDER BY {chosen_first}n DESC, value LIMIT {}",
-            FACET_LIMIT.max(chosen.len())
-        ))?;
-        let mut facet = FacetCounts {
-            values: vec![],
-            distinct: 0,
-        };
-        let mut rows = statement.query(params_from_iter(values))?;
-        while let Some(row) = rows.next()? {
-            facet.values.push(FacetValue {
-                value: row.get(0)?,
-                count: row.get(1)?,
-            });
-            facet.distinct = row.get(2)?;
-        }
+        let (condition, values) = conditions(query, Some(column));
+        let facet = count_values(connection, column, &condition, values, chosen, FACET_LIMIT)?;
         facets.insert(name, facet);
     }
 
@@ -776,6 +870,18 @@ pub(crate) async fn events_summary(
     let repo_id = repo(&query).to_string();
     read_events(app, id, repo_id, move |app, id, folder| {
         app.event_databases.summary(id, folder, &query)
+    })
+    .await
+}
+
+pub(crate) async fn event_values(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    Json(wanted): Json<ValuesQuery>,
+) -> Response {
+    let repo_id = repo(&wanted.query).to_string();
+    read_events(app, id, repo_id, move |app, id, folder| {
+        app.event_databases.field_values(id, folder, &wanted)
     })
     .await
 }
@@ -939,6 +1045,51 @@ mod tests {
         assert_eq!((all.total, all.undated), (3, 1));
         assert_eq!(all.bars.iter().map(|bar| bar.count).sum::<u64>(), 2);
         assert_eq!(all.bars[0].t, 1_000);
+    }
+
+    #[test]
+    fn lists_ids_and_field_values() {
+        let mut events = sample();
+        for (event, office) in events.iter_mut().zip(["North/1", "South", "South"]) {
+            event.fields.insert(Arc::from("a/b~c"), office.into());
+        }
+        let f = fixture("lists", &events);
+        let south = EventQuery {
+            lists: vec![FieldList {
+                field: "a/b~c".into(),
+                values: vec!["South".into()],
+            }],
+            with_fields: true,
+            ..Default::default()
+        };
+        let rows = f.databases.page("c1", &f.root, &south).unwrap();
+        assert_eq!(rows.iter().map(|row| row.id).collect::<Vec<_>>(), [2, 3]);
+        assert_eq!(rows[0].fields.as_ref().unwrap()["a/b~c"], "South");
+
+        let count = |field: &str, query: &EventQuery| {
+            let wanted = ValuesQuery {
+                field: field.into(),
+                query: query.clone(),
+            };
+            let found = f.databases.field_values("c1", &f.root, &wanted).unwrap();
+            let values = found.values.into_iter();
+            values
+                .map(|value| (value.value, value.count))
+                .collect::<Vec<_>>()
+        };
+        // A field's own list keeps offering its other values. Other fields are narrowed by it.
+        assert_eq!(
+            count("a/b~c", &south),
+            [("South".into(), 2), ("North/1".into(), 1)]
+        );
+        assert_eq!(count("@source", &south), [("identity".into(), 2)]);
+
+        let only = |ids: &[u64]| EventQuery {
+            ids: Some(ids.to_vec()),
+            ..Default::default()
+        };
+        let total = |query| f.databases.summary("c1", &f.root, &query).unwrap().total;
+        assert_eq!((total(only(&[1, 3, 99])), total(only(&[]))), (2, 0));
     }
 
     #[test]
