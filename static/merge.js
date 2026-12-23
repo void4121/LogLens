@@ -15,10 +15,14 @@ function canonical(value){
  return value===undefined||value===null||value===""||value===false||value===0?"":JSON.stringify(value)
 }
 const same=(a,b)=>canonical(a)===canonical(b);
+const isIoc=item=>isObject(item)&&item.kind!==undefined&&item.value!==undefined;
+/* A corrected indicator keeps the id of what it was before, so two corrections of it are matched. */
+const iocId=ioc=>`ioc:${ioc.kind}|${String(ioc.value).trim().toLowerCase()}`;
 function itemKey(item){
  if(!isObject(item))return "value:"+canonical(item);
+ if(isIoc(item)&&!item.id)return iocId(item);
+ if(isIoc(item)&&item.id.startsWith("ioc:"))return item.id;
  if(item.id)return "id:"+item.id;
- if(item.kind!==undefined&&item.value!==undefined)return `ioc:${item.kind}|${String(item.value).trim().toLowerCase()}`;
  if(item.a!==undefined&&item.b!==undefined)return `edge:${item.a}|${item.b}`;
  if(item.text!==undefined)return "text:"+item.text;
  if(item.key!==undefined)return "key:"+item.key;
@@ -30,6 +34,19 @@ function keyed(list){
  return items
 }
 const itemLabel=item=>isObject(item)?String(item.title||item.text||item.value||item.name||item.label||"").slice(0,60):"";
+/* One person can correct an indicator to a value the other person added separately. */
+function dropRepeatedIocs(list){
+ const seen=new Map();
+ return list.filter(item=>{
+  if(!isIoc(item))return true;
+  const first=seen.get(iocId(item));
+  if(!first){seen.set(iocId(item),item);return true}
+  if(first.note&&item.note&&first.note!==item.note)return true;
+  first.note=first.note||item.note;
+  first.source_entities=[...new Set([...(first.source_entities||[]),...(item.source_entities||[])])];
+  return false
+ })
+}
 function mergeList(base,mine,theirs,label,conflicts){
  const B=keyed(base),M=keyed(mine),T=keyed(theirs),kept=new Map();
  for(const key of new Set([...M.keys(),...T.keys()])){
@@ -48,7 +65,7 @@ function mergeList(base,mine,theirs,label,conflicts){
   let at=0;for(let i=index-1;i>=0;i--){const found=keys.indexOf(secondKeys[i]);if(found>=0){at=found+1;break}}
   keys.splice(index===0?0:at,0,key)
  });
- return keys.map(key=>kept.get(key))
+ return dropRepeatedIocs(keys.map(key=>kept.get(key)))
 }
 function mergeValue(base,mine,theirs,label,conflicts){
  if(same(mine,theirs)||same(base,theirs))return mine;
@@ -72,6 +89,6 @@ function mergeVersions(base,mine,theirs){
  const value=mergeValue(structuredClone(base),structuredClone(mine),structuredClone(theirs),"",conflicts);
  return{value,conflicts}
 }
-const exported={mergeVersions,sameContent:same};
+const exported={mergeVersions,sameContent:same,iocId};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);
