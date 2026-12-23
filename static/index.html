@@ -3011,7 +3011,7 @@ function deleteLogColumnLayout(){
  logColumnLayouts.splice(index,1);persistLogColumnLayouts();renderLogColumnChoices();toast(`Deleted "${layout.name}" column layout.`)
 }
 /* Wider only when a row on the page has a mark after its time. */
-function logTimeWidth(){const pinned=new Set(C.timeline.map(item=>item.ev));return D?.events.some(event=>pinned.has(event.id)||unknownZoneMark(event))?255:190}
+function logTimeWidth(){const pinned=new Set(C.timeline.map(item=>item.ev));return D?.events.some(event=>pinned.has(event.id)||unknownZoneMark(event))?285:190}
 function logColumnWidth(key){if(key=="time")return logTimeWidth();if(key=="type")return 130;if(key=="actor")return 220;if(key=="event")return 300;if(key=="ip")return 170;if(key=="detail")return 320;if(key=="source"||key=="file")return 240;return 240}
 function renderLogTable(){
  if(!D.all){$("tbl").innerHTML='<div class="empty">No logs in this case yet. Drop Workspace Investigation Tool exports into the sidebar.</div>';return}
