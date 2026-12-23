@@ -64,6 +64,7 @@ Choose **Fill in from case details** on the Overview tab to draft the write-up. 
 
 ### And more
 
+- **Log guide:** tick the tools a customer uses to see which logs to pull, for whom and for which dates, and track what you have asked for.
 - **Evidence:** store screenshots and files with the case. Each file gets a SHA-256 fingerprint, so you can check later that it hasn't changed.
 - **Threat intelligence:** look up indicators in VirusTotal, AbuseIPDB and AlienVault OTX with your own API keys. Results are saved with the case.
 - **Knowledge Base and IOC Registry:** keep procedures and known indicators for use in every case.
@@ -100,6 +101,6 @@ Each person runs LogLens on their own PC and points it at the same shared folder
 
 ## Learn more
 
-- [User guide](./docs/guide.md): time zones, filters, sharing, the IP map, report templates and starting with Windows
+- [User guide](./docs/guide.md): the log guide, time zones, filters, sharing, the IP map, report templates and starting with Windows
 - [Build it yourself](./docs/building.md): build steps and common errors
 - [ARCHITECTURE.md](./ARCHITECTURE.md) and [AGENTS.md](./AGENTS.md): how the code is organized
