@@ -83,6 +83,24 @@ pub struct Ioc {
     pub note: String,
     #[serde(default)]
     pub source_entities: Vec<String>,
+    /// Results of finished threat intelligence lookups, the newest from each provider.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lookups: Vec<SavedLookup>,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct SavedLookup {
+    pub provider: String,
+    pub kind: String,
+    /// The value that was looked up, which may since have been corrected.
+    pub indicator: String,
+    pub verdict: String,
+    pub summary: String,
+    pub abuse_confidence: Option<u64>,
+    pub details: Vec<String>,
+    pub reference: String,
+    /// When it was looked up, in Unix milliseconds.
+    pub at: i64,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct RegistryCase {
@@ -113,6 +131,8 @@ pub struct RegistryRecord {
     pub tags: Vec<String>,
     #[serde(default)]
     pub cases: Vec<RegistryCase>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lookups: Vec<SavedLookup>,
     #[serde(default)]
     pub created_at: i64,
     #[serde(default)]
@@ -353,8 +373,10 @@ pub(crate) struct App {
     pub(crate) dir: PathBuf,
     pub(crate) settings_dir: PathBuf,
     pub(crate) knowledge_dir: PathBuf,
+    pub(crate) playbook_dir: PathBuf,
     pub(crate) storage_config: Option<PathBuf>,
     pub(crate) knowledge_storage_config: Option<PathBuf>,
+    pub(crate) playbook_storage_config: Option<PathBuf>,
     pub(crate) previous_case_dir: RwLock<Option<PathBuf>>,
     pub(crate) cases: RwLock<HashMap<String, CaseData>>,
     pub(crate) intel: RwLock<intel::Settings>,
@@ -386,6 +408,7 @@ pub(crate) struct StorageMergeRequest {
 
 pub(crate) const STORAGE_LOCATION_FILE: &str = ".loglens-storage.json";
 pub(crate) const KNOWLEDGE_LOCATION_FILE: &str = ".loglens-knowledge-storage.json";
+pub(crate) const PLAYBOOK_LOCATION_FILE: &str = ".loglens-playbook-storage.json";
 pub(crate) const MAX_GEOLOCATION_DATABASE_BYTES: usize = 256 * 1024 * 1024;
 pub(crate) static GEOLOCATION_UPLOAD_ID: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);

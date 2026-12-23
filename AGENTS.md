@@ -34,5 +34,6 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 ## Commands
 - `cargo test` runs the backend tests.
 - `node --test tests/merge.test.js` tests how two people's edits are combined.
+- `node --test tests/case-tools.test.js` tests the calculations the page uses, such as times, drafts and the map.
 - `cargo run` starts LogLens at http://127.0.0.1:8787. Set `LOGLENS_DATA` to a scratch folder first.
 - `cargo build --profile local` builds a program to try, faster than a release build.
