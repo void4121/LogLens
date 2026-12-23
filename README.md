@@ -35,7 +35,7 @@ A local incident-response case tracker and log timeline viewer. LogLens runs on 
 
 ## Download
 
-Ready-made Windows and Linux programs are on the [releases page](https://github.com/void4121/LogLens/releases). To publish a new version, update `docs/release-notes.md` and push a tag such as `v0.2.0`. GitHub then tests, builds and publishes it.
+Ready-made Windows and Linux programs are on the [releases page](https://github.com/void4121/LogLens/releases). To publish a new version, change `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` matches, and update `docs/release-notes.md`. Once that is merged to `main`, GitHub tests, builds and publishes it.
 
 ## Build and run (Windows)
 

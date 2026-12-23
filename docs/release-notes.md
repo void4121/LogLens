@@ -19,7 +19,7 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 ## Included
 
-- Fast log storage and a new log view, with columns, pinning, CSV export, filter rules, imports, IOCs and ATT&CK tags (pull requests up to #8).
+- Fast log storage and a new log view, with columns, pinning, CSV export, filter rules, imports, IOCs and ATT&CK tags (pull requests up to #8). Open it at http://127.0.0.1:8787/next.
 - Imports that no longer lose rows, misread dates or show the wrong Windows user.
 - Imported case packages can't run code, and oversized ones are refused.
 - Changed or missing evidence is flagged in the case and in the Word report.
