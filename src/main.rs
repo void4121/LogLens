@@ -163,6 +163,15 @@ async fn main() {
             }),
         )
         .route(
+            "/world-map.svg",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/svg+xml")],
+                    include_str!("../assets/world-map.svg"),
+                )
+            }),
+        )
+        .route(
             "/merge.js",
             get(|| async {
                 (

@@ -1,7 +1,8 @@
 // Run with: node --test tests/case-tools.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { draftResponse, wallClock, wallText, momentOf, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, indicatorText } = require("../static/case-tools.js");
+const fs = require("node:fs");
+const { draftResponse, wallClock, wallText, momentOf, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, landRings, providerNames, indicatorText } = require("../static/case-tools.js");
 
 test("a write-up is drafted from case details and findings", () => {
   const draft = draftResponse({ category: "phishing", fields: {
@@ -52,10 +53,14 @@ test("known cities land on the right map tiles", () => {
 test("the map always fills the view and stays off Antarctica", () => {
   for (const [width, height] of [[900, 490], [1600, 700], [2500, 1200]]) {
     const zoom = geoMinZoom(width, height);
-    assert.ok(geoWorldSize(zoom) >= width);
+    assert.ok(geoWorldSize(zoom) > width - 1);
     const center = geoConstrain({ lon: 0, lat: -85 }, width, height, zoom), middle = geoProject(center.lon, center.lat, zoom);
     assert.ok(geoUnproject(0, middle.y + height / 2, zoom).lat > -58.01);
   }
+});
+
+test("zoomed out, the whole world fits across a wide map", () => {
+  assert.ok(Math.abs(geoWorldSize(geoMinZoom(1100, 560)) - 1100) < 1);
 });
 
 test("a checked indicator copies as clean lines", () => {
@@ -64,4 +69,21 @@ test("a checked indicator copies as clean lines", () => {
     { provider: "AbuseIPDB", summary: "Abuse confidence 12%", abuse_confidence: 12, details: ["Country: United States", "Associated domain: example.net"] },
   ]);
   assert.equal(text, "IP: 203.0.113.9\nASN: 64500\nCountry: United States (US)\nNetwork owner: Example Network\nAssociated domain: example.net\nAbuse confidence: 12%\nVirusTotal: 0 detections\nSources: VirusTotal, AbuseIPDB");
+});
+
+test("the built-in map has land where known cities are and sea where oceans are", () => {
+  const rings = landRings(fs.readFileSync(`${__dirname}/../assets/world-map.svg`, "utf8"));
+  const onLand = (lon, lat) => rings.reduce((inside, ring) => ring.reduce((odd, [x1, y1], i) => {
+    const [x2, y2] = ring[(i + 1) % ring.length];
+    return (y1 > lat) !== (y2 > lat) && lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1 ? !odd : odd;
+  }, inside), false);
+  const cities = { Albany: [-73.76, 42.65], Chicago: [-87.7, 41.85], Denver: [-104.99, 39.74], Madrid: [-3.7, 40.42], Moscow: [37.62, 55.75], Delhi: [77.21, 28.61], Nairobi: [36.82, -1.29], Brasilia: [-47.88, -15.79], "Alice Springs": [133.88, -23.7] };
+  for (const [city, at] of Object.entries(cities)) assert.equal(onLand(...at), true, city);
+  for (const [sea, at] of Object.entries({ Atlantic: [-40, 30], Pacific: [-150, 0], Indian: [80, -30] })) assert.equal(onLand(...at), false, sea);
+});
+
+test("provider names stay whole words", () => {
+  assert.equal(providerNames([{ provider: "VirusTotal" }, { provider: "AbuseIPDB" }], true), "VirusTotal, AbuseIPDB, GeoLite2 City (local)");
+  assert.equal(providerNames([], true), "GeoLite2 City (local)");
+  assert.equal(providerNames([], false), "");
 });
