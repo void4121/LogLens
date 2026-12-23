@@ -8,7 +8,7 @@ faster, but the case folder may be on a network share or synced between PCs, and
 Not every team uses a sync service, so the design cannot rely on one either.
 
 Measured with 500,000 synthetic events (238 MB) on a 4-core Linux machine: a page took 1.2 s before and 0.06 s with DuckDB,
-a text search 2.9 s before and 0.2 s with DuckDB. After a restart, memory use was 78 MB instead of 1.6 GB. The first open of
+a text search 2.9 s before and 0.2 s with DuckDB. After a restart, memory use was 78 MB instead of 1.5 GB. The first open of
 that log set took 9 s.
 
 ## Decision
