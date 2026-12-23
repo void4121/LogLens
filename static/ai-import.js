@@ -15,11 +15,12 @@ const PROMPT_END="END OF LOGLENS PROMPT";
 const LONG_PROMPT=8000;
 const isObject=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 /* Characters that can't be seen, that reverse the text around them, or that can't be saved. */
-const HIDDEN=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]|\p{Cs}/gu;
+const HIDDEN=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\ufffe\uffff]|\p{Cs}/gu;
 const text=value=>["string","number"].includes(typeof value)?String(value).replace(HIDDEN,"").trim():"";
 const oneLine=value=>text(value).replace(/\s+/g," ");
 /* A list, however the assistant wrote it: an array, or one item per line. */
 const list=value=>(Array.isArray(value)?value.map(text):text(value).split(LINE_BREAK)).map(item=>item.replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+)/,"").trim()).filter(Boolean);
+const isDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
 const objects=value=>(Array.isArray(value)?value:[]).filter(isObject);
 
 /* ---------- the prompt ---------- */
@@ -124,12 +125,11 @@ const ON_ONE_LINE=["comp_user","host","asset"];
 const PARTS=["case_details","write_up","timeline","indicators","tasks","open_questions"];
 /* Enough for any real case. More would make the page slow. */
 const MAX_ANSWER=300000,MAX_ITEMS=500,MAX_ITEM=5000;
-/* How many items an answer has, and whether one of them is too long. */
-function measure(value,size={items:0,long:false}){
- if(Array.isArray(value)||isObject(value)){
-  for(const part of Object.values(value)){if(Array.isArray(value)||typeof part==="string")size.items+=Array.isArray(value)?1:0;measure(part,size)}
- }else if(typeof value==="string"&&value.length>MAX_ITEM)size.long=true;
- return size
+/* The pieces an answer would be split into, and whether one of them is too long. A text with many lines is many items. */
+function measure(answer){
+ const lines=part=>isObject(part)?Object.values(part).flatMap(list):[],entries=["timeline","indicators","tasks"].flatMap(part=>objects(answer[part]));
+ const texts=[...lines(answer.case_details),...lines(answer.write_up),...list(answer.open_questions)];
+ return{items:texts.length+entries.length,long:[...texts,...entries.flatMap(Object.values)].some(value=>typeof value==="string"&&value.length>MAX_ITEM)}
 }
 const NOTES_MISSING="The assistant only said that it had no notes, so there is nothing to add. Copy the prompt again and paste it into a new chat. It now works from the case when there are no notes.";
 /* An answer that holds nothing but the remark that there were no notes. */
@@ -234,7 +234,7 @@ function planImport(answer,kase,{fields,writeUp,zone=null,evidence=""}){
   }
   const value=Array.isArray(given)?given.map(oneLine).filter(Boolean).join(", "):oneLine(given);if(!value)continue;
   const chosen=type==="select"?options.find(option=>option&&plain(option)===plain(value)):value;
-  if(!chosen||type==="date"&&!/^\d{4}-\d{2}-\d{2}$/.test(chosen))continue;
+  if(!chosen||type==="date"&&!isDay(chosen))continue;
   if(plain(current)===plain(chosen))add("details",{title:chosen,lines:[label],state:"same"});
   else add("details",{title:chosen,lines:[label],...(current?{state:"check",why:`Replaces "${current}"`}:{}),change:{field:key,value:chosen}})
  }
@@ -268,7 +268,7 @@ function planImport(answer,kase,{fields,writeUp,zone=null,evidence=""}){
  });
 
  const tasks=kase.checklist||[],wanted=objects(answer.tasks).map(({task,done,due,note})=>{
-  const day=oneLine(due),dated=/^\d{4}-\d{2}-\d{2}$/.test(day);
+  const day=oneLine(due),dated=isDay(day);
   return{text:oneLine(task),done:done===true||/^(true|yes|done|completed?|finished)$/i.test(oneLine(done)),due:dated?day:"",note:[oneLine(note),day&&!dated?`Due: ${day}`:""].filter(Boolean).join(" ")}
  }).filter(task=>task.text);
  const allTasks=[...tasks,...wanted].map(task=>task.text),alikeTasks=lineDuplicates("task",allTasks,kept);

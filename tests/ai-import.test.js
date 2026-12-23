@@ -69,6 +69,7 @@ test("empty fields are filled, and existing text is replaced only when ticked", 
   apply(kase, items.filter(item => item.state === "new"));
   assert.deepEqual(kase.fields, { district: "Example Company", date: "2026-11-05", severity: "High", comp_user: "a@example.org, b@example.org, c@example.org", phish_title: "Invoice, overdue", findings: "The link was opened.\nThe inbox rule forwarded mail." });
   assert.deepEqual(plan({ case_details: { severity: "Terrible", date: "soon" } }), []);
+  assert.deepEqual(plan({ case_details: { date: "2026-02-31" } }), []);
 });
 
 test("write-up lines go to the mode the case uses", () => {
@@ -126,11 +127,13 @@ test("answers that would freeze the page are refused with a reason", () => {
   assert.match(readAnswer(`{"tasks":[]}${" x".repeat(150000)}`).error, /too long/);
   assert.match(readAnswer(JSON.stringify({ open_questions: Array(501).fill("a") })).error, /501 items/);
   assert.match(readAnswer(JSON.stringify({ write_up: { detection: ["a".repeat(5001)] } })).error, /longer than 5,000/);
+  assert.match(readAnswer(JSON.stringify({ write_up: { detection: "a line\n".repeat(1600) } })).error, /1,600 items/);
   assert.ok(readAnswer(JSON.stringify({ open_questions: Array(500).fill("a") })).answer);
+  assert.ok(readAnswer(JSON.stringify({ indicators: Array(260).fill({ value: "203.0.113.9", seen: ["a", "b"] }) })).answer);
 });
 
 test("hidden characters are removed", () => {
-  const [item] = plan({ indicators: [{ type: "other", value: "invoice\u202efdp.exe\u0000\ud800", note: "caf\u00e9 \u{1f512}" }] });
+  const [item] = plan({ indicators: [{ type: "other", value: "invoice\u202efdp\u200b.e\u2060x\ufeffe\uffff\u0000\ud800", note: "caf\u00e9 \u{1f512}" }] });
   assert.equal(item.title, "invoicefdp.exe");
   assert.equal(item.change.ioc.note, "caf\u00e9 \u{1f512}");
 });
@@ -166,6 +169,7 @@ test("an answer that only says there were no notes is explained", () => {
     '{"case_details":{},"tasks":[],"open_questions":["I can\'t access the notes."]}',
   ]) assert.match(readAnswer(pasted).error, /had no notes/, pasted);
   assert.deepEqual(readAnswer("{}"), { answer: {} });
+  assert.ok(readAnswer('{"tasks":[{"task":"More notes needed: ask Sam"}]}').answer);
   assert.ok(readAnswer('{"open_questions":["Who else opened the link?"]}').answer);
   assert.ok(readAnswer('{"tasks":[{"task":"A"}],"open_questions":["The ticket notes were not provided."]}').answer);
 });
