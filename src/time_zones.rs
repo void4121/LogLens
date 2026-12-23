@@ -29,7 +29,7 @@ pub(crate) struct ZoneChange {
 }
 
 /// How an event's time is known. Events from older versions carry no label, so they are read again.
-fn timing(event: &Event) -> Option<Timed> {
+pub(crate) fn timing(event: &Event) -> Option<Timed> {
     let ts = event.ts?;
     if let Some(label) = event.fields.get(ZONE_FIELD) {
         return Some(Timed {
@@ -183,6 +183,19 @@ fn change_zone(
     if done.events == 0 {
         return Err("No events in this file have a time zone that can be set.".into());
     }
+    done.pins = save_changed(data, repo_id, events, &moved)?;
+    Ok(done)
+}
+
+/// Saves changed events, and moves the timeline entries of events whose time changed. `moved` holds the old
+/// and new time by event ID. Returns how many entries moved. If saving fails, nothing is changed.
+pub(crate) fn save_changed(
+    data: &mut CaseData,
+    repo_id: &str,
+    mut events: Vec<Event>,
+    moved: &HashMap<u64, (i64, i64)>,
+) -> Result<usize, String> {
+    let mut pins = 0;
     let mut case = data.case.clone();
     for pin in &mut case.timeline {
         let same_set = pin.repo == repo_id || pin.repo.is_empty() && repo_id == "default";
@@ -192,12 +205,12 @@ fn change_zone(
         // A time the analyst typed in themselves is left alone.
         if pin.ts == Some(*old) && old != new {
             pin.ts = Some(*new);
-            done.pins += 1;
+            pins += 1;
         }
     }
     parse::intern_event_strings(&mut events);
     save_repository_events(&data.folder, repo_id, &events)?;
-    if done.pins > 0 {
+    if pins > 0 {
         case.updated = now();
         let saved = data
             .folder
@@ -221,10 +234,10 @@ fn change_zone(
     }
     data.events = events;
     mark_events_saved(data, repo_id);
-    Ok(done)
+    Ok(pins)
 }
 
-fn load_failed(error: String) -> Response {
+pub(crate) fn load_failed(error: String) -> Response {
     if error == "Case not found" || error == "Log repository not found" {
         StatusCode::NOT_FOUND.into_response()
     } else {

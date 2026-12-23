@@ -72,7 +72,9 @@ A time that states its own zone is always exact. When the zone is unknown, LogLe
 
 ## Import other kinds of logs
 
-Plain text logs work if they have one event per line. For anything else that LogLens doesn't know, JSON or JSONL is usually easiest. [Log formats and time](./log-formats.md) says more about each source. Use one object per event, with a time, a user, an event name and an IP address:
+If LogLens doesn't know a log, import it anyway. Then choose **Match the columns of a file** in the panel on the left, and pick which column holds the time, user, event, IP address and detail.
+
+Excel files work, and so do plain text logs with one event per line. If you can choose the format, JSON or JSONL is usually easiest. [Log formats and time](./log-formats.md) says more about each source. Use one object per event, with a time, a user, an event name and an IP address:
 
 ```json
 {
