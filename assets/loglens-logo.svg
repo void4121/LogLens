@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">LogLens logo</title>
+  <rect x="8" y="5" width="36" height="50" rx="5" fill="#1d1f24" stroke="#3b73df" stroke-width="3"/>
+  <path d="M16 17h20M16 25h20M16 33h13M16 41h10" fill="none" stroke="#f1f3f5" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="43" cy="43" r="14" fill="#1d1f24" stroke="#3b73df" stroke-width="3"/>
+  <circle cx="43" cy="43" r="7" fill="none" stroke="#f1f3f5" stroke-width="3"/>
+  <path d="M48 48l10 10" fill="none" stroke="#f1f3f5" stroke-width="4" stroke-linecap="round"/>
+</svg>

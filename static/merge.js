@@ -1,0 +1,77 @@
+"use strict";
+/* Three-way merge, used when someone else saved the same case or Knowledge Base first.
+   base = what this page last loaded or saved, mine = this page now, theirs = what is on disk.
+   Edits to different things combine. Only the same text or setting changed on both sides is a conflict. */
+(root=>{
+const TIMES=new Set(["updated","updated_at"]);
+const isObject=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+/* Compares content only: key order, save times and empty defaults the server fills in do not count. */
+function canonical(value){
+ if(Array.isArray(value))return value.length?"["+value.map(item=>canonical(item)||"null").join(",")+"]":"";
+ if(isObject(value)){
+  const parts=Object.keys(value).sort().filter(key=>!TIMES.has(key)).map(key=>[key,canonical(value[key])]).filter(([,text])=>text);
+  return parts.length?"{"+parts.map(([key,text])=>JSON.stringify(key)+":"+text).join(",")+"}":""
+ }
+ return value===undefined||value===null||value===""||value===false||value===0?"":JSON.stringify(value)
+}
+const same=(a,b)=>canonical(a)===canonical(b);
+function itemKey(item){
+ if(!isObject(item))return "value:"+canonical(item);
+ if(item.id)return "id:"+item.id;
+ if(item.kind!==undefined&&item.value!==undefined)return `ioc:${item.kind}|${String(item.value).trim().toLowerCase()}`;
+ if(item.a!==undefined&&item.b!==undefined)return `edge:${item.a}|${item.b}`;
+ if(item.text!==undefined)return "text:"+item.text;
+ if(item.key!==undefined)return "key:"+item.key;
+ return "value:"+canonical(item)
+}
+function keyed(list){
+ const seen=new Map(),items=new Map();
+ for(const item of list||[]){const key=itemKey(item),count=seen.get(key)||0;seen.set(key,count+1);items.set(`${key}#${count}`,item)}
+ return items
+}
+const itemLabel=item=>isObject(item)?String(item.title||item.text||item.value||item.name||item.label||"").slice(0,60):"";
+function mergeList(base,mine,theirs,label,conflicts){
+ const B=keyed(base),M=keyed(mine),T=keyed(theirs),kept=new Map();
+ for(const key of new Set([...M.keys(),...T.keys()])){
+  const before=B.get(key),my=M.get(key),their=T.get(key);
+  if(M.has(key)&&T.has(key))kept.set(key,mergeValue(before,my,their,[label,itemLabel(my)].filter(Boolean).join(" › "),conflicts));
+  /* Removed on one side: honour it unless the other side added or edited the item. */
+  else if(!B.has(key)||!same(before,M.has(key)?my:their))kept.set(key,M.has(key)?my:their)
+ }
+ const order=items=>[...items.keys()].filter(key=>B.has(key)).join("\n");
+ const mineReordered=order(M)!==[...B.keys()].filter(key=>M.has(key)).join("\n");
+ const [first,second]=mineReordered?[M,T]:[T,M];
+ const keys=[...first.keys()].filter(key=>kept.has(key));
+ const secondKeys=[...second.keys()];
+ secondKeys.forEach((key,index)=>{
+  if(!kept.has(key)||keys.includes(key))return;
+  let at=0;for(let i=index-1;i>=0;i--){const found=keys.indexOf(secondKeys[i]);if(found>=0){at=found+1;break}}
+  keys.splice(index===0?0:at,0,key)
+ });
+ return keys.map(key=>kept.get(key))
+}
+function mergeValue(base,mine,theirs,label,conflicts){
+ if(same(mine,theirs)||same(base,theirs))return mine;
+ if(same(base,mine))return theirs;
+ if(Array.isArray(mine)&&Array.isArray(theirs))return mergeList(Array.isArray(base)?base:[],mine,theirs,label,conflicts);
+ if(isObject(mine)&&isObject(theirs)){
+  const from=isObject(base)?base:{},merged={};
+  for(const key of new Set([...Object.keys(theirs),...Object.keys(mine)])){
+   if(TIMES.has(key)){merged[key]=Math.max(Number(mine[key])||0,Number(theirs[key])||0);continue}
+   const before=conflicts.length,value=mergeValue(from[key],mine[key],theirs[key],[label,key.replaceAll("_"," ")].filter(Boolean).join(" › "),conflicts);
+   if(value!==undefined)merged[key]=value;
+   if(conflicts.length>before&&!conflicts[conflicts.length-1].apply)conflicts[conflicts.length-1].apply=choice=>{merged[key]=choice}
+  }
+  return merged
+ }
+ conflicts.push({label,mine,theirs});
+ return mine
+}
+function mergeVersions(base,mine,theirs){
+ const conflicts=[];
+ const value=mergeValue(structuredClone(base),structuredClone(mine),structuredClone(theirs),"",conflicts);
+ return{value,conflicts}
+}
+const exported={mergeVersions,sameContent:same};
+if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
+})(globalThis);
