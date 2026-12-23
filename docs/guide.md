@@ -31,7 +31,7 @@ The notes icon at the end of the tabs opens a journal that you can use from any 
 
 ## Know which logs to pull
 
-The **Log guide** tab lists what to pull from each tool, how to export it and how long it is kept.
+On the **Logs** tab, choose **Log guide**. A window opens over the logs and lists what to pull from each tool, how to export it and how long it is kept.
 
 1. Tick the tools that the customer uses.
 2. Read the suggested logs. They follow the incident type, so payment fraud doesn't suggest endpoint logs. The others are still there, under **Not usually needed**.

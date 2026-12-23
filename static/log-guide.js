@@ -1,4 +1,4 @@
-/* What to pull from each tool, for whom and for which dates. The Log guide tab draws it.
+/* What to pull from each tool, for whom and for which dates. The Log guide, opened from the Logs tab, draws it.
    Steps come from the page in each tool's `docs`, checked in December 2026. `unconfirmed` says what the vendor's public pages do not show. */
 (root=>{
 /* Ids of tools to list first. The rest then go under "More tools". Empty lists every tool from A to Z. */
@@ -74,7 +74,7 @@ const TOOLS=[
    {id:"takeout",title:"Takeout log events",why:"Shows whether someone exported a whole account.",where:"Takeout log events",filter:"The affected users",who:"users",days:30,docs:GOOGLE+"takeout-log-events",for:["account","data","insider"]}]},
  {id:"microsoft-defender",name:"Microsoft Defender",group:"Endpoint",docs:"https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-query-results",
   keeps:"Advanced hunting: 30 days, or 90 with some licenses. Device timeline: 90 days.",
-  steps:["In the Defender portal, open Hunting → Advanced hunting and run a query on the table below.","Choose Export. The file is an Excel workbook with up to 100,000 rows.","Open it in Excel and save it as CSV before you import it, because LogLens doesn't read Excel files."],
+  steps:["In the Defender portal, open Hunting → Advanced hunting and run a query on the table below.","Choose Export. The file is an Excel workbook with up to 100,000 rows.","Import the workbook as it is."],
   logs:[
    {id:"incidents",title:"Incidents",why:"Shows the alerts, users and devices that Defender linked together.",where:"Incidents & alerts → Incidents → Export (CSV, up to 10,000)",filter:"The time range. It starts at the last week",who:"everyone",days:30,docs:"https://learn.microsoft.com/en-us/defender-xdr/incident-queue",for:["edr","malware","phishing","account"]},
    {id:"email",title:"Email and link clicks",why:"Shows who received the message and who clicked.",where:"Advanced hunting",filter:"Tables: EmailEvents, EmailUrlInfo, UrlClickEvents",who:"recipients",days:14,for:["phishing","bec","malware","account"]},
