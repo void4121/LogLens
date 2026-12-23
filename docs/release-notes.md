@@ -19,7 +19,18 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 ## Included
 
-- Fast log storage and a new log view, with columns, pinning, CSV export, filter rules, imports, IOCs and ATT&CK tags (pull requests up to #8). Open it at http://127.0.0.1:8787/next.
+New in this version, in the new log view:
+
+- Save, rename, clear and delete log sets.
+- Prepare a Copilot prompt from the events you filtered, and keep the answer in Notes.
+- Filter by the values of any imported field, and show only pinned events.
+- Column presets and saved column layouts, shared with the current Logs tab.
+
+To try it, open a case, go to **Logs** and choose **Try the new, faster log view**.
+
+Since version 0.1.0:
+
+- Fast log storage and a new log view, with columns, pinning, CSV export, filter rules, imports, IOCs and ATT&CK tags.
 - Imports that no longer lose rows, misread dates or show the wrong Windows user.
 - Imported case packages can't run code, and oversized ones are refused.
 - Changed or missing evidence is flagged in the case and in the Word report.
