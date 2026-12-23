@@ -69,22 +69,69 @@ pub(crate) async fn ev_upload(
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
-pub(crate) async fn ev_get(
+/// Finds one evidence item and its folder, without holding the case list while the file is read.
+#[allow(clippy::result_large_err)]
+pub(crate) fn find_evidence(
+    app: &App,
+    id: &str,
+    eid: &str,
+) -> Result<(Evidence, PathBuf), Response> {
+    if let Some(error) = refresh_case(app, id) {
+        return Err(error);
+    }
+    let cases = app.cases.read().unwrap();
+    cases
+        .get(id)
+        .and_then(|data| {
+            let evidence = data.case.evidence.iter().find(|item| item.id == eid)?;
+            Some((evidence.clone(), data.folder.join("evidence")))
+        })
+        .ok_or_else(|| StatusCode::NOT_FOUND.into_response())
+}
+
+pub(crate) fn evidence_changed(name: &str) -> Response {
+    (
+        StatusCode::CONFLICT,
+        format!("'{name}' no longer matches the SHA-256 recorded when it was added."),
+    )
+        .into_response()
+}
+
+pub(crate) async fn ev_check(
     State(app): State<Shared>,
     Path((id, eid)): Path<(String, String)>,
 ) -> Response {
-    if let Some(error) = refresh_case(&app, &id) {
-        return error;
+    let (item, folder) = match find_evidence(&app, &id, &eid) {
+        Ok(found) => found,
+        Err(error) => return error,
+    };
+    match tokio::task::spawn_blocking(move || integrity::check(&folder, &item)).await {
+        Ok(status) => Json(json!({ "status": status })).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
-    let g = app.cases.read().unwrap();
-    let Some(data) = g.get(&id) else {
-        return StatusCode::NOT_FOUND.into_response();
+}
+
+#[derive(Deserialize)]
+pub(crate) struct EvidenceDownload {
+    /// Set by the page after it has warned that the file changed.
+    #[serde(default)]
+    pub(crate) allow_changed: bool,
+}
+
+pub(crate) async fn ev_get(
+    State(app): State<Shared>,
+    Path((id, eid)): Path<(String, String)>,
+    Query(options): Query<EvidenceDownload>,
+) -> Response {
+    let (ev, folder) = match find_evidence(&app, &id, &eid) {
+        Ok(found) => found,
+        Err(error) => return error,
     };
-    let Some(ev) = data.case.evidence.iter().find(|e| e.id == eid) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    match fs::read(data.folder.join("evidence").join(&ev.id)) {
+    match fs::read(folder.join(&ev.id)) {
         Ok(b) => {
+            if !options.allow_changed && !integrity::matches_recorded_hash(&ev, &b) {
+                return evidence_changed(&ev.name);
+            }
             let safe: String = ev
                 .name
                 .chars()
@@ -124,20 +171,15 @@ pub(crate) async fn ev_preview(
     State(app): State<Shared>,
     Path((id, eid)): Path<(String, String)>,
 ) -> Response {
-    if let Some(error) = refresh_case(&app, &id) {
-        return error;
-    }
-    let g = app.cases.read().unwrap();
-    let Some(data) = g.get(&id) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let Some(ev) = data.case.evidence.iter().find(|e| e.id == eid) else {
-        return StatusCode::NOT_FOUND.into_response();
+    let (ev, folder) = match find_evidence(&app, &id, &eid) {
+        Ok(found) => found,
+        Err(error) => return error,
     };
     let Some(content_type) = evidence_image_content_type(&ev.name) else {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     };
-    match fs::read(data.folder.join("evidence").join(&ev.id)) {
+    match fs::read(folder.join(&ev.id)) {
+        Ok(bytes) if !integrity::matches_recorded_hash(&ev, &bytes) => evidence_changed(&ev.name),
         Ok(bytes) => ([(header::CONTENT_TYPE, content_type)], bytes).into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }

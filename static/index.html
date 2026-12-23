@@ -221,6 +221,7 @@ dialog#handoff::backdrop,dialog#response-copilot::backdrop,dialog#facet-picker::
 :focus-visible{outline-offset:3px}
 dialog#case-notes-dialog{width:min(760px,96vw);max-height:88vh;overflow:auto;background:var(--pan);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);padding:20px;box-shadow:var(--shadow-md)}
 dialog#case-notes-dialog::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}
+.evidence-warning{color:var(--bad);font-weight:600;font-family:inherit;margin-top:4px}
 dialog#evidence-preview-dialog{width:min(1100px,96vw);max-height:94vh;overflow:auto;background:var(--pan);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);padding:18px;box-shadow:var(--shadow-md)}
 dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}
 #evidence-preview-heading{display:flex;align-items:center;gap:10px;margin-bottom:12px}#evidence-preview-title{margin-right:auto;overflow-wrap:anywhere}#evidence-preview-image{display:block;max-width:100%;max-height:76vh;margin:0 auto;object-fit:contain}#evidence-preview-image[hidden]{display:none}#evidence-preview-message{padding:24px;text-align:center;color:var(--mut)}
@@ -564,6 +565,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 </dialog>
 <dialog id="evidence-preview-dialog" aria-labelledby="evidence-preview-title">
  <div id="evidence-preview-heading"><h1 id="evidence-preview-title"></h1><a class="btn evidence-download" id="evidence-preview-download">Download</a><button type="button" id="evidence-preview-close">Close</button></div>
+ <p id="evidence-preview-warning" class="evidence-warning" role="alert" hidden></p>
  <img id="evidence-preview-image" alt="" hidden><p id="evidence-preview-message" hidden>Preview is not available for this file type. Download the file to open it.</p>
 </dialog>
 <dialog id="ioc-summary-dialog" aria-labelledby="ioc-summary-title">
@@ -850,7 +852,16 @@ function updateHeaderNavigation(hash){
  $("nav-kb").setAttribute("aria-current",current=="#/knowledge-base"?"page":"false");
  $("nav-ioc").setAttribute("aria-current",current=="#/ioc-registry"?"page":"false");
 }
-async function route(){const hash=location.hash||"#/";updateHeaderNavigation(hash);rememberRepoLogState();await flush();closeDetail();if(hash=="#/playbooks"){CID=null;C=null;showPlay();syncLogPanelResizeHandles();return}
+let shownHash=location.hash||"#/";
+async function route(){const hash=location.hash||"#/";updateHeaderNavigation(hash);rememberRepoLogState();
+ try{await flush()}catch(error){
+  // Without a way out, a case that can't be saved, such as a deleted one, would trap the analyst here.
+  if(!confirm(`Your latest changes to "${C.title||"this case"}" could not be saved: ${error.message}\n\nLeave without them? Choose Cancel to stay here and copy anything you need.`)){
+   history.replaceState(null,"",shownHash);updateHeaderNavigation(shownHash);return
+  }
+  discardUnsaved()
+ }
+ shownHash=hash;closeDetail();if(hash=="#/playbooks"){CID=null;C=null;showPlay();syncLogPanelResizeHandles();return}
  if(hash=="#/ioc-registry"){CID=null;C=null;showRegistry();syncLogPanelResizeHandles();return}
  if(hash=="#/knowledge-base"){CID=null;C=null;showKnowledgeBase();syncLogPanelResizeHandles();return}
  if(hash.startsWith("#/configuration")){CID=null;C=null;settingsSection=hash=="#/configuration/data"?"data":"api";showConfig();syncLogPanelResizeHandles();return}
@@ -1022,13 +1033,32 @@ window.addEventListener("focus",()=>checkForCaseChanges().catch(()=>{}));
 
 /* ---------- autosave ---------- */
 function dirty(){$("saved").textContent="Saving…";saveVersion++;clearTimeout(saveT);saveT=setTimeout(()=>flush().catch(error=>{ $("saved").textContent="Save failed";toast("Could not save case: "+error.message) }),500)}
+function discardUnsaved(){clearTimeout(saveT);saveT=null;savedVersion=saveVersion;CID=null;C=null}
+/* Browsers drop a normal request when the tab closes. A keepalive one survives, but only up to 64 KB. */
+const KEEPALIVE_LIMIT=60000;
+let saving=false;
+const unsaved=()=>!!C&&savedVersion<saveVersion;
+const closingBody=()=>{const body=JSON.stringify(C);return !saving&&new Blob([body]).size<=KEEPALIVE_LIMIT?body:null};
+window.addEventListener("beforeunload",event=>{
+ if(!unsaved()||closingBody())return;
+ flush().catch(()=>{});event.preventDefault();event.returnValue=""
+});
+window.addEventListener("pagehide",()=>{
+ if(!unsaved())return;
+ const body=closingBody();if(!body)return;
+ clearTimeout(saveT);saveT=null;
+ fetch("/api/cases/"+CID,{method:"PUT",keepalive:true,headers:{"Content-Type":"application/json","If-Match":caseRevision},body}).catch(()=>{})
+});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&unsaved())flush().catch(()=>{$("saved").textContent="Save failed"})});
 async function flush(){
  if(!C)return;
  if(saveT){clearTimeout(saveT);saveT=null}
  const request=savePromise.catch(()=>{}).then(async()=>{
   if(savedVersion>=saveVersion)return;
   const version=saveVersion,id=CID,body=JSON.stringify(C);
-  const response=await api("/cases/"+id,{method:"PUT",headers:{"Content-Type":"application/json","If-Match":caseRevision},body});
+  saving=true;
+  let response;
+  try{response=await api("/cases/"+id,{method:"PUT",headers:{"Content-Type":"application/json","If-Match":caseRevision},body})}finally{saving=false}
   if(response.status==409){const saved=await response.json();if(C&&CID===id)await mergeSavedCase(saved.case,saved.revision);return}
   if(!response.ok)throw Error(await response.text()||"Could not save case.");
   caseBase=JSON.parse(body);caseRevision=revisionOf(response);
@@ -1451,7 +1481,7 @@ function evidenceRow(e){const image=/\.(png|jpe?g|gif)$/i.test(e.name);
  const file=image?`<button type="button" class="evidence-preview-trigger" data-evidence-id="${esc(e.id)}" data-evidence-name="${esc(e.name)}" onclick="openEvidencePreview(this)" title="Preview ${esc(e.name)}"><img src="${preview}" alt="${esc(e.name)}"></button>`:"";
  const name=`<button type="button" class="evidence-preview-trigger" data-evidence-id="${esc(e.id)}" data-evidence-name="${esc(e.name)}" onclick="openEvidencePreview(this)" title="${image?"Preview":"Download or close"}">${esc(e.name)}</button>`;
  const title=image?`<input type="text" aria-label="Optional report figure title" placeholder="${esc(e.name)}" value="${esc(e.title||"")}" onchange="patchEv(this.closest('tr').dataset.evidenceRow,{title:this.value})"><span class="sub">Blank uses the uploaded filename.</span>`:"—";
- return `<tr data-evidence-row="${esc(e.id)}"><td>${file}${name}</td><td>${title}</td><td class="mono" style="word-break:break-all;font-size:11px">${esc(e.sha256)}</td><td>${sz(e.size)}</td><td>${fmt(e.added).slice(0,19)}</td><td><div class="sub">${esc(e.by)}</div><input type="text" value="${esc(e.note)}" onchange="patchEv(this.closest('tr').dataset.evidenceRow,{note:this.value})"></td><td><input type="checkbox" ${e.skip?"":"checked"} onchange="patchEv(this.closest('tr').dataset.evidenceRow,{skip:!this.checked})"></td><td><span class="x" onclick="delEv(this.closest('tr').dataset.evidenceRow)">×</span></td></tr>`}
+ return `<tr data-evidence-row="${esc(e.id)}"><td>${file}${name}</td><td>${title}</td><td class="mono" style="word-break:break-all;font-size:11px">${esc(e.sha256)}<div class="evidence-warning" role="status" hidden></div></td><td>${sz(e.size)}</td><td>${fmt(e.added).slice(0,19)}</td><td><div class="sub">${esc(e.by)}</div><input type="text" value="${esc(e.note)}" onchange="patchEv(this.closest('tr').dataset.evidenceRow,{note:this.value})"></td><td><input type="checkbox" ${e.skip?"":"checked"} onchange="patchEv(this.closest('tr').dataset.evidenceRow,{skip:!this.checked})"></td><td><span class="x" onclick="delEv(this.closest('tr').dataset.evidenceRow)">×</span></td></tr>`}
 function rEvidence(){const E=C.evidence||[];
  const table=E.length?`<div class="evidence-table-wrap"><table class="evidence-table"><colgroup><col style="width:28%"><col style="width:17%"><col style="width:17%"><col style="width:7%"><col style="width:11%"><col style="width:13%"><col style="width:4%"><col style="width:3%"></colgroup><thead><tr><th>File</th><th>Optional report figure title</th><th>SHA-256</th><th>Size</th><th>Added (${esc(timeZoneLabel())})</th><th>Caption / note</th><th title="Images and the file list are added to the .docx">In report</th><th></th></tr></thead><tbody>`+E.map(evidenceRow).join("")+"</tbody></table></div>":'<div class="empty">No evidence attached. Files and hashes appear in the report, and screenshots (PNG, JPG, GIF) are embedded as images.</div>';
  $("p-evidence").innerHTML=`<div class="drop" id="edrop" tabindex="0">Drop evidence files here or click to browse<br><small>Screenshots, EML files, exports, memory/disk artifacts. Each file is stored in the case folder and SHA-256 hashed on arrival.</small></div><input type="file" id="efile" multiple hidden>
@@ -1459,10 +1489,30 @@ function rEvidence(){const E=C.evidence||[];
  const dz=$("edrop");dz.onclick=()=>$("efile").click();dz.onkeydown=e=>{if(e.key=="Enter")$("efile").click()};dz.ondragover=e=>{e.preventDefault();dz.classList.add("on")};dz.ondragleave=()=>dz.classList.remove("on");
  const go=async fl=>{if(!fl.length)return;const by=author();const fd=new FormData();fd.append("by",by);fd.append("note",$("enote").value);[...fl].forEach(f=>fd.append("files",f,f.name));
   C.evidence=await (await fetch(`/api/cases/${CID}/evidence`,{method:"POST",body:fd})).json();rEvidence()};
- dz.ondrop=e=>{e.preventDefault();go(e.dataTransfer.files)};$("efile").onchange=e=>go(e.target.files)}
-function openEvidencePreview(button){const id=button.dataset.evidenceId,name=button.dataset.evidenceName,dialog=$("evidence-preview-dialog"),image=$("evidence-preview-image"),isImage=/\.(png|jpe?g|gif)$/i.test(name);
- $("evidence-preview-title").textContent=name;image.alt=name;image.hidden=!isImage;$("evidence-preview-message").hidden=isImage;$("evidence-preview-download").href=`/api/cases/${CID}/evidence/${id}`;$("evidence-preview-download").download=name;
- if(isImage){image.onerror=()=>{dialog.close();toast(`Could not preview "${name}". Use Download to open this file.`)};image.src=`/api/cases/${CID}/evidence/${id}/preview`}
+ dz.ondrop=e=>{e.preventDefault();go(e.dataTransfer.files)};$("efile").onchange=e=>go(e.target.files);
+ checkEvidence().catch(error=>toast("Could not check the evidence files: "+error.message))}
+const EVIDENCE_WARNINGS={changed:"This file has changed since it was added. It no longer matches the recorded SHA-256.",missing:"The stored file is missing."};
+async function evidenceStatus(caseId,id){
+ const response=await api(`/cases/${caseId}/evidence/${encodeURIComponent(id)}/check`);
+ if(!response.ok)throw Error(await response.text()||`server returned ${response.status}`);
+ return (await response.json()).status
+}
+/* Re-hashes the stored files one at a time and marks any that changed. */
+async function checkEvidence(){
+ const id=CID,rows=[...$("p-evidence").querySelectorAll("[data-evidence-row]")];
+ for(const row of rows){
+  if(CID!==id||!row.isConnected)return;
+  const warning=EVIDENCE_WARNINGS[await evidenceStatus(id,row.dataset.evidenceRow)];
+  if(warning){const box=row.querySelector(".evidence-warning");box.textContent=warning;box.hidden=false}
+ }
+}
+async function openEvidencePreview(button){const id=button.dataset.evidenceId,name=button.dataset.evidenceName,dialog=$("evidence-preview-dialog"),image=$("evidence-preview-image"),isImage=/\.(png|jpe?g|gif)$/i.test(name);
+ let status;try{status=await evidenceStatus(CID,id)}catch(error){toast(`Could not check "${name}": ${error.message}`);return}
+ if(status=="missing"){toast(`"${name}" is missing from the case folder.`);return}
+ const changed=status=="changed",showImage=isImage&&!changed;
+ $("evidence-preview-warning").textContent=changed?EVIDENCE_WARNINGS.changed+" Download it only to examine the changed copy.":"";$("evidence-preview-warning").hidden=!changed;
+ $("evidence-preview-title").textContent=name;image.alt=name;image.hidden=!showImage;$("evidence-preview-message").hidden=isImage||changed;$("evidence-preview-download").href=`/api/cases/${CID}/evidence/${encodeURIComponent(id)}${changed?"?allow_changed=true":""}`;$("evidence-preview-download").download=name;
+ if(showImage){image.onerror=()=>{dialog.close();toast(`Could not preview "${name}". Use Download to open this file.`)};image.src=`/api/cases/${CID}/evidence/${encodeURIComponent(id)}/preview`}
  else{image.onerror=null;image.removeAttribute("src")}
  dialog.showModal()}
  $("evidence-preview-close").onclick=()=>$("evidence-preview-dialog").close();

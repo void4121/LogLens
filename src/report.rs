@@ -1,6 +1,9 @@
 //! DOCX export. Re-uses the customer template package (logo, headers, footers, styles, bullet
 //! definitions) and regenerates only the document body from the case data.
-use crate::Case;
+use crate::{
+    integrity::{self, Integrity},
+    Case,
+};
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
@@ -249,7 +252,7 @@ fn timeline_table(c: &Case) -> String {
             .collect(),
     )
 }
-fn evidence_table(c: &Case) -> String {
+fn evidence_table(c: &Case, dir: &Path) -> String {
     table(
         &[2600, 3900, 1100, 1760],
         &["File", "SHA-256", "Size", "Added (UTC)"],
@@ -259,7 +262,16 @@ fn evidence_table(c: &Case) -> String {
             .map(|e| {
                 vec![
                     e.name.clone(),
-                    e.sha256.clone(),
+                    match integrity::check(dir, e) {
+                        Integrity::Changed => format!(
+                            "{}\nWARNING: the stored file no longer matches this hash.",
+                            e.sha256
+                        ),
+                        Integrity::Missing => {
+                            format!("{}\nWARNING: the stored file is missing.", e.sha256)
+                        }
+                        Integrity::Unchanged | Integrity::Unverified => e.sha256.clone(),
+                    },
                     format!("{} B", e.size),
                     fmt_ts(Some(e.added)),
                 ]
@@ -311,6 +323,10 @@ fn load_images(c: &Case, dir: &Path) -> Vec<Img> {
         let Ok(bytes) = std::fs::read(dir.join(&e.id)) else {
             continue;
         };
+        // A changed image must not appear as the original. The evidence table carries the warning.
+        if !integrity::matches_recorded_hash(e, &bytes) {
+            continue;
+        }
         let Ok(sz) = imagesize::blob_size(&bytes) else {
             continue;
         };
@@ -471,7 +487,7 @@ pub fn build(c: &Case, template: &[u8], ev_dir: &Path) -> Result<Vec<u8>, String
     let graph_imgs: Vec<&Img> = imgs.iter().filter(|image| image.graph_capture).collect();
     b += &heading("Evidence collected");
     if c.evidence.iter().any(|e| !e.skip) {
-        b += &evidence_table(c);
+        b += &evidence_table(c, ev_dir);
     } else {
         b += &empty_content("No evidence marked for inclusion.");
     }
@@ -739,6 +755,7 @@ mod tests {
         ));
         std::fs::create_dir_all(&evidence_dir).expect("evidence directory should be created");
         let image = include_bytes!("../assets/loglens-demo.png");
+        let image_hash = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(image));
         std::fs::write(evidence_dir.join("image-1"), image)
             .expect("test evidence image should be written");
         let mut case = Case {
@@ -760,7 +777,7 @@ mod tests {
                 name: "screenshot.png".into(),
                 title: "Suspicious sign-in prompt".into(),
                 note: "Captured from the affected account".into(),
-                sha256: "test-hash".into(),
+                sha256: image_hash.clone(),
                 size: image.len() as u64,
                 added: 1_796_136_000_000,
                 ..Default::default()
@@ -829,6 +846,11 @@ mod tests {
                 .expect("generated header should be readable");
             assert_eq!(generated_contents, original_contents, "header part {name}");
         }
+        std::fs::write(evidence_dir.join("image-1"), b"tampered").unwrap();
+        assert!(load_images(&case, &evidence_dir).is_empty());
+        let changed = evidence_table(&case, &evidence_dir);
+        assert!(changed.contains(&image_hash) && changed.contains("no longer matches this hash"));
+
         std::fs::remove_dir_all(&evidence_dir).expect("test evidence should be cleaned up");
     }
 
