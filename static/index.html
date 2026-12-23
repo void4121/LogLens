@@ -861,8 +861,8 @@ const POST_RECOMMENDATIONS={
  other:["Update the response plan with what slowed this response down.","Confirm that logging covers the affected systems and is kept long enough to investigate."]
 };
 for(const[id,post]of Object.entries(POST_RECOMMENDATIONS))DEF_CATS[id].responseAttributes.post=[...post,...DEFAULT_RESPONSE_ATTRIBUTES.post];
-let PB_LOAD_ERROR="";
-async function loadPB(){PB_LOAD_ERROR="";try{const response=await api("/playbooks");if(!response.ok)throw Error(await response.text()||"Could not load playbooks.");PB=await response.json();PB_REPLACE_DEFAULTS=PB.__replaceDefaults===true;delete PB.__replaceDefaults;if(PB_REPLACE_DEFAULTS)CATS={};for(const[k,saved]of Object.entries(PB)){const base=CATS[k]||{};CATS[k]={...base,...saved,responseAttributes:copyResponseAttributes(saved.responseAttributes||base.responseAttributes||DEFAULT_RESPONSE_ATTRIBUTES)}}}catch(error){PB_LOAD_ERROR=error.message;toast(error.message)}}
+let PB_LOAD_ERROR="",PB_BASELINE={},PB_REVISION="";
+async function loadPB(){PB_LOAD_ERROR="";try{const response=await api("/playbooks");if(!response.ok)throw Error(await response.text()||"Could not load playbooks.");PB=await response.json();PB_BASELINE=structuredClone(PB);PB_REVISION=revisionOf(response);PB_REPLACE_DEFAULTS=PB.__replaceDefaults===true;delete PB.__replaceDefaults;CATS=PB_REPLACE_DEFAULTS?{}:{...DEF_CATS};for(const[k,saved]of Object.entries(PB)){const base=CATS[k]||{};CATS[k]={...base,...saved,responseAttributes:copyResponseAttributes(saved.responseAttributes||base.responseAttributes||DEFAULT_RESPONSE_ATTRIBUTES)}}}catch(error){PB_LOAD_ERROR=error.message;toast(error.message)}}
 const THEME_OPTIONS=[
  ["light","Light",["#f3f5f8","#ffffff","#1a6fd6"]],
  ["dark","Dark",["#10151c","#1e2733","#6fb1ff"]],
@@ -2294,12 +2294,23 @@ function renderPlaybookAttributeRows(key){
  const add=box.querySelector("[data-playbook-add]");
  add.onclick=()=>{playAttributeDraft[key].push("");renderPlaybookAttributeRows(key);box.querySelector(`[data-playbook-attribute="${key}"][data-index="${playAttributeDraft[key].length-1}"]`).focus()}
 }
+/* Saves the playbooks. When a coworker saved first, combines both and returns true, so that the caller loads the result. */
 async function savePlaybookLibrary(playbooks){
  // Saving now would replace the analyst's playbooks with the built-in ones shown in their place.
  if(PB_LOAD_ERROR)throw new Error(`${PB_LOAD_ERROR} Reload LogLens once that is fixed.`);
- const response=await api("/playbooks",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(playbooks)});
- if(!response.ok)throw new Error(await response.text()||`server returned ${response.status}`)
+ for(let merged=false;;merged=true){
+  const body=JSON.stringify(playbooks),response=await api("/playbooks",{method:"PUT",headers:{"Content-Type":"application/json","If-Match":PB_REVISION},body});
+  if(response.status!=409){
+   if(!response.ok)throw new Error(await response.text()||`server returned ${response.status}`);
+   PB_BASELINE=JSON.parse(body);PB_REVISION=revisionOf(response);return merged
+  }
+  const saved=await response.json(),{value,conflicts}=mergeVersions(PB_BASELINE,JSON.parse(body),saved.playbooks);
+  if(conflicts.length)await chooseConflicts(conflicts);
+  PB_BASELINE=saved.playbooks;PB_REVISION=saved.revision;playbooks=value
+ }
 }
+/* Shows the playbooks after a save, including a coworker's changes when there were any. */
+async function showSavedPlaybooks(merged){if(merged){await loadPB();toast("Added a coworker's playbook changes.")}showPlay()}
 const playbookPayload=(playbooks,replaceDefaults=PB_REPLACE_DEFAULTS)=>replaceDefaults?{...playbooks,__replaceDefaults:true}:playbooks;
 function collectPlaybookForm(){
  return {label:$("pl").value.trim()||"Untitled",desc:$("pd").value.trim(),
@@ -2350,12 +2361,12 @@ async function importPlaybooksFile(file){
  const replacing=$("pimportmode").value=="replace";
  if(replacing&&!confirm("Replace every saved playbook with this import? Playbooks not in the file will be removed."))return;
  const nextCats=replacing?incoming:{...CATS,...incoming},nextSaved=replacing?incoming:{...PB,...incoming};
- await savePlaybookLibrary(playbookPayload(nextSaved,replacing||PB_REPLACE_DEFAULTS));PB_REPLACE_DEFAULTS=replacing||PB_REPLACE_DEFAULTS;PB=nextSaved;CATS=nextCats;PB_SEL=nextCats[PB_SEL]?PB_SEL:Object.keys(nextCats)[0];showPlay();
+ const merged=await savePlaybookLibrary(playbookPayload(nextSaved,replacing||PB_REPLACE_DEFAULTS));PB_REPLACE_DEFAULTS=replacing||PB_REPLACE_DEFAULTS;PB=nextSaved;CATS=nextCats;PB_SEL=nextCats[PB_SEL]?PB_SEL:Object.keys(nextCats)[0];await showSavedPlaybooks(merged);
  toast(`Imported ${Object.keys(incoming).length} playbook(s).`)
 }
 async function restoreDefaultPlaybooks(){
  if(!confirm("Restore all built-in playbooks? This removes custom playbooks and saved overrides, but does not change existing cases."))return;
- try{await savePlaybookLibrary({});PB_REPLACE_DEFAULTS=false;PB={};CATS={...DEF_CATS};PB_SEL="phishing";showPlay();toast("Default playbooks restored.")}catch(e){toast(`Unable to restore defaults: ${e.message}`)}
+ try{const merged=await savePlaybookLibrary({});PB_REPLACE_DEFAULTS=false;PB={};CATS={...DEF_CATS};PB_SEL="phishing";await showSavedPlaybooks(merged);toast("Default playbooks restored.")}catch(e){toast(`Unable to restore defaults: ${e.message}`)}
 }
 function showPlay(){
  $("v-play").classList.remove("knowledge-base-view");
@@ -2375,7 +2386,7 @@ function showPlay(){
  <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="pri" id="psave">Save playbook</button>${edited&&!custom?'<button id="preset">Reset to default</button>':""}${custom?'<button id="pdel">Delete playbook</button>':""}</div></div></div>
  </div>`;
  RESPONSE_FIELDS.forEach(([key])=>renderPlaybookAttributeRows(key));
- const persist=async()=>{try{await savePlaybookLibrary(playbookPayload(PB));showPlay()}catch(e){toast(`Unable to save playbook: ${e.message}`)}};
+ const persist=async()=>{try{await showSavedPlaybooks(await savePlaybookLibrary(playbookPayload(PB)))}catch(e){toast(`Unable to save playbook: ${e.message}`)}};
  $("pexportall").onclick=()=>exportPlaybooks(false);$("pexportselected").onclick=()=>exportPlaybooks(true);
  $("pimportbutton").onclick=()=>$("pimport").click();$("pimport").onchange=async e=>{const file=e.target.files[0];if(!file)return;try{await importPlaybooksFile(file)}catch(error){toast(`Import failed: ${error.message}`)}finally{e.target.value=""}};
  $("pdefaults").onclick=restoreDefaultPlaybooks;
@@ -2421,7 +2432,7 @@ async function showConfig(){
    <button type="button" class="pri" id="storage-move">Choose shared folder…</button>
    <button type="button" id="storage-merge" disabled>Merge previous cases</button>
    <span id="storage-msg" class="sub" aria-live="polite"></span>
-   <p class="sub">Playbooks, appearance, GeoLite2, and API keys stay in your local Windows profile. API keys are encrypted for your Windows account and are not shared. LogLens combines changes that have finished syncing. If two PCs save the same case before syncing, the sync service keeps a second copy and the dashboard marks that case with "Sync conflict".</p>
+   <p class="sub">Appearance, GeoLite2, and API keys stay in your local Windows profile. So do playbooks, unless you choose a shared folder for them below. API keys are encrypted for your Windows account and are not shared. LogLens combines changes that have finished syncing. If two PCs save the same case before syncing, the sync service keeps a second copy and the dashboard marks that case with "Sync conflict".</p>
   </div>
   <div class="storage-card"><h2 style="margin-top:0">Local profile settings</h2>
    <p class="sub">These settings are stored on this Windows account and are separate from the active Cases folder. After a merge, older case folders may remain in their original location as copies; the Current Cases folder above is the active location. Verify the shared copies before removing old folders, and keep settings files such as playbooks and GeoLite2.</p>
@@ -2432,6 +2443,12 @@ async function showConfig(){
    <p><b>Current Knowledge Base folder:</b> <code id="knowledge-storage-current">Loading…</code></p>
    <button type="button" class="pri" id="knowledge-storage-move">Choose shared folder…</button>
    <span id="knowledge-storage-msg" class="sub" aria-live="polite"></span>
+  </div>
+  <div class="storage-card"><h2 style="margin-top:0">Shared playbooks folder</h2>
+   <p class="sub">Playbooks can live in the same SharePoint-synced parent folder as cases, so the team works from one set. If the folder already has playbooks, those are used and your own stay in your settings folder.</p>
+   <p><b>Current playbooks folder:</b> <code id="playbook-storage-current">Loading…</code></p>
+   <button type="button" class="pri" id="playbook-storage-move">Choose shared folder…</button>
+   <span id="playbook-storage-msg" class="sub" aria-live="polite"></span>
   </div>
   </section></div>`;
   if(settingsSection=="api"){
@@ -2509,6 +2526,23 @@ async function showConfig(){
    finally{$("knowledge-storage-move").disabled=false}
   }
  }catch(error){$("knowledge-storage-current").textContent="Unavailable";$("knowledge-storage-msg").textContent="Could not load Knowledge Base storage: "+error}
+ try{
+  const response=await api("/playbook-storage");if(!response.ok)throw Error(await response.text());
+  const storage=await response.json(),button=$("playbook-storage-move"),message=$("playbook-storage-msg");$("playbook-storage-current").textContent=storage.path;
+  if(!storage.configurable){button.disabled=true;message.textContent="The playbooks folder is controlled by LOGLENS_DATA."}
+  else button.onclick=async()=>{
+   button.disabled=true;message.textContent="Choose a SharePoint-synced parent folder…";
+   try{
+    const picked=await api("/knowledge-storage/pick");if(picked.status==204){message.textContent="Folder selection cancelled.";return}
+    if(!picked.ok)throw Error(await picked.text());const selection=await picked.json();
+    if(!confirm(`Use this shared playbooks folder?\n${selection.path}\n\nA Playbooks subfolder will be created or used. Restart LogLens to switch.`)){message.textContent="";return}
+    const result=await api("/playbook-storage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:selection.path})});
+    if(!result.ok)throw Error(await result.text());const moved=await result.json();
+    $("playbook-storage-current").textContent=moved.path;message.textContent=moved.restart_required?"Shared folder selected. Restart LogLens to use it.":"This playbooks folder is already selected.";
+   }catch(error){message.textContent="Could not select shared playbooks folder: "+error}
+   finally{button.disabled=false}
+  }
+ }catch(error){$("playbook-storage-current").textContent="Unavailable";$("playbook-storage-msg").textContent="Could not load playbook storage: "+error}
  const refreshGeolocationStatus=async()=>{
   const response=await api("/geolocation");if(!response.ok)throw Error(await response.text());
   const status=await response.json();$("geolite-status").textContent=status.error?`Unavailable: ${status.error}`:status.configured?"Configured · local lookups enabled":"Not configured";

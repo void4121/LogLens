@@ -413,18 +413,56 @@ pub(crate) async fn select_case_folder(
     .into_response()
 }
 
+pub(crate) async fn get_playbook_storage(State(app): State<Shared>) -> Json<serde_json::Value> {
+    Json(json!({
+        "path": app.playbook_dir.display().to_string(),
+        "settings_path": app.settings_dir.display().to_string(),
+        "configurable": app.playbook_storage_config.is_some()
+    }))
+}
 pub(crate) async fn select_knowledge_folder(
     State(app): State<Shared>,
     Json(request): Json<StorageMoveRequest>,
 ) -> Response {
-    let Some(config) = app.knowledge_storage_config.as_ref() else {
+    select_shared_folder(
+        &app.settings_dir,
+        app.knowledge_storage_config.as_deref(),
+        &app.knowledge_dir,
+        "Knowledge Base",
+        "knowledge-base.json",
+        &request.path,
+    )
+}
+pub(crate) async fn select_playbook_folder(
+    State(app): State<Shared>,
+    Json(request): Json<StorageMoveRequest>,
+) -> Response {
+    select_shared_folder(
+        &app.settings_dir,
+        app.playbook_storage_config.as_deref(),
+        &app.playbook_dir,
+        "Playbooks",
+        PLAYBOOKS_FILE,
+        &request.path,
+    )
+}
+/// Records a shared folder to use after a restart. The current file is copied there unless the folder already has one.
+fn select_shared_folder(
+    settings_dir: &std::path::Path,
+    config: Option<&std::path::Path>,
+    current: &std::path::Path,
+    name: &str,
+    file: &str,
+    requested: &str,
+) -> Response {
+    let Some(config) = config else {
         return (
             StatusCode::CONFLICT,
-            "Knowledge Base storage is controlled by LOGLENS_DATA and cannot be changed.",
+            format!("{name} storage is controlled by LOGLENS_DATA and cannot be changed."),
         )
             .into_response();
     };
-    let requested = request.path.trim();
+    let requested = requested.trim();
     if requested.is_empty() || requested.len() > 32767 {
         return (StatusCode::BAD_REQUEST, "Choose a valid folder.").into_response();
     }
@@ -441,20 +479,20 @@ pub(crate) async fn select_knowledge_folder(
     if !selected.is_dir() {
         return (StatusCode::BAD_REQUEST, "Choose a folder, not a file.").into_response();
     }
-    let is_knowledge_folder = selected
+    let is_named_folder = selected
         .file_name()
         .and_then(|name| name.to_str())
-        .map(|name| name.eq_ignore_ascii_case("Knowledge Base"))
+        .map(|found| found.eq_ignore_ascii_case(name))
         .unwrap_or(false);
-    let target = if is_knowledge_folder {
+    let target = if is_named_folder {
         selected
     } else {
-        selected.join("Knowledge Base")
+        selected.join(name)
     };
     if let Err(error) = fs::create_dir_all(&target) {
         return (
             StatusCode::BAD_REQUEST,
-            format!("Could not create or access the shared Knowledge Base folder: {error}"),
+            format!("Could not create or access the shared {name} folder: {error}"),
         )
             .into_response();
     }
@@ -463,17 +501,17 @@ pub(crate) async fn select_knowledge_folder(
         Err(error) => {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Could not resolve the shared Knowledge Base folder: {error}"),
+                format!("Could not resolve the shared {name} folder: {error}"),
             )
                 .into_response()
         }
     };
-    let source = match fs::canonicalize(&app.knowledge_dir) {
+    let source = match fs::canonicalize(current) {
         Ok(path) => path,
         Err(error) => {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Could not resolve the current Knowledge Base folder: {error}"),
+                format!("Could not resolve the current {name} folder: {error}"),
             )
                 .into_response()
         }
@@ -481,18 +519,18 @@ pub(crate) async fn select_knowledge_folder(
     if target == source {
         return Json(json!({
             "path": source.display().to_string(),
-            "settings_path": app.settings_dir.display().to_string(),
+            "settings_path": settings_dir.display().to_string(),
             "restart_required": false
         }))
         .into_response();
     }
-    let source_file = source.join("knowledge-base.json");
-    let target_file = target.join("knowledge-base.json");
+    let source_file = source.join(file);
+    let target_file = target.join(file);
     if source_file.is_file() && !target_file.exists() {
         if let Err(error) = fs::copy(&source_file, &target_file) {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Could not copy existing Knowledge Base articles: {error}"),
+                format!("Could not copy the existing {file}: {error}"),
             )
                 .into_response();
         }
@@ -508,7 +546,7 @@ pub(crate) async fn select_knowledge_folder(
     }
     Json(json!({
         "path": target.display().to_string(),
-        "settings_path": app.settings_dir.display().to_string(),
+        "settings_path": settings_dir.display().to_string(),
         "restart_required": true
     }))
     .into_response()

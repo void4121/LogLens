@@ -41,28 +41,65 @@ where
         .map_err(|error| format!("Could not save {name}: {error}"))
 }
 
+type Playbooks = serde_json::Map<String, serde_json::Value>;
+
 pub(crate) async fn get_playbooks(State(app): State<Shared>) -> Response {
-    match read_settings_file::<serde_json::Map<String, serde_json::Value>>(
-        &app.settings_dir,
-        PLAYBOOKS_FILE,
-    ) {
-        Ok(playbooks) => Json(playbooks).into_response(),
+    match read_settings_file::<Playbooks>(&app.playbook_dir, PLAYBOOKS_FILE) {
+        Ok(playbooks) => (sync::etag(&sync::revision(&playbooks)), Json(playbooks)).into_response(),
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     }
 }
 pub(crate) async fn put_playbooks(
     State(app): State<Shared>,
-    Json(playbooks): Json<serde_json::Map<String, serde_json::Value>>,
+    headers: HeaderMap,
+    Json(playbooks): Json<Playbooks>,
 ) -> Response {
-    match write_settings_file(
-        &app.settings_dir,
+    let Some(expected) = sync::header_revision(&headers, header::IF_MATCH) else {
+        return (
+            StatusCode::PRECONDITION_REQUIRED,
+            "This page is out of date. Reload LogLens, then make the change again.",
+        )
+            .into_response();
+    };
+    match replace_playbooks(
+        &app.playbook_dir,
         &app.settings_write,
-        PLAYBOOKS_FILE,
+        &expected,
         &playbooks,
     ) {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(None) => (
+            StatusCode::NO_CONTENT,
+            sync::etag(&sync::revision(&playbooks)),
+        )
+            .into_response(),
+        Ok(Some(saved)) => {
+            let revision = sync::revision(&saved);
+            (
+                StatusCode::CONFLICT,
+                Json(json!({"playbooks": saved, "revision": revision})),
+            )
+                .into_response()
+        }
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     }
+}
+/// Saves playbooks, or returns the saved ones unchanged when someone else saved since `expected` was read.
+fn replace_playbooks(
+    dir: &std::path::Path,
+    lock: &Mutex<()>,
+    expected: &str,
+    playbooks: &Playbooks,
+) -> Result<Option<Playbooks>, String> {
+    let _guard = lock.lock().unwrap();
+    let saved = read_settings_file::<Playbooks>(dir, PLAYBOOKS_FILE)?;
+    if sync::revision(&saved) != expected {
+        return Ok(Some(saved));
+    }
+    let bytes = serde_json::to_vec_pretty(playbooks)
+        .map_err(|error| format!("Could not encode {PLAYBOOKS_FILE}: {error}"))?;
+    sync::write_atomic(&dir.join(PLAYBOOKS_FILE), |writer| writer.write_all(&bytes))
+        .map_err(|error| format!("Could not save {PLAYBOOKS_FILE}: {error}"))?;
+    Ok(None)
 }
 
 pub(crate) fn registry_key(kind: &str, value: &str) -> String {
@@ -447,5 +484,38 @@ mod settings_file_tests {
         assert!(write_settings_file(&dir, &lock, IOC_REGISTRY_FILE, &payload).is_err());
         assert_eq!(fs::read(dir.join(IOC_REGISTRY_FILE)).unwrap(), damaged);
         fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library(text: &str) -> Playbooks {
+        serde_json::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn a_coworkers_playbook_changes_are_not_overwritten() {
+        let dir = std::env::temp_dir().join(format!("loglens-playbooks-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let lock = Mutex::new(());
+        let empty = sync::revision(&Playbooks::new());
+        let mine = library(r#"{"phishing":{"label":"Mine"}}"#);
+        let theirs = library(r#"{"malware":{"label":"Theirs"}}"#);
+
+        assert_eq!(replace_playbooks(&dir, &lock, &empty, &theirs), Ok(None));
+        // This page still has the version from before the coworker saved.
+        assert_eq!(
+            replace_playbooks(&dir, &lock, &empty, &mine),
+            Ok(Some(theirs.clone()))
+        );
+        let saved = read_settings_file::<Playbooks>(&dir, PLAYBOOKS_FILE).unwrap();
+        assert_eq!(saved, theirs);
+        assert_eq!(
+            replace_playbooks(&dir, &lock, &sync::revision(&saved), &mine),
+            Ok(None)
+        );
+        fs::remove_dir_all(dir).unwrap();
     }
 }

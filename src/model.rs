@@ -353,8 +353,10 @@ pub(crate) struct App {
     pub(crate) dir: PathBuf,
     pub(crate) settings_dir: PathBuf,
     pub(crate) knowledge_dir: PathBuf,
+    pub(crate) playbook_dir: PathBuf,
     pub(crate) storage_config: Option<PathBuf>,
     pub(crate) knowledge_storage_config: Option<PathBuf>,
+    pub(crate) playbook_storage_config: Option<PathBuf>,
     pub(crate) previous_case_dir: RwLock<Option<PathBuf>>,
     pub(crate) cases: RwLock<HashMap<String, CaseData>>,
     pub(crate) intel: RwLock<intel::Settings>,
@@ -386,6 +388,7 @@ pub(crate) struct StorageMergeRequest {
 
 pub(crate) const STORAGE_LOCATION_FILE: &str = ".loglens-storage.json";
 pub(crate) const KNOWLEDGE_LOCATION_FILE: &str = ".loglens-knowledge-storage.json";
+pub(crate) const PLAYBOOK_LOCATION_FILE: &str = ".loglens-playbook-storage.json";
 pub(crate) const MAX_GEOLOCATION_DATABASE_BYTES: usize = 256 * 1024 * 1024;
 pub(crate) static GEOLOCATION_UPLOAD_ID: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
