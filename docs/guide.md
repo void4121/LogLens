@@ -43,7 +43,7 @@ The notes icon at the end of the tabs opens a journal that you can use from any 
 
 **Check the answer against your notes,** because assistants make mistakes. Items marked **Check** start unticked. They would replace something, look like something the case already has, or name an indicator that isn't in the notes you pasted.
 
-**Times** that don't state a time zone are kept as text until you choose the zone at the top of the review. Questions that the assistant could not settle go to the investigator notes.
+**Times** that don't state a time zone are kept as text until you choose the zone at the top of the review. So are times in a zone that LogLens can't place, such as CST, which means different things in different countries. Questions that the assistant could not settle go to the investigator notes.
 
 **Undo** removes everything that was added, until you change something else in the case.
 

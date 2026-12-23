@@ -17,6 +17,8 @@ function fingerprint(text){
 /* ---------- wording ---------- */
 const FILLER=new Set("a an the of to in on at by for from and or with was were is are be been has have had it its this that they their he she his her user's as via".split(" "));
 const NEGATIVE=new Set("no not never without none nobody cannot can't didn't wasn't weren't isn't hasn't unconfirmed".split(" "));
+/* An attempt, a plan or a failure is not the same event as the thing itself. */
+const NOT_DONE=new Set("failed fail fails failure failing unsuccessful unsuccessfully denied rejected blocked prevented attempt attempts attempted tried pending planned requested scheduled suspected possible possibly unverified".split(" "));
 const SAME_WORD=Object.fromEntries([["login",["signin","logon"]],["saw",["detected","observed","noticed","seen","found","identified"]],["opened",["clicked"]],["email",["mail","message","e-mail"]],["account",["mailbox"]]].flatMap(([word,others])=>others.map(other=>[other,word])));
 /* The words of a text that carry meaning. */
 const words=text=>(plain(text).replace(/\b(sign|log)[ -]?(in|on)\b/g,"$1$2").match(/[\p{L}\p{N}][\p{L}\p{N}@._:/'-]*/gu)||[])
@@ -24,6 +26,7 @@ const words=text=>(plain(text).replace(/\b(sign|log)[ -]?(in|on)\b/g,"$1$2").mat
 /* The same word with a typing mistake or another ending. A digit or an address has to match exactly. */
 function nearWord(a,b){
  if(a===b)return true;
+ if(a[0]!==b[0]||a.length<4||b.length<4)return false;
  if(!/^[\p{L}'-]{4,}$/u.test(a)||!/^[\p{L}'-]{4,}$/u.test(b)||Math.abs(a.length-b.length)>3)return false;
  let start=0;while(start<a.length&&a[start]===b[start])start++;
  const ending=/^(|e|s|es|d|ed|ing)$/;
@@ -32,20 +35,30 @@ function nearWord(a,b){
  const x=a.slice(start,a.length-end),y=b.slice(start,b.length-end);
  return start>0&&(x.length<=1&&y.length<=1||x.length==2&&y===x[1]+x[0])
 }
+/* Words of a that b doesn't have in exactly the same form. */
+function otherWords(a,b){
+ const left=new Map();
+ for(const word of b)left.set(word,(left.get(word)||0)+1);
+ return a.filter(word=>{const count=left.get(word)||0;if(count)left.set(word,count-1);return !count})
+}
 /* Words of a that b doesn't have. */
 function missingWords(a,b){
- const left=[...b];
- return a.filter(word=>{let at=left.indexOf(word);if(at<0)at=left.findIndex(other=>nearWord(word,other));if(at<0)return true;left.splice(at,1);return false})
+ const left=otherWords(b,a);
+ return otherWords(a,b).filter(word=>{const at=left.findIndex(other=>nearWord(word,other));if(at<0)return true;left.splice(at,1);return false})
 }
 /* Alike when one says all that the other does and little more. "Alex opened it" and "Sam opened it" each say something the other doesn't. */
 function alike(a,b){
  if(!a.length||!b.length)return false;
+ // Two quick answers first, because long texts take a while to compare word by word.
+ const shared=Math.min(a.length,b.length);
+ if(a.length!==b.length&&(shared<3||2*shared/(a.length+b.length)<.75))return false;
+ const restA=otherWords(a,b),restB=otherWords(b,a),unlike=(some,others)=>some.some(word=>!others.some(other=>nearWord(word,other)));
+ if(unlike(restA,restB)&&unlike(restB,restA))return false;
  const onlyA=missingWords(a,b),onlyB=missingWords(b,a);
  if(onlyA.length&&onlyB.length)return false;
  const extra=[...onlyA,...onlyB];
  if(!extra.length)return true;
- const shared=Math.min(a.length,b.length);
- return shared>=3&&2*shared/(a.length+b.length)>=.75&&!extra.some(word=>NEGATIVE.has(word))
+ return shared>=3&&2*shared/(a.length+b.length)>=.75&&!extra.some(word=>NEGATIVE.has(word)||NOT_DONE.has(word))
 }
 const emailsIn=text=>new Set(plain(text).match(/[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/g)||[]);
 const addressesIn=text=>new Set(plain(text).match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g)||[]);
@@ -62,12 +75,12 @@ const pairKey=(a,b)=>[a,b].sort().join("|");
 function pairUp(entries,compare,kept){
  const settled=new Set(kept||[]),group=new Map(),find=id=>{while(group.has(id))id=group.get(id);return id};
  for(const pair of settled){const[a,b]=pair.split("|").map(find);if(a!==b)group.set(a,b)}
- const pairs=[],paired=new Set();
+ const pairs=[],paired=new Set(),roots=entries.map(({id})=>find(id));
  entries.forEach((second,at)=>{
   for(let i=0;i<at;i++){
    const first=entries[i];if(paired.has(first.index))continue;
+   if(first.id===second.id?settled.has(pairKey(first.id,second.id)):roots[i]===roots[at])continue;
    const why=compare(first,second);if(!why)continue;
-   if(first.id===second.id?settled.has(pairKey(first.id,second.id)):find(first.id)===find(second.id))continue;
    pairs.push({a:first.index,b:second.index,why,key:pairKey(first.id,second.id)});paired.add(second.index);break
   }
  });

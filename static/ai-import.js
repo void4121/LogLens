@@ -10,7 +10,9 @@ const {timelineDuplicates,iocDuplicates,lineDuplicates,plain,refang,LINE_BREAK,L
 const NOTE_SOURCES="team chat, notebook pages and ticketing notes";
 const PROMPT_TITLE="LogLens AI import request";
 const isObject=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
-const text=value=>["string","number"].includes(typeof value)?String(value).trim():"";
+/* Characters that can't be seen, that reverse the text around them, or that can't be saved. */
+const HIDDEN=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]|\p{Cs}/gu;
+const text=value=>["string","number"].includes(typeof value)?String(value).replace(HIDDEN,"").trim():"";
 const oneLine=value=>text(value).replace(/\s+/g," ");
 /* A list, however the assistant wrote it: an array, or one item per line. */
 const list=value=>(Array.isArray(value)?value.map(text):text(value).split(LINE_BREAK)).map(item=>item.replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+)/,"").trim()).filter(Boolean);
@@ -99,10 +101,20 @@ function mendJson(source){
 /* Fields that may hold several accounts or computers on one line, as in the duplicate check on Overview. */
 const ON_ONE_LINE=["comp_user","host","asset"];
 const PARTS=["case_details","write_up","timeline","indicators","tasks","open_questions"];
+/* Enough for any real case. More would make the page slow. */
+const MAX_ANSWER=300000,MAX_ITEMS=500,MAX_ITEM=5000;
+/* How many items an answer has, and whether one of them is too long. */
+function measure(value,size={items:0,long:false}){
+ if(Array.isArray(value)||isObject(value)){
+  for(const part of Object.values(value)){if(Array.isArray(value)||typeof part==="string")size.items+=Array.isArray(value)?1:0;measure(part,size)}
+ }else if(typeof value==="string"&&value.length>MAX_ITEM)size.long=true;
+ return size
+}
 /* Returns {answer} or {error}. Text around the JSON is ignored. */
 function readAnswer(pasted){
  const source=String(pasted||"").replace(/[\u200b\u200c\u200d\u2060\ufeff]/g,"").replace(/\u00a0/g," ").replace(/【[^】]*】/g,"");
  if(!source.trim())return{error:"Paste the assistant's answer first."};
+ if(source.length>MAX_ANSWER)return{error:`This answer is too long. LogLens reads up to ${MAX_ANSWER.toLocaleString("en-US")} characters at a time, so ask the assistant to split it.`};
  if(source.includes(PROMPT_TITLE))return{error:"This is the prompt, not the answer. Paste the prompt into your AI assistant, then paste what it writes back here."};
  const blocks=[...source.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map(match=>match[1]);
  for(const block of [...blocks,source]){
@@ -114,7 +126,11 @@ function readAnswer(pasted){
     const value=JSON.parse(attempt);
     if(!isObject(value))continue;
     const answer=Object.fromEntries(Object.entries(value).map(([key,part])=>[key.toLowerCase().trim().replace(/[\s-]+/g,"_"),part]));
-    if(PARTS.some(part=>answer[part]!=null))return{answer}
+    if(!PARTS.some(part=>answer[part]!=null))continue;
+    const {items,long}=measure(answer);
+    if(items>MAX_ITEMS)return{error:`This answer has ${items.toLocaleString("en-US")} items. LogLens adds up to ${MAX_ITEMS} at a time, so ask the assistant to split it.`};
+    if(long)return{error:`One item in this answer is longer than ${MAX_ITEM.toLocaleString("en-US")} characters. Ask the assistant to shorten it.`};
+    return{answer}
    }catch(error){/* try the next one */}
   }
  }
@@ -127,11 +143,12 @@ function readAnswer(pasted){
 /* CST is left out, because it means different zones in different countries. */
 const ZONES={utc:"UTC",gmt:"UTC",z:"UTC",et:"America/New_York",eastern:"America/New_York","eastern time":"America/New_York",ct:"America/Chicago","central time":"America/Chicago",mt:"America/Denver","mountain time":"America/Denver",pt:"America/Los_Angeles",pacific:"America/Los_Angeles","pacific time":"America/Los_Angeles",
  est:"-05:00",edt:"-04:00",cdt:"-05:00",mdt:"-06:00",mst:"-07:00",pdt:"-07:00",pst:"-08:00"};
+const FIRST_YEAR=1970,LAST_YEAR=2099,MAX_OFFSET_HOURS=14;
 /* A named zone, an offset such as "-05:00", or "" when it isn't known. */
 function zoneOf(name){
  const value=oneLine(name).replace(/^\((.*)\)$/,"$1"),known=ZONES[value.toLowerCase()];if(known)return known;
  const offset=/^(?:UTC|GMT)?\s*([+-])(\d{1,2})(?::?(\d{2}))?$/i.exec(value);
- if(offset)return`${offset[1]}${offset[2].padStart(2,"0")}:${offset[3]||"00"}`;
+ if(offset)return +offset[2]*60+ +(offset[3]||0)>MAX_OFFSET_HOURS*60|| +(offset[3]||0)>59?"":`${offset[1]}${offset[2].padStart(2,"0")}:${offset[3]||"00"}`;
  if(!/^[A-Za-z_]+\/[A-Za-z_/+-]+$/.test(value))return"";
  try{new Intl.DateTimeFormat("en-US",{timeZone:value});return value}catch(error){return""}
 }
@@ -143,14 +160,15 @@ function readTime(time,zoneName,fallback){
  if(!raw)return{ts:null,written:"",problem:"undated"};
  if(!match)return{ts:null,written,problem:"unreadable"};
  const clock=`${match[1]}T${(match[2]||"00").padStart(2,"0")}:${match[3]||"00"}:${match[4]||"00"}`,asUtc=Date.parse(clock+"Z");
- if(Number.isNaN(asUtc)||new Date(asUtc).toISOString().slice(0,19)!==clock)return{ts:null,written,problem:"unreadable"};
+ if(Number.isNaN(asUtc)||new Date(asUtc).toISOString().slice(0,19)!==clock||+clock.slice(0,4)<FIRST_YEAR||+clock.slice(0,4)>LAST_YEAR)return{ts:null,written,problem:"unreadable"};
  if(!match[2])return{ts:null,written,problem:"no-clock"};
  const zone=zoneOf(stated);
  if(/^[+-]/.test(zone))return{ts:Date.parse(clock+zone),written,problem:""};
  if(zone)return{ts:momentOf(clock,zone),written,problem:""};
+ if(stated)return{ts:null,written,problem:"unknown-zone"};
  return fallback===null?{ts:null,written,problem:"no-zone"}:{ts:momentOf(clock,fallback),written,problem:"",assumed:true}
 }
-const TIME_PROBLEMS={"no-zone":"time zone not stated","no-clock":"no time of day",unreadable:"not a complete date and time"};
+const TIME_PROBLEMS={"no-zone":"time zone not stated","unknown-zone":"time zone not recognized","no-clock":"no time of day",unreadable:"not a complete date and time"};
 
 /* ---------- the plan ---------- */
 /* An address as a chat window may show it: in quotes, in <angle brackets>, or as a Markdown link. */

@@ -52,7 +52,10 @@ test("times keep their zone, and unknown zones are never guessed", () => {
   assert.equal(readTime("2026-11-05 4:10", "Eastern", null).ts, nine);
   assert.equal(readTime("2026-11-05 04:10 EST", "", null).ts, nine);
   assert.deepEqual(readTime("2026-11-05 04:10", "", null), { ts: null, written: "2026-11-05 04:10", problem: "no-zone" });
-  assert.equal(readTime("2026-11-05 04:10", "CST", null).problem, "no-zone");
+  // A zone that was stated but isn't known must not turn into the one the analyst picked for times without a zone.
+  for (const zone of ["CST", "JST", "+99:00", "-14:30"]) assert.deepEqual(readTime("2026-11-05 04:10", zone, "America/New_York"), { ts: null, written: `2026-11-05 04:10 ${zone}`, problem: "unknown-zone" });
+  assert.equal(readTime("9999-12-31 23:59", "UTC", null).problem, "unreadable");
+  assert.equal(readTime("0001-01-01 00:00", "Eastern", null).problem, "unreadable");
   assert.equal(readTime("2026-11-05 04:10", "", "America/New_York").ts, nine);
   assert.equal(readTime("2026-11-05", "", "UTC").problem, "no-clock");
   assert.equal(readTime("2026-02-30 04:10", "UTC", null).problem, "unreadable");
@@ -117,4 +120,17 @@ test("importing the same answer twice adds nothing", () => {
 
 test("parts of the wrong type are ignored", () => {
   assert.deepEqual(plan({ case_details: [1], write_up: "x", timeline: {}, indicators: "a", tasks: [null, { task: { a: 1 } }], open_questions: 0 }).map(({ title }) => title).filter(title => title !== "0"), []);
+});
+
+test("answers that would freeze the page are refused with a reason", () => {
+  assert.match(readAnswer(`{"tasks":[]}${" x".repeat(150000)}`).error, /too long/);
+  assert.match(readAnswer(JSON.stringify({ open_questions: Array(501).fill("a") })).error, /501 items/);
+  assert.match(readAnswer(JSON.stringify({ write_up: { detection: ["a".repeat(5001)] } })).error, /longer than 5,000/);
+  assert.ok(readAnswer(JSON.stringify({ open_questions: Array(500).fill("a") })).answer);
+});
+
+test("hidden characters are removed", () => {
+  const [item] = plan({ indicators: [{ type: "other", value: "invoice\u202efdp.exe\u0000\ud800", note: "caf\u00e9 \u{1f512}" }] });
+  assert.equal(item.title, "invoicefdp.exe");
+  assert.equal(item.change.ioc.note, "caf\u00e9 \u{1f512}");
 });

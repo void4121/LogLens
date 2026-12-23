@@ -1293,6 +1293,7 @@ $("response-copilot-import").onclick=importResponseCopilot;
 
 async function linksUI(){C.links=C.links||[];const box=document.createElement("div");$("p-overview").appendChild(box);
  const [all,rel]=await Promise.all([api("/cases").then(r=>r.json()),api(`/cases/${CID}/related`).then(r=>r.json())]);
+ if(!box.isConnected||!C)return; // Overview was drawn again, or left, in the meantime
  const name=id=>(all.find(c=>c.id==id)||{}).title||id;const linked=new Set(C.links.map(l=>l.id));
  box.innerHTML=`<h3>Linked cases</h3>`+(C.links.length?C.links.map((l,i)=>`<div class="row"><a href="${caseHref(l.id)}">${esc(name(l.id))}</a><input type="text" value="${esc(l.note)}" placeholder="How are they related?" style="margin-left:10px;flex:1" oninput="C.links[${i}].note=this.value;dirty()"><span class="x" onclick="C.links.splice(${i},1);dirty();rOverview()">×</span></div>`).join(""):'<div class="sub">None linked.</div>')+
  `<div class="row" style="margin-top:8px"><select id="lsel" style="max-width:360px"><option value="">Link another case…</option>${all.filter(c=>c.id!=CID&&!linked.has(c.id)).map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select><button id="ladd">Link</button></div>`+

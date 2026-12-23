@@ -110,3 +110,20 @@ test("pairs kept by two people combine", () => {
   assert.deepEqual(value.kept_duplicates.sort(), ["a|b", "c|d"]);
   assert.equal(conflicts.length, 0);
 });
+
+test("a failed or attempted action is not a duplicate of the action", () => {
+  const done = "Password reset for Maria Lopez";
+  for (const other of [`${done} failed`, `${done} attempted`, `${done} denied`]) assert.deepEqual(lineDuplicates("findings", [done, other], []), [], other);
+  assert.equal(lineDuplicates("findings", [done, "Password reset for Maria Lopes"], []).length, 1);
+});
+
+test("many kept pairs and long texts stay fast", () => {
+  const events = Array.from({ length: 801 }, (_, i) => ({ id: `e${i}`, ts: 1e12, title: "User opened the shared link today" }));
+  const kept = events.slice(1).map(({ id }) => ["tl:e0", `tl:${id}`].sort().join("|"));
+  const letters = (i, seed) => String.fromCharCode(97 + i % 26, 97 + (i * 7 + seed) % 26, 97 + (i * seed) % 26);
+  const lines = Array.from({ length: 55 }, (_, seed) => Array.from({ length: 700 }, (_, i) => "word" + letters(i, seed)).join(" "));
+  const start = performance.now();
+  assert.deepEqual(timelineDuplicates(events, kept), []);
+  lineDuplicates("findings", lines, []);
+  assert.ok(performance.now() - start < 5000);
+});
