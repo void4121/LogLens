@@ -1,6 +1,8 @@
 //! Exporting and importing whole cases as ZIP packages.
 use crate::*;
 
+/// Slow for large evidence, so it runs off the async threads and only holds the case list while
+/// it copies the case.
 pub(crate) fn case_package_bytes(app: &App, id: &str) -> Result<Vec<u8>, String> {
     let mut cases = app.cases.write().unwrap();
     ensure_case_events_loaded(&mut cases, id)?;
@@ -30,6 +32,7 @@ pub(crate) fn case_package_bytes(app: &App, id: &str) -> Result<Vec<u8>, String>
     let data = cases.get(id).expect("case checked above");
     let repositories = data.repositories.clone();
     let repository_next_event_id = data.repository_next_event_id;
+    drop(cases);
     let package = CasePackage {
         format: CASE_PACKAGE_FORMAT.into(),
         version: CASE_PACKAGE_VERSION,
@@ -249,7 +252,10 @@ pub(crate) async fn export_case_package(
     State(app): State<Shared>,
     Path(id): Path<String>,
 ) -> Response {
-    match case_package_bytes(&app, &id) {
+    let packaged = tokio::task::spawn_blocking(move || case_package_bytes(&app, &id))
+        .await
+        .unwrap_or_else(|_| Err("Could not create the case package.".into()));
+    match packaged {
         Ok(bytes) => (
             [
                 (header::CONTENT_TYPE, "application/zip"),
