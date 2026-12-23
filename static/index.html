@@ -513,6 +513,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
       <section class="log-sidebar-import" aria-label="Import data"><h2>Import data</h2>
        <select id="ltype" title="Log type"><option value="auto">Log type: detect automatically</option></select>
        <select id="date-order" title="How dates such as 03/04/2026 are read" aria-label="Date order"><option value="auto">Dates like 03/04/2026: work out from the file</option><option value="month">Dates like 03/04/2026: month first</option><option value="day">Dates like 03/04/2026: day first</option></select>
+       <select id="log-zone" title="The time zone of times that do not state one" aria-label="Time zone of times that do not state one"><option value="">Times without a time zone: mark as unknown</option></select>
        <input type="text" id="srcname" placeholder="Source label (e.g. Prod tenant)">
        <div id="upmsg" class="sub" style="margin-top:6px"></div>
       </section>
@@ -780,7 +781,7 @@ trackTextareaHeights(document.body);
 new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{if(node.nodeType==1)trackTextareaHeights(node)}))).observe(document.body,{childList:true,subtree:true});
 let IOC_LOOKUPS={},IOC_LOOKUP_STATUS={},IOC_LOOKUP_ERRORS={},iocBulkEnrichmentComplete=false,selectedEventIndex=-1;
 const col=t=>colors[t]||(colors[t]=PAL[Object.keys(colors).length%PAL.length]);
-const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","unknown"];
+const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","crowdstrike","checkpoint-harmony","unknown"];
 TYPES.forEach(t=>$("ltype").add(new Option("Log type: "+t,t)));
 const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["logs","Logs"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"]];
 
@@ -3306,11 +3307,13 @@ $("clear").onclick=async()=>{if(!confirm("Remove every log event from this repos
  try{await refreshLogRepositories()}catch(error){toast("Events were cleared, but repository counts could not be refreshed: "+error.message)}
 }catch(error){toast("Could not clear this repository: "+error.message)}};
 async function up(files){if(!files.length)return;$("upmsg").textContent="Parsing "+files.length+" file(s)…";
- const fd=new FormData();fd.append("log_type",$("ltype").value);fd.append("source",$("srcname").value);fd.append("date_order",$("date-order").value);[...files].forEach(f=>fd.append("files",f,f.name));
+ const fd=new FormData();fd.append("log_type",$("ltype").value);fd.append("source",$("srcname").value);fd.append("date_order",$("date-order").value);fd.append("time_zone",$("log-zone").value);[...files].forEach(f=>fd.append("files",f,f.name));
  try{const response=await fetch(base()+"/upload?repo="+encodeURIComponent(activeLogRepoId),{method:"POST",body:fd});if(!response.ok)throw Error(await response.text()||"Request failed.");const r=await response.json();
-  $("upmsg").innerHTML=r.results.map(x=>x.error?`<div style="color:var(--bad)">${esc(x.file)}: ${esc(x.error)}</div>`:`<div>${esc(x.file)}: ${x.events} events as <b>${esc(x.log_type)}</b>${x.undated?` (${x.undated} without a timestamp)`:""}${(x.warnings||[]).map(warning=>`<div role="alert" style="color:var(--bad);margin:4px 0">${esc(warning)}</div>`).join("")}</div>`).join("");
+  $("upmsg").innerHTML=r.results.map(x=>x.error?`<div style="color:var(--bad)">${esc(x.file)}: ${esc(x.error)}</div>`:`<div>${esc(x.file)}: ${x.events} events as <b>${esc(x.log_type)}</b>${x.undated?` (${x.undated} without a timestamp)`:""}${(x.warnings||[]).map(warning=>`<div role="alert" style="color:var(--bad);margin:4px 0">${esc(warning)}</div>`).join("")}${x.unknown_zone?`<div style="margin:4px 0"><a href="${esc($("log-view-next").href)}">Set the time zone</a> in the new log view, under <b>Import and time zones</b>.</div>`:""}</div>`).join("");
   try{await refreshLogRepositories()}catch(error){toast("Logs were imported, but repository counts could not be refreshed: "+error.message)}}
  catch(e){$("upmsg").textContent="Upload failed: "+e}logLoadSignature="";load()}
+{const here=Intl.DateTimeFormat().resolvedOptions().timeZone;
+ $("log-zone").insertAdjacentHTML("beforeend",[...new Set([here,"UTC",...Intl.supportedValuesOf("timeZone")])].map(zone=>`<option value="${esc(zone)}">${esc(zone)}${zone==here?" (this computer)":""}</option>`).join(""))}
 const dz=$("drop");dz.onclick=()=>$("file").click();dz.onkeydown=e=>{if(e.key=="Enter")$("file").click()};$("file").onchange=e=>{up(e.target.files);e.target.value=""};
 dz.ondragover=e=>{e.preventDefault();dz.classList.add("on")};dz.ondragleave=()=>dz.classList.remove("on");dz.ondrop=e=>{e.preventDefault();dz.classList.remove("on");up(e.dataTransfer.files)};
 function applyTheme(theme,persist=true){

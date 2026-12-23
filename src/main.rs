@@ -17,8 +17,11 @@ mod parse;
 mod report;
 mod search;
 mod settings;
+mod sources;
 mod storage;
 mod sync;
+mod time_zones;
+mod times;
 use axum::{
     extract::{DefaultBodyLimit, Multipart, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
@@ -51,6 +54,7 @@ use std::{
     sync::{Arc, Mutex, RwLock},
 };
 use storage::*;
+use time_zones::*;
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
 const PAGE_HEADERS: [(header::HeaderName, &str); 2] = [
@@ -239,6 +243,10 @@ async fn main() {
         )
         .route("/api/cases/:id/export", get(export))
         .route("/api/cases/:id/upload", post(upload))
+        .route(
+            "/api/cases/:id/time-zones",
+            get(list_time_zones).post(set_time_zone),
+        )
         .route("/api/cases/:id/clear", axum::routing::delete(clear))
         .layer(DefaultBodyLimit::max(4 * 1024 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state(
