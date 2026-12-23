@@ -16,6 +16,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | change what a case stores | `src/model.rs`. Older case files must still open, so give new fields a default |
 | change how cases are read or saved | `src/case_store.rs` and `src/sync.rs` |
 | change a screen | `static/index.html` |
+| add a tool to the log guide, or change its steps | `static/log-guide.js`, with a link to the vendor's page |
 | change the Word report | `src/report.rs` |
 | record a design decision | `docs/adr/NNNN-title.md` |
 
@@ -35,5 +36,6 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 - `cargo test` runs the backend tests.
 - `node --test tests/merge.test.js` tests how two people's edits are combined.
 - `node --test tests/case-tools.test.js` tests the calculations the page uses, such as times, drafts and the map.
+- `node --test tests/log-guide.test.js` tests what the log guide suggests.
 - `cargo run` starts LogLens at http://127.0.0.1:8787. Set `LOGLENS_DATA` to a scratch folder first.
 - `cargo build --profile local` builds a program to try, faster than a release build.
