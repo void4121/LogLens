@@ -248,6 +248,7 @@ async fn main() {
             "/api/cases/:id/time-zones",
             get(list_time_zones).post(set_time_zone),
         )
+        .route("/api/cases/:id/timeline-marks", get(list_timeline_marks))
         .route("/api/cases/:id/clear", axum::routing::delete(clear))
         .layer(DefaultBodyLimit::max(4 * 1024 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state(

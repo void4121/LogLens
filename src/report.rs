@@ -2,7 +2,7 @@
 //! definitions) and regenerates only the document body from the case data.
 use crate::{
     integrity::{self, Integrity},
-    Case,
+    Case, TimeMarks,
 };
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
@@ -225,13 +225,25 @@ fn table(w: &[u32], head: &[&str], rows: Vec<Vec<String>>) -> String {
     }
     t + "</w:tbl>"
 }
-fn timeline_table(c: &Case) -> String {
+const MARKED_TIMES: &str = "The time zone of marked times was not confirmed, so they may be several hours off and out of order.";
+
+/// The timeline. `marks` says, by entry, why its time cannot be called UTC.
+fn timeline_table(c: &Case, marks: &TimeMarks) -> String {
+    let marked = c.timeline.iter().any(|e| marks.contains_key(&e.id));
+    let time = |e: &crate::Tl| match marks.get(&e.id) {
+        Some(mark) => format!("{}\n{mark}", fmt_ts(e.ts)),
+        None => fmt_ts(e.ts),
+    };
     let mut tl: Vec<_> = c.timeline.iter().collect();
     tl.sort_by_key(|e| e.ts.unwrap_or(i64::MAX));
-    table(
+    let table = table(
         &[1300, 1700, 1450, 1950, 1800, 1160],
         &[
-            "Time (UTC)",
+            if marked {
+                "Time (UTC unless marked)"
+            } else {
+                "Time (UTC)"
+            },
             "Event",
             "IP address",
             "Details",
@@ -241,7 +253,7 @@ fn timeline_table(c: &Case) -> String {
         tl.iter()
             .map(|e| {
                 vec![
-                    fmt_ts(e.ts),
+                    time(e),
                     e.title.clone(),
                     e.ip.clone(),
                     e.detail.clone(),
@@ -250,8 +262,14 @@ fn timeline_table(c: &Case) -> String {
                 ]
             })
             .collect(),
-    )
+    );
+    if marked {
+        table + &empty_content(MARKED_TIMES)
+    } else {
+        table
+    }
 }
+
 fn evidence_table(c: &Case, dir: &Path) -> String {
     table(
         &[2600, 3900, 1100, 1760],
@@ -378,7 +396,12 @@ fn phishing_summary(c: &Case) -> String {
     summary
 }
 
-pub fn build(c: &Case, template: &[u8], ev_dir: &Path) -> Result<Vec<u8>, String> {
+pub fn build(
+    c: &Case,
+    template: &[u8],
+    ev_dir: &Path,
+    marks: &TimeMarks,
+) -> Result<Vec<u8>, String> {
     let mut zin = ZipArchive::new(Cursor::new(template)).map_err(|e| format!("template: {e}"))?;
     let mut xml = String::new();
     zin.by_name("word/document.xml")
@@ -479,7 +502,7 @@ pub fn build(c: &Case, template: &[u8], ev_dir: &Path) -> Result<Vec<u8>, String
     if c.timeline.is_empty() {
         b += &empty_content("No timeline entries.");
     } else {
-        b += &timeline_table(c);
+        b += &timeline_table(c, marks);
     }
 
     let imgs = load_images(c, ev_dir);
@@ -843,7 +866,7 @@ fn short_table(headers: &[&str], widths: &[u32], rows: Vec<Vec<String>>) -> Stri
     table(widths, headers, rows)
 }
 
-fn short_dhses_body(c: &Case) -> String {
+fn short_dhses_body(c: &Case, marks: &TimeMarks) -> String {
     let report = &c.short_reports["dhses"];
     let f = |key| short_field(c, "dhses", key);
     let mut body = report_title("DHSES Incident Notification");
@@ -860,7 +883,7 @@ fn short_dhses_body(c: &Case) -> String {
     }
     if f("timeline_state") == "recorded" && !c.timeline.is_empty() {
         body += &phase_heading("Technical timeline of key events");
-        body += &timeline_table(c);
+        body += &timeline_table(c, marks);
     } else {
         body += &short_labeled(
             "Technical timeline:",
@@ -1100,9 +1123,14 @@ fn short_nysed_body(c: &Case) -> String {
     body
 }
 
-pub fn build_short(c: &Case, template: &[u8], kind: &str) -> Result<Vec<u8>, String> {
+pub fn build_short(
+    c: &Case,
+    template: &[u8],
+    kind: &str,
+    marks: &TimeMarks,
+) -> Result<Vec<u8>, String> {
     let body = match kind {
-        "dhses" => short_dhses_body(c),
+        "dhses" => short_dhses_body(c, marks),
         "nysed" => short_nysed_body(c),
         _ => return Err("Unknown short-report type.".into()),
     };
@@ -1271,6 +1299,26 @@ mod tests {
     }
 
     #[test]
+    fn unconfirmed_times_are_marked_in_the_timeline() {
+        let entry = |id: &str| crate::Tl {
+            id: id.into(),
+            ts: Some(1_791_540_192_000),
+            ..crate::Tl::default()
+        };
+        let c = Case {
+            timeline: vec![entry("known"), entry("unknown")],
+            ..Case::default()
+        };
+        let marks = TimeMarks::from([("unknown".to_string(), "time zone unknown")]);
+        let table = timeline_table(&c, &marks);
+        assert_eq!(table.matches("time zone unknown").count(), 1);
+        assert!(table.contains("Time (UTC unless marked)"));
+        assert!(table.contains(MARKED_TIMES));
+        let plain = timeline_table(&c, &TimeMarks::new());
+        assert!(plain.contains("Time (UTC)") && !plain.contains(MARKED_TIMES));
+    }
+
+    #[test]
     fn timeline_report_includes_ip_and_investigator_notes() {
         let c = Case {
             timeline: vec![crate::Tl {
@@ -1286,7 +1334,7 @@ mod tests {
             }],
             ..Case::default()
         };
-        let table = timeline_table(&c);
+        let table = timeline_table(&c, &TimeMarks::new());
 
         assert!(table.contains("203.0.113.7"));
         assert!(table.contains("First instance of the malicious IP"));
@@ -1322,8 +1370,13 @@ mod tests {
         let mut case = Case::default();
         case.short_reports.insert("nysed".into(), nysed);
         assert!(validate_short(&case, "nysed").is_ok());
-        let output = build_short(&case, include_bytes!("../assets/ir_template.docx"), "nysed")
-            .expect("undetermined short report should build");
+        let output = build_short(
+            &case,
+            include_bytes!("../assets/ir_template.docx"),
+            "nysed",
+            &TimeMarks::new(),
+        )
+        .expect("undetermined short report should build");
         let mut archive =
             ZipArchive::new(Cursor::new(output)).expect("short report should be a DOCX");
         let mut document = String::new();
@@ -1367,8 +1420,13 @@ mod tests {
                 .insert(key.into(), "Unknown".into());
         }
         assert!(validate_short(&case, "nysed").is_ok());
-        let output = build_short(&case, include_bytes!("../assets/ir_template.docx"), "nysed")
-            .expect("malicious short report should build");
+        let output = build_short(
+            &case,
+            include_bytes!("../assets/ir_template.docx"),
+            "nysed",
+            &TimeMarks::new(),
+        )
+        .expect("malicious short report should build");
         let mut archive =
             ZipArchive::new(Cursor::new(output)).expect("short report should be a DOCX");
         let mut document = String::new();
@@ -1415,7 +1473,8 @@ mod tests {
         assert!(validate_short(&case, "dhses").is_ok());
 
         let template = include_bytes!("../assets/ir_template.docx");
-        let output = build_short(&case, template, "dhses").expect("short report should build");
+        let output = build_short(&case, template, "dhses", &TimeMarks::new())
+            .expect("short report should build");
         let mut generated =
             ZipArchive::new(Cursor::new(output)).expect("short report should be a DOCX");
         let mut document = String::new();
@@ -1484,7 +1543,8 @@ mod tests {
             ..Default::default()
         });
         let template = include_bytes!("../assets/ir_template.docx");
-        let output = build(&case, template, &evidence_dir).expect("report should be generated");
+        let output = build(&case, template, &evidence_dir, &TimeMarks::new())
+            .expect("report should be generated");
         let mut generated =
             ZipArchive::new(Cursor::new(output)).expect("generated report should be a DOCX");
         let mut document = String::new();
