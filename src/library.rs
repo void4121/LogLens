@@ -41,28 +41,65 @@ where
         .map_err(|error| format!("Could not save {name}: {error}"))
 }
 
+type Playbooks = serde_json::Map<String, serde_json::Value>;
+
 pub(crate) async fn get_playbooks(State(app): State<Shared>) -> Response {
-    match read_settings_file::<serde_json::Map<String, serde_json::Value>>(
-        &app.settings_dir,
-        PLAYBOOKS_FILE,
-    ) {
-        Ok(playbooks) => Json(playbooks).into_response(),
+    match read_settings_file::<Playbooks>(&app.playbook_dir, PLAYBOOKS_FILE) {
+        Ok(playbooks) => (sync::etag(&sync::revision(&playbooks)), Json(playbooks)).into_response(),
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     }
 }
 pub(crate) async fn put_playbooks(
     State(app): State<Shared>,
-    Json(playbooks): Json<serde_json::Map<String, serde_json::Value>>,
+    headers: HeaderMap,
+    Json(playbooks): Json<Playbooks>,
 ) -> Response {
-    match write_settings_file(
-        &app.settings_dir,
+    let Some(expected) = sync::header_revision(&headers, header::IF_MATCH) else {
+        return (
+            StatusCode::PRECONDITION_REQUIRED,
+            "This page is out of date. Reload LogLens, then make the change again.",
+        )
+            .into_response();
+    };
+    match replace_playbooks(
+        &app.playbook_dir,
         &app.settings_write,
-        PLAYBOOKS_FILE,
+        &expected,
         &playbooks,
     ) {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(None) => (
+            StatusCode::NO_CONTENT,
+            sync::etag(&sync::revision(&playbooks)),
+        )
+            .into_response(),
+        Ok(Some(saved)) => {
+            let revision = sync::revision(&saved);
+            (
+                StatusCode::CONFLICT,
+                Json(json!({"playbooks": saved, "revision": revision})),
+            )
+                .into_response()
+        }
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     }
+}
+/// Saves playbooks, or returns the saved ones unchanged when someone else saved since `expected` was read.
+fn replace_playbooks(
+    dir: &std::path::Path,
+    lock: &Mutex<()>,
+    expected: &str,
+    playbooks: &Playbooks,
+) -> Result<Option<Playbooks>, String> {
+    let _guard = lock.lock().unwrap();
+    let saved = read_settings_file::<Playbooks>(dir, PLAYBOOKS_FILE)?;
+    if sync::revision(&saved) != expected {
+        return Ok(Some(saved));
+    }
+    let bytes = serde_json::to_vec_pretty(playbooks)
+        .map_err(|error| format!("Could not encode {PLAYBOOKS_FILE}: {error}"))?;
+    sync::write_atomic(&dir.join(PLAYBOOKS_FILE), |writer| writer.write_all(&bytes))
+        .map_err(|error| format!("Could not save {PLAYBOOKS_FILE}: {error}"))?;
+    Ok(None)
 }
 
 pub(crate) fn registry_key(kind: &str, value: &str) -> String {
@@ -117,6 +154,7 @@ pub(crate) async fn get_ioc_registry(State(app): State<Shared>) -> Response {
                 updated_at: data.case.updated,
                 ..RegistryRecord::default()
             });
+            keep_newest_lookups(&mut record.lookups, &ioc.lookups);
             if !record.cases.iter().any(|case| case.case_id == data.case.id) {
                 record.cases.push(RegistryCase {
                     case_id: data.case.id.clone(),
@@ -133,6 +171,19 @@ pub(crate) async fn get_ioc_registry(State(app): State<Shared>) -> Response {
             .then(a.value.to_lowercase().cmp(&b.value.to_lowercase()))
     });
     Json(RegistryPayload { records }).into_response()
+}
+
+/// Adds results looked up in a case to those already known, the newest from each provider.
+fn keep_newest_lookups(known: &mut Vec<SavedLookup>, more: &[SavedLookup]) {
+    for lookup in more {
+        match known.iter_mut().find(|k| {
+            k.provider == lookup.provider && k.indicator.eq_ignore_ascii_case(&lookup.indicator)
+        }) {
+            Some(older) if older.at < lookup.at => *older = lookup.clone(),
+            Some(_) => {}
+            None => known.push(lookup.clone()),
+        }
+    }
 }
 
 pub(crate) async fn put_ioc_registry(
@@ -447,5 +498,61 @@ mod settings_file_tests {
         assert!(write_settings_file(&dir, &lock, IOC_REGISTRY_FILE, &payload).is_err());
         assert_eq!(fs::read(dir.join(IOC_REGISTRY_FILE)).unwrap(), damaged);
         fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library(text: &str) -> Playbooks {
+        serde_json::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn a_coworkers_playbook_changes_are_not_overwritten() {
+        let dir = std::env::temp_dir().join(format!("loglens-playbooks-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let lock = Mutex::new(());
+        let empty = sync::revision(&Playbooks::new());
+        let mine = library(r#"{"phishing":{"label":"Mine"}}"#);
+        let theirs = library(r#"{"malware":{"label":"Theirs"}}"#);
+
+        assert_eq!(replace_playbooks(&dir, &lock, &empty, &theirs), Ok(None));
+        // This page still has the version from before the coworker saved.
+        assert_eq!(
+            replace_playbooks(&dir, &lock, &empty, &mine),
+            Ok(Some(theirs.clone()))
+        );
+        let saved = read_settings_file::<Playbooks>(&dir, PLAYBOOKS_FILE).unwrap();
+        assert_eq!(saved, theirs);
+        assert_eq!(
+            replace_playbooks(&dir, &lock, &sync::revision(&saved), &mine),
+            Ok(None)
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn lookups_are_optional_and_the_newest_from_each_provider_is_kept() {
+        let old: Ioc = serde_json::from_str(r#"{"kind":"ip","value":"192.0.2.1"}"#).unwrap();
+        assert!(old.lookups.is_empty());
+        assert!(!serde_json::to_string(&old).unwrap().contains("lookups"));
+
+        let lookup = |provider: &str, at: i64| SavedLookup {
+            provider: provider.into(),
+            kind: "ip".into(),
+            indicator: "192.0.2.1".into(),
+            at,
+            ..SavedLookup::default()
+        };
+        let mut known = vec![lookup("VirusTotal", 5)];
+        keep_newest_lookups(
+            &mut known,
+            &[lookup("VirusTotal", 3), lookup("AbuseIPDB", 4)],
+        );
+        keep_newest_lookups(&mut known, &[lookup("AbuseIPDB", 9)]);
+        let kept: Vec<_> = known.iter().map(|k| (k.provider.as_str(), k.at)).collect();
+        assert_eq!(kept, [("VirusTotal", 5), ("AbuseIPDB", 9)]);
     }
 }
