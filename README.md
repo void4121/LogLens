@@ -65,6 +65,8 @@ cargo build --release
 .\target\release\loglens.exe
 ```
 
+To try changes often on your own computer, use `cargo build --profile local` instead. The first build still compiles the DuckDB database, which is slow, but later ones only recompile LogLens. The program is then `target/local/loglens.exe`.
+
 The app runs at `http://127.0.0.1:8787` without opening a browser automatically. Keep the command window open while using it; press **Ctrl+C** there to stop the app.
 
 Set `LOGLENS_PORT` to choose another port. The Windows executable embeds the icon at `assets/favicon.ico`.
