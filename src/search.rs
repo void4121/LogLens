@@ -111,13 +111,11 @@ pub(crate) async fn search(State(app): State<Shared>, Query(s): Query<SQ>) -> Re
     }
     Json(json!(out)).into_response()
 }
-pub(crate) fn shared_ioc_values(
-    mine: &[(String, String)],
-    other: &Case,
-    events: Option<&[Event]>,
-) -> Vec<String> {
+
+/// Indicators that another case lists as an IOC or tracked entity.
+pub(crate) fn shared_ioc_values(mine: &[(String, String)], other: &Case) -> Vec<String> {
     mine.iter()
-        .filter(|(kind, value)| {
+        .filter(|(_, value)| {
             other
                 .iocs
                 .iter()
@@ -126,24 +124,26 @@ pub(crate) fn shared_ioc_values(
                     .entities
                     .iter()
                     .any(|entity| entity.value.trim().eq_ignore_ascii_case(value))
-                || ((kind == "ip" || kind == "user")
-                    && events.map_or(false, |events| {
-                        events.iter().any(|event| {
-                            event.ip.eq_ignore_ascii_case(value)
-                                || event.actor.eq_ignore_ascii_case(value)
-                        })
-                    }))
         })
         .map(|(_, value)| value.clone())
         .collect()
 }
 
 pub(crate) async fn related(State(app): State<Shared>, Path(id): Path<String>) -> Response {
+    let work = tokio::task::spawn_blocking(move || related_cases(&app, &id));
+    match work.await {
+        Ok(Some(found)) => Json(found).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// Finds cases that share indicators with this one. Every log set is checked, saved or not, so the answer never
+/// depends on what was opened earlier. Log sets that could not be checked are named in `unchecked`.
+pub(crate) fn related_cases(app: &App, id: &str) -> Option<serde_json::Value> {
     let mut g = app.cases.write().unwrap();
     sync::sync_all(&app.dir, &mut g);
-    let Some(me) = g.get(&id) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
+    let me = g.get(id)?;
     let mine: Vec<(String, String)> = me
         .case
         .iocs
@@ -151,19 +151,57 @@ pub(crate) async fn related(State(app): State<Shared>, Path(id): Path<String>) -
         .map(|i| (i.kind.clone(), i.value.trim().to_lowercase()))
         .filter(|(_, v)| !v.is_empty())
         .collect();
-    let (mut rel, mut linked_by) = (vec![], vec![]);
-    for (oid, o) in g.iter().filter(|(case_id, _)| *case_id != &id) {
+    let people: Vec<String> = mine
+        .iter()
+        .filter(|(kind, _)| kind == "ip" || kind == "user")
+        .map(|(_, value)| value.clone())
+        .collect();
+    let mut others = vec![];
+    let (mut rel, mut linked_by, mut unchecked) = (vec![], vec![], vec![]);
+    for (oid, o) in g.iter().filter(|(case_id, _)| *case_id != id) {
         if o.case.links.iter().any(|l| l.id == id) {
             linked_by.push(json!({"id": oid, "title": o.case.title}));
         }
-        let shared = shared_ioc_values(
-            &mine,
-            &o.case,
-            o.events_loaded.then_some(o.events.as_slice()),
-        );
+        if o.repository_load_error.is_some() {
+            unchecked.push(o.case.title.clone());
+        }
+        others.push((
+            oid.clone(),
+            o.case.title.clone(),
+            o.case.category_label.clone(),
+            o.folder.clone(),
+            o.repositories
+                .iter()
+                .map(|repo| (repo.id.clone(), repo.name.clone()))
+                .collect::<Vec<_>>(),
+            shared_ioc_values(&mine, &o.case),
+        ));
+    }
+    drop(g); // reading logs can take a while, and nobody should have to wait for it to save a case
+    for (oid, title, category, folder, repositories, mut shared) in others {
+        for (repo_id, name) in repositories {
+            let missing: Vec<String> = people
+                .iter()
+                .filter(|value| !shared.contains(value))
+                .cloned()
+                .collect();
+            if missing.is_empty() {
+                break;
+            }
+            match app
+                .event_databases
+                .seen_in_logs(&oid, &repo_id, &folder, missing)
+            {
+                Ok(found) => shared.extend(found),
+                Err(error) => {
+                    eprintln!("{error}");
+                    unchecked.push(format!("{title}: {name}"));
+                }
+            }
+        }
         if !shared.is_empty() {
-            rel.push(json!({"id": oid, "title": o.case.title, "category": o.case.category_label, "shared": shared}));
+            rel.push(json!({"id": oid, "title": title, "category": category, "shared": shared}));
         }
     }
-    Json(json!({"related": rel, "linked_by": linked_by})).into_response()
+    Some(json!({"related": rel, "linked_by": linked_by, "unchecked": unchecked}))
 }

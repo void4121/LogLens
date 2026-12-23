@@ -1,0 +1,719 @@
+//! A DuckDB copy of each log set, used to answer log queries quickly.
+//!
+//! `events.json` in the case folder stays the record. The copy lives on this computer only, is rebuilt
+//! whenever that file changes, and can be deleted at any time (docs/adr/0002-event-database.md).
+use crate::*;
+use duckdb::{params, params_from_iter, types::Value, Connection};
+use std::path::Path as FsPath;
+
+/// Bump when the table layout changes, so that older copies are rebuilt.
+const LAYOUT: i64 = 1;
+const FACET_LIMIT: usize = 12;
+const CHART_BARS: i64 = 80;
+/// Log sets kept open at once. Reopening a copy is quick, and each open one uses memory.
+const OPEN_COPIES: usize = 4;
+
+const SCHEMA: &str = "
+CREATE TABLE source (layout BIGINT, stamp VARCHAR);
+CREATE TABLE events (
+  id UBIGINT, ts BIGINT, log_type VARCHAR, source VARCHAR, file VARCHAR,
+  actor VARCHAR, event VARCHAR, ip VARCHAR, summary VARCHAR,
+  fields VARCHAR,      -- every original field, as JSON
+  techniques VARCHAR,  -- analyst tags, as a JSON list
+  search VARCHAR       -- lowercase text that the search box looks through
+);";
+
+/// Open copies, by case and log set. Each has its own lock, so one slow import does not block other cases.
+#[derive(Default)]
+pub(crate) struct EventDatabases {
+    folder: PathBuf,
+    open: Mutex<HashMap<String, Arc<Mutex<Option<OpenCopy>>>>>,
+}
+
+struct OpenCopy {
+    connection: Connection,
+    stamp: String,
+}
+
+#[derive(Deserialize, Default, Clone)]
+pub(crate) struct EventQuery {
+    #[serde(default)]
+    pub(crate) repo: Option<String>,
+    #[serde(default)]
+    pub(crate) q: String,
+    pub(crate) from: Option<i64>,
+    pub(crate) to: Option<i64>,
+    #[serde(default)]
+    pub(crate) types: Vec<String>,
+    #[serde(default)]
+    pub(crate) sources: Vec<String>,
+    #[serde(default)]
+    pub(crate) actors: Vec<String>,
+    #[serde(default)]
+    pub(crate) ips: Vec<String>,
+    #[serde(default)]
+    pub(crate) events: Vec<String>,
+    #[serde(default)]
+    pub(crate) oldest_first: bool,
+    #[serde(default)]
+    pub(crate) offset: usize,
+    pub(crate) limit: Option<usize>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct EventRow {
+    pub(crate) id: u64,
+    pub(crate) ts: Option<i64>,
+    pub(crate) log_type: String,
+    pub(crate) source: String,
+    pub(crate) file: String,
+    pub(crate) actor: String,
+    pub(crate) event: String,
+    pub(crate) ip: String,
+    pub(crate) summary: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct FacetValue {
+    pub(crate) value: String,
+    pub(crate) count: u64,
+}
+
+#[derive(Serialize)]
+pub(crate) struct FacetCounts {
+    pub(crate) values: Vec<FacetValue>,
+    /// How many different values there are, including those not listed.
+    pub(crate) distinct: u64,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Bar {
+    pub(crate) t: i64,
+    pub(crate) count: u64,
+}
+
+#[derive(Serialize)]
+pub(crate) struct EventSummary {
+    pub(crate) total: u64,
+    pub(crate) undated: u64,
+    pub(crate) facets: BTreeMap<&'static str, FacetCounts>,
+    pub(crate) bars: Vec<Bar>,
+    pub(crate) bar_ms: i64,
+}
+
+fn failed(error: duckdb::Error) -> String {
+    format!("The log database could not answer: {error}")
+}
+
+impl EventDatabases {
+    pub(crate) fn new(settings_dir: &FsPath) -> Self {
+        // LOCALAPPDATA never roams or syncs, unlike the folders cases may live in.
+        let folder = std::env::var_os("LOCALAPPDATA")
+            .map(|local| PathBuf::from(local).join("LogLens"))
+            .unwrap_or_else(|| settings_dir.to_path_buf())
+            .join("log-cache");
+        Self {
+            folder,
+            open: Mutex::default(),
+        }
+    }
+
+    /// Runs `read` against an up-to-date copy of a log set.
+    fn with_copy<T>(
+        &self,
+        case_id: &str,
+        repo_id: &str,
+        case_folder: &FsPath,
+        read: impl FnOnce(&Connection) -> duckdb::Result<T>,
+    ) -> Result<T, String> {
+        let events_path = repository_event_path(case_folder, repo_id)?;
+        let slot = {
+            let mut open = self.open.lock().unwrap();
+            if open.len() >= OPEN_COPIES {
+                // Only copies nobody is using are closed: one file must never be opened twice at once.
+                open.retain(|_, slot| Arc::strong_count(slot) > 1);
+            }
+            open.entry(format!("{case_id}/{repo_id}"))
+                .or_default()
+                .clone()
+        };
+        let mut slot = slot.lock().unwrap();
+        // The path is part of the stamp: two case folders may hold the same case ID.
+        let stamp = format!("{events_path:?} {:?}", sync::file_stamp(&events_path));
+        if slot.as_ref().is_none_or(|copy| copy.stamp != stamp) {
+            *slot = None; // closes the old file before it is replaced
+            *slot = Some(self.open_copy(case_id, repo_id, case_folder, stamp)?);
+        }
+        read(&slot.as_ref().expect("opened above").connection).map_err(failed)
+    }
+
+    fn open_copy(
+        &self,
+        case_id: &str,
+        repo_id: &str,
+        case_folder: &FsPath,
+        stamp: String,
+    ) -> Result<OpenCopy, String> {
+        let path = self.folder.join(format!("{case_id}.{repo_id}.duckdb"));
+        if path.exists() {
+            if let Ok(connection) = Connection::open(&path) {
+                let current = connection
+                    .query_row("SELECT layout, stamp FROM source", [], |row| {
+                        Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+                    })
+                    .is_ok_and(|saved| saved == (LAYOUT, stamp.clone()));
+                if current {
+                    limit_memory(&connection).map_err(failed)?;
+                    return Ok(OpenCopy { connection, stamp });
+                }
+            }
+        }
+        let _ = fs::create_dir_all(&self.folder);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(path.with_extension("duckdb.wal"));
+        // A second LogLens on this PC, or a read-only disk, still works: it keeps its copy in memory.
+        let mut connection = Connection::open(&path)
+            .or_else(|_| Connection::open_in_memory())
+            .map_err(failed)?;
+        limit_memory(&connection).map_err(failed)?;
+        let events = read_repository_events(case_folder, repo_id)?;
+        fill(&mut connection, &events, &stamp).map_err(failed)?;
+        Ok(OpenCopy { connection, stamp })
+    }
+
+    /// Deletes this computer's copy of a deleted log set, or of a whole case when `repo_id` is `None`.
+    pub(crate) fn forget(&self, case_id: &str, repo_id: Option<&str>) {
+        let prefix = format!("{case_id}/");
+        self.open.lock().unwrap().retain(|key, _| match repo_id {
+            Some(repo_id) => *key != format!("{prefix}{repo_id}"),
+            None => !key.starts_with(&prefix),
+        });
+        self.remove_files(|name| match repo_id {
+            Some(repo_id) => name.starts_with(&format!("{case_id}.{repo_id}.duckdb")),
+            None => name.starts_with(&format!("{case_id}.")),
+        });
+    }
+
+    /// Deletes copies of cases that are gone, for example because someone else deleted them.
+    pub(crate) fn keep_only(&self, case_ids: &[&str]) {
+        self.remove_files(|name| {
+            !case_ids
+                .iter()
+                .any(|id| name.starts_with(&format!("{id}.")))
+        });
+    }
+
+    fn remove_files(&self, unwanted: impl Fn(&str) -> bool) {
+        for file in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
+            if file.file_name().to_str().is_some_and(&unwanted) {
+                if let Err(error) = fs::remove_file(file.path()) {
+                    eprintln!("Could not remove '{}': {error}", file.path().display());
+                }
+            }
+        }
+    }
+
+    pub(crate) fn page(
+        &self,
+        case_id: &str,
+        case_folder: &FsPath,
+        query: &EventQuery,
+    ) -> Result<Vec<EventRow>, String> {
+        let (condition, values) = conditions(query, None);
+        let direction = if query.oldest_first { "ASC" } else { "DESC" };
+        let sql = format!(
+            "SELECT id, ts, log_type, source, file, actor, event, ip, summary FROM events
+             WHERE {condition} ORDER BY ts {direction} NULLS LAST, id {direction} LIMIT {} OFFSET {}",
+            query.limit.unwrap_or(200).min(2000),
+            query.offset
+        );
+        self.with_copy(case_id, repo(query), case_folder, |connection| {
+            let mut statement = connection.prepare(&sql)?;
+            let rows = statement.query_map(params_from_iter(values), |row| {
+                Ok(EventRow {
+                    id: row.get(0)?,
+                    ts: row.get(1)?,
+                    log_type: row.get(2)?,
+                    source: row.get(3)?,
+                    file: row.get(4)?,
+                    actor: row.get(5)?,
+                    event: row.get(6)?,
+                    ip: row.get(7)?,
+                    summary: row.get(8)?,
+                })
+            })?;
+            rows.collect()
+        })
+    }
+
+    pub(crate) fn summary(
+        &self,
+        case_id: &str,
+        case_folder: &FsPath,
+        query: &EventQuery,
+    ) -> Result<EventSummary, String> {
+        self.with_copy(case_id, repo(query), case_folder, |connection| {
+            summarize(connection, query)
+        })
+    }
+
+    /// Which of these lowercase values appear as an IP address or actor in a log set.
+    pub(crate) fn seen_in_logs(
+        &self,
+        case_id: &str,
+        repo_id: &str,
+        case_folder: &FsPath,
+        values: Vec<String>,
+    ) -> Result<Vec<String>, String> {
+        let list = vec!["?"; values.len()].join(", ");
+        let sql = format!(
+            "SELECT DISTINCT value FROM (SELECT lower(ip) AS value FROM events
+             UNION ALL SELECT lower(actor) FROM events) WHERE value IN ({list}) ORDER BY value"
+        );
+        self.with_copy(case_id, repo_id, case_folder, |connection| {
+            let mut statement = connection.prepare(&sql)?;
+            let rows = statement.query_map(params_from_iter(values), |row| row.get(0))?;
+            rows.collect()
+        })
+    }
+
+    /// One event with all of its original fields.
+    pub(crate) fn event(
+        &self,
+        case_id: &str,
+        case_folder: &FsPath,
+        repo_id: &str,
+        event_id: u64,
+    ) -> Result<Option<serde_json::Value>, String> {
+        self.with_copy(case_id, repo_id, case_folder, |connection| {
+            let mut statement =
+                connection.prepare("SELECT fields, techniques FROM events WHERE id = ?")?;
+            let mut rows = statement.query([event_id])?;
+            let Some(row) = rows.next()? else {
+                return Ok(None);
+            };
+            let parse = |text: String| serde_json::from_str(&text).unwrap_or(json!(null));
+            let (fields, techniques): (serde_json::Value, serde_json::Value) =
+                (parse(row.get(0)?), parse(row.get(1)?));
+            Ok(Some(
+                json!({"id": event_id, "fields": fields, "attack_techniques": techniques}),
+            ))
+        })
+    }
+}
+
+fn repo(query: &EventQuery) -> &str {
+    query.repo.as_deref().unwrap_or("default")
+}
+
+/// DuckDB would otherwise allow itself most of the computer's memory for each open copy.
+fn limit_memory(connection: &Connection) -> duckdb::Result<()> {
+    connection.execute_batch("SET memory_limit = '2GB'")
+}
+
+fn fill(connection: &mut Connection, events: &[Event], stamp: &str) -> duckdb::Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(SCHEMA)?;
+    {
+        let mut rows = transaction.appender("events")?;
+        for event in events {
+            let mut search = format!("{}\n{}", event.file, event.log_type);
+            for value in event.fields.values() {
+                search.push('\n');
+                search.push_str(value);
+            }
+            rows.append_row(params![
+                event.id,
+                event.ts,
+                event.log_type.as_ref(),
+                event.source.as_ref(),
+                event.file.as_ref(),
+                event.actor,
+                event.event,
+                event.ip,
+                event.summary,
+                serde_json::to_string(&event.fields).unwrap_or_default(),
+                serde_json::to_string(&event.attack_techniques).unwrap_or_default(),
+                search.to_lowercase(),
+            ])?;
+        }
+        rows.flush()?;
+    }
+    // Written last, inside the same transaction, so a half-built copy is never trusted.
+    transaction.execute("INSERT INTO source VALUES (?, ?)", params![LAYOUT, stamp])?;
+    transaction.commit()
+}
+
+/// The WHERE clause for a query. `without` leaves one column's own filter out, so that a facet keeps
+/// listing the values that could be added to it. User input only ever travels as bound values.
+fn conditions(query: &EventQuery, without: Option<&str>) -> (String, Vec<Value>) {
+    let mut parts = vec!["true".to_string()];
+    let mut values = vec![];
+    let text = query.q.trim().to_lowercase();
+    if !text.is_empty() {
+        parts.push("contains(search, ?)".into());
+        values.push(Value::Text(text));
+    }
+    for (operator, bound) in [(">=", query.from), ("<=", query.to)] {
+        if let Some(bound) = bound {
+            parts.push(format!("ts {operator} ?"));
+            values.push(Value::BigInt(bound));
+        }
+    }
+    for (_, column, chosen) in facet_columns(query) {
+        if !chosen.is_empty() && without != Some(column) {
+            parts.push(format!(
+                "{column} IN ({})",
+                vec!["?"; chosen.len()].join(", ")
+            ));
+            values.extend(chosen.iter().cloned().map(Value::Text));
+        }
+    }
+    (parts.join(" AND "), values)
+}
+
+fn facet_columns(query: &EventQuery) -> [(&'static str, &'static str, &[String]); 5] {
+    [
+        ("types", "log_type", &query.types),
+        ("sources", "source", &query.sources),
+        ("events", "event", &query.events),
+        ("actors", "actor", &query.actors),
+        ("ips", "ip", &query.ips),
+    ]
+}
+
+fn summarize(connection: &Connection, query: &EventQuery) -> duckdb::Result<EventSummary> {
+    let (condition, values) = conditions(query, None);
+    let (total, undated, first, last): (u64, u64, Option<i64>, Option<i64>) = connection
+        .query_row(
+            &format!(
+                "SELECT count(*)::UBIGINT, (count(*) - count(ts))::UBIGINT, min(ts), max(ts)
+                 FROM events WHERE {condition}"
+            ),
+            params_from_iter(values.clone()),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )?;
+
+    let mut facets = BTreeMap::new();
+    for (name, column, chosen) in facet_columns(query) {
+        let (condition, mut values) = conditions(query, Some(column));
+        // Chosen values come first, so they stay visible and can be unticked.
+        let chosen_first = if chosen.is_empty() {
+            String::new()
+        } else {
+            values.extend(chosen.iter().cloned().map(Value::Text));
+            format!("value IN ({}) DESC, ", vec!["?"; chosen.len()].join(", "))
+        };
+        let mut statement = connection.prepare(&format!(
+            "WITH counted AS (SELECT {column} AS value, count(*) AS n FROM events
+                              WHERE {condition} AND {column} <> '' GROUP BY 1)
+             SELECT value, n::UBIGINT, (SELECT count(*) FROM counted)::UBIGINT FROM counted
+             ORDER BY {chosen_first}n DESC, value LIMIT {}",
+            FACET_LIMIT.max(chosen.len())
+        ))?;
+        let mut facet = FacetCounts {
+            values: vec![],
+            distinct: 0,
+        };
+        let mut rows = statement.query(params_from_iter(values))?;
+        while let Some(row) = rows.next()? {
+            facet.values.push(FacetValue {
+                value: row.get(0)?,
+                count: row.get(1)?,
+            });
+            facet.distinct = row.get(2)?;
+        }
+        facets.insert(name, facet);
+    }
+
+    let (mut bars, mut bar_ms) = (vec![], 0);
+    if let (Some(first), Some(last)) = (first, last) {
+        bar_ms = ((last - first) / CHART_BARS).max(1000);
+        let mut statement = connection.prepare(&format!(
+            "SELECT {first} + (ts - {first}) // {bar_ms} * {bar_ms} AS t, count(*)::UBIGINT
+             FROM events WHERE {condition} AND ts IS NOT NULL GROUP BY 1 ORDER BY 1"
+        ))?;
+        let rows = statement.query_map(params_from_iter(values), |row| {
+            Ok(Bar {
+                t: row.get(0)?,
+                count: row.get(1)?,
+            })
+        })?;
+        bars = rows.collect::<duckdb::Result<_>>()?;
+    }
+    Ok(EventSummary {
+        total,
+        undated,
+        facets,
+        bars,
+        bar_ms,
+    })
+}
+
+// ---------- endpoints for the new log view ----------
+
+/// Runs a database read off the async threads, after checking the case and log set exist.
+async fn read_events<T: Serialize + Send + 'static>(
+    app: Shared,
+    id: String,
+    repo_id: String,
+    read: impl FnOnce(&App, &str, &FsPath) -> Result<T, String> + Send + 'static,
+) -> Response {
+    let work = tokio::task::spawn_blocking(move || {
+        if let Some(error) = refresh_case(&app, &id) {
+            return error;
+        }
+        let folder = {
+            let cases = app.cases.read().unwrap();
+            match cases.get(&id) {
+                Some(data) if data.repositories.iter().any(|repo| repo.id == repo_id) => {
+                    data.folder.clone()
+                }
+                _ => return StatusCode::NOT_FOUND.into_response(),
+            }
+        };
+        match read(&app, &id, &folder) {
+            Ok(result) => Json(result).into_response(),
+            Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+        }
+    });
+    work.await
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+pub(crate) async fn events_page(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    Json(query): Json<EventQuery>,
+) -> Response {
+    let repo_id = repo(&query).to_string();
+    read_events(app, id, repo_id, move |app, id, folder| {
+        app.event_databases.page(id, folder, &query)
+    })
+    .await
+}
+
+pub(crate) async fn events_summary(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    Json(query): Json<EventQuery>,
+) -> Response {
+    let repo_id = repo(&query).to_string();
+    read_events(app, id, repo_id, move |app, id, folder| {
+        app.event_databases.summary(id, folder, &query)
+    })
+    .await
+}
+
+pub(crate) async fn event_details(
+    State(app): State<Shared>,
+    Path((id, event_id)): Path<(String, u64)>,
+    Query(selection): Query<RepoSelection>,
+) -> Response {
+    let repo_id = selection.repo.unwrap_or_else(|| "default".into());
+    let wanted = repo_id.clone();
+    read_events(app, id, repo_id, move |app, id, folder| {
+        app.event_databases.event(id, folder, &wanted, event_id)
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixture {
+        root: PathBuf,
+        databases: EventDatabases,
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn event(id: u64, ts: Option<i64>, actor: &str, detail: &str) -> Event {
+        Event {
+            id,
+            file: Arc::from("signin.csv"),
+            source: Arc::from("identity"),
+            log_type: Arc::from("login"),
+            ts,
+            actor: actor.into(),
+            event: "SignIn".into(),
+            ip: "203.0.113.7".into(),
+            summary: String::new(),
+            fields: BTreeMap::from([(Arc::from("detail"), detail.to_string())]),
+            attack_techniques: vec!["T1078".into()],
+        }
+    }
+
+    fn fixture(label: &str, events: &[Event]) -> Fixture {
+        let root = std::env::temp_dir().join(format!(
+            "loglens-event-db-{label}-{}-{}",
+            std::process::id(),
+            now()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        save_repository_events(&root, "default", events).unwrap();
+        let databases = EventDatabases {
+            folder: root.join("cache"),
+            open: Mutex::default(),
+        };
+        Fixture { root, databases }
+    }
+
+    fn sample() -> Vec<Event> {
+        vec![
+            event(1, Some(1_000), "ana", "Failed PASSWORD"),
+            event(2, Some(90_000_000), "sam", "it's 100% \"fine\""),
+            event(3, None, "ana", "no time"),
+        ]
+    }
+
+    #[test]
+    fn filters_pages_and_sorts() {
+        let f = fixture("filters", &sample());
+        let ids = |query: EventQuery| -> Vec<u64> {
+            f.databases
+                .page("c1", &f.root, &query)
+                .unwrap()
+                .iter()
+                .map(|row| row.id)
+                .collect()
+        };
+        assert_eq!(ids(EventQuery::default()), [2, 1, 3]);
+        let oldest = EventQuery {
+            oldest_first: true,
+            offset: 1,
+            limit: Some(1),
+            ..Default::default()
+        };
+        assert_eq!(ids(oldest), [2]);
+        let search = |q: &str| {
+            ids(EventQuery {
+                q: q.into(),
+                ..Default::default()
+            })
+        };
+        assert_eq!(search("password"), [1]);
+        assert_eq!(search("signin.csv").len(), 3);
+        // Quotes and wildcards are plain text, never SQL.
+        assert_eq!(search("it's 100% \"fine\""), [2]);
+        assert!(search("%").len() == 1 && search("' OR 1=1 --").is_empty());
+        let ranged = EventQuery {
+            from: Some(500),
+            to: Some(2_000),
+            actors: vec!["ana".into()],
+            ..Default::default()
+        };
+        assert_eq!(ids(ranged), [1]);
+    }
+
+    #[test]
+    fn summary_counts_facets_and_time() {
+        let f = fixture("summary", &sample());
+        let query = EventQuery {
+            actors: vec!["sam".into()],
+            ..Default::default()
+        };
+        let summary = f.databases.summary("c1", &f.root, &query).unwrap();
+        assert_eq!((summary.total, summary.undated), (1, 0));
+        // The filtered column still offers its other values, with the chosen one first.
+        let actors: Vec<_> = summary.facets["actors"]
+            .values
+            .iter()
+            .map(|value| (value.value.as_str(), value.count))
+            .collect();
+        assert_eq!(actors, [("sam", 1), ("ana", 2)]);
+        assert_eq!(summary.facets["types"].values[0].count, 1);
+
+        let all = f
+            .databases
+            .summary("c1", &f.root, &EventQuery::default())
+            .unwrap();
+        assert_eq!((all.total, all.undated), (3, 1));
+        assert_eq!(all.bars.iter().map(|bar| bar.count).sum::<u64>(), 2);
+        assert_eq!(all.bars[0].t, 1_000);
+    }
+
+    #[test]
+    fn follows_the_case_file_and_survives_a_damaged_copy() {
+        let f = fixture("rebuild", &sample());
+        let total = |databases: &EventDatabases| {
+            databases
+                .summary("c1", &f.root, &EventQuery::default())
+                .unwrap()
+                .total
+        };
+        assert_eq!(total(&f.databases), 3);
+        // Another copy of LogLens replaces the file.
+        save_repository_events(&f.root, "default", &sample()[..1]).unwrap();
+        assert_eq!(total(&f.databases), 1);
+
+        let path = f.root.join("cache/c1.default.duckdb");
+        assert!(path.exists());
+        let reopened = EventDatabases {
+            folder: f.root.join("cache"),
+            open: Mutex::default(),
+        };
+        f.databases.open.lock().unwrap().clear();
+        assert_eq!(total(&reopened), 1);
+        reopened.open.lock().unwrap().clear();
+        fs::write(&path, b"damaged").unwrap();
+        assert_eq!(total(&reopened), 1);
+    }
+
+    #[test]
+    fn deleted_cases_and_log_sets_leave_no_copy_behind() {
+        let f = fixture("forget", &sample());
+        let query = EventQuery::default();
+        let copies = || fs::read_dir(f.root.join("cache")).unwrap().count();
+        for case_id in ["c1", "c2", "c3"] {
+            f.databases.summary(case_id, &f.root, &query).unwrap();
+        }
+        let before = copies();
+        f.databases.forget("c1", Some("other"));
+        assert_eq!(copies(), before);
+        f.databases.forget("c1", Some("default"));
+        assert!(!f.root.join("cache/c1.default.duckdb").exists());
+        f.databases.forget("c2", None);
+        assert!(!f.root.join("cache/c2.default.duckdb").exists());
+        assert!(f.root.join("cache/c3.default.duckdb").exists());
+        f.databases.open.lock().unwrap().clear();
+        f.databases.keep_only(&["c1"]);
+        assert_eq!(copies(), 0);
+    }
+
+    #[test]
+    fn finds_shared_people_and_addresses_with_few_copies_open() {
+        let f = fixture("shared", &sample());
+        let wanted = ["ana", "203.0.113.7", "nobody"].map(String::from).to_vec();
+        for case_id in ["c1", "c2", "c3", "c4", "c5", "c6"] {
+            assert_eq!(
+                f.databases
+                    .seen_in_logs(case_id, "default", &f.root, wanted.clone())
+                    .unwrap(),
+                ["203.0.113.7", "ana"]
+            );
+            assert!(f.databases.open.lock().unwrap().len() <= OPEN_COPIES);
+        }
+    }
+
+    #[test]
+    fn returns_one_event_with_its_original_fields() {
+        let f = fixture("details", &sample());
+        let found = f
+            .databases
+            .event("c1", &f.root, "default", 2)
+            .unwrap()
+            .unwrap();
+        assert_eq!(found["fields"]["detail"], "it's 100% \"fine\"");
+        assert_eq!(found["attack_techniques"][0], "T1078");
+        assert!(f
+            .databases
+            .event("c1", &f.root, "default", 99)
+            .unwrap()
+            .is_none());
+    }
+}

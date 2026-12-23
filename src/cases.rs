@@ -227,6 +227,7 @@ pub(crate) async fn delete_case(State(app): State<Shared>, Path(id): Path<String
             );
             return StatusCode::INTERNAL_SERVER_ERROR;
         }
+        app.event_databases.forget(&id, None);
     }
     StatusCode::NO_CONTENT
 }
