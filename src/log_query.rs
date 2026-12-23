@@ -132,6 +132,15 @@ impl<'a> Filters<'a> {
         {
             return Verdict::Hidden;
         }
+        let pinned = &self.filter.pinned_ids;
+        if pinned.as_ref().is_some_and(|ids| !ids.contains(&event.id))
+            || self.filter.parsed_hidden_values.iter().any(|hidden| {
+                filter_field_value(event, &hidden.field)
+                    .is_some_and(|value| value.trim().eq_ignore_ascii_case(hidden.value.trim()))
+            })
+        {
+            return Verdict::Hidden;
+        }
         let none_of = |values: &[&str], target: &str| {
             !values.is_empty()
                 && !values
@@ -410,6 +419,36 @@ mod tests {
         assert_eq!(lists[1].1, 1);
         assert_eq!(lists[2].1, 2);
         assert_eq!((lists[3].0.len(), lists[3].1), (1, 2));
+    }
+
+    #[test]
+    fn hidden_values_and_unpinned_events_are_left_out() {
+        let mut events = many();
+        events[0].fields.clear(); // has no Host, so hiding a host keeps it
+        let shown = |mut filter: Filter, timeline: &[Tl]| {
+            filter.prepare(timeline).unwrap();
+            Judged::new(&events, &filter).unwrap().shown().len()
+        };
+        let hide = Filter {
+            hidden_values: Some(r#"[{"field":"field:Host","value":"PC0"}]"#.into()),
+            ..Default::default()
+        };
+        assert_eq!(shown(hide, &[]), 9_000 - 1_799);
+
+        let pin = |ev, repo: &str| Tl {
+            ev: Some(ev),
+            repo: repo.into(),
+            ..Default::default()
+        };
+        let timeline = [pin(3, ""), pin(4, "default"), pin(5, "other")];
+        let pinned = |repo: Option<&str>| Filter {
+            pinned_only: Some(true),
+            repo: repo.map(String::from),
+            ..Default::default()
+        };
+        assert_eq!(shown(pinned(None), &timeline), 2);
+        assert_eq!(shown(pinned(Some("other")), &timeline), 1);
+        assert_eq!(shown(pinned(None), &[]), 0);
     }
 
     #[test]

@@ -33,10 +33,9 @@ pub(crate) async fn query(
     let Some(d) = cases.get(&id) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    f.parsed_field_filters = match parse_field_facet_filters(&f) {
-        Ok(filters) => filters,
-        Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
-    };
+    if let Err(error) = f.prepare(&d.case.timeline) {
+        return (StatusCode::BAD_REQUEST, error).into_response();
+    }
     let requested_field_facets = match parse_requested_field_facets(&f) {
         Ok(fields) => fields,
         Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
@@ -429,10 +428,9 @@ pub(crate) async fn export(
         }
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     };
-    f.parsed_field_filters = match parse_field_facet_filters(&f) {
-        Ok(filters) => filters,
-        Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
-    };
+    if let Err(error) = f.prepare(&d.case.timeline) {
+        return (StatusCode::BAD_REQUEST, error).into_response();
+    }
     let mut w = csv::Writer::from_writer(vec![]);
     let _ = w.write_record([
         "time_utc",
