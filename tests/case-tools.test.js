@@ -1,0 +1,67 @@
+// Run with: node --test tests/case-tools.test.js
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { draftResponse, wallClock, wallText, momentOf, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, indicatorText } = require("../static/case-tools.js");
+
+test("a write-up is drafted from case details and findings", () => {
+  const draft = draftResponse({ category: "phishing", fields: {
+    rep_date: "2026-11-05", rep_name: "Pat Example", rep_org: "Example Company", snow: "INC1",
+    comp_user: "a@example.org\nb@example.org", phish_title: "Invoice", outcome: "both accounts are secured",
+    findings: "a@example.org opened the shared document. Sessions were revoked. The inbox rule was removed.\nno other mailbox received it",
+  } });
+  assert.deepEqual(draft, {
+    detection: ["Reported by Pat Example at Example Company on 2026-11-05 (ticket INC1)."],
+    analysis: ["Affected accounts: a@example.org and b@example.org.", "Reported email subject: Invoice.", "No other mailbox received it."],
+    attack_vector: ["a@example.org opened the shared document."],
+    containment: ["Sessions were revoked."],
+    eradication: ["The inbox rule was removed."],
+    recovery: ["Current outcome: both accounts are secured."],
+  });
+});
+
+test("intake answers go to the section they describe, and empty cases draft nothing", () => {
+  const draft = draftResponse({ category: "edr", intake: [{ key: "host", label: "Affected host(s)" }, { key: "edr_action", label: "EDR action" }, { key: "file_proc", label: "File" }],
+    fields: { host: "PC-1", edr_action: "Quarantined", impact: "None seen" } });
+  assert.deepEqual(draft, { analysis: ["Affected host(s): PC-1.", "Impact: None seen."], containment: ["EDR action: Quarantined."] });
+  assert.deepEqual(draftResponse({ fields: {} }), {});
+});
+
+test("Eastern times follow daylight saving", () => {
+  const eastern = "America/New_York";
+  const winter = wallClock(Date.UTC(2026, 10, 5, 15), eastern), summer = wallClock(Date.UTC(2026, 6, 5, 15), eastern);
+  assert.equal(wallText(winter) + " " + winter.name, "2026-11-05T10:00:00 EST");
+  assert.equal(wallText(summer) + " " + summer.name, "2026-07-05T11:00:00 EDT");
+  assert.equal(momentOf("2026-11-05T10:00:00", eastern), Date.UTC(2026, 10, 5, 15));
+  assert.equal(momentOf("2026-07-05T11:00:00", eastern), Date.UTC(2026, 6, 5, 15));
+  // 1:30 happened twice on 2026-11-01, and 2:30 never happened on 2026-03-08.
+  assert.equal(momentOf("2026-11-01T01:30:00", eastern), Date.UTC(2026, 10, 1, 5, 30));
+  assert.equal(momentOf("2026-03-08T02:30:00", eastern), Date.UTC(2026, 2, 8, 7, 30));
+  assert.equal(momentOf("", eastern), null);
+});
+
+test("known cities land on the right map tiles", () => {
+  // Tile numbers at zoom 10 from the published OpenStreetMap tile formula.
+  for (const [name, lon, lat, x, y] of [["New York", -74.006, 40.7128, 301, 385], ["London", -0.1278, 51.5074, 511, 340], ["Sydney", 151.2093, -33.8688, 942, 614]]) {
+    const point = geoProject(lon, lat, 10);
+    assert.deepEqual([name, Math.floor(point.x / 256), Math.floor(point.y / 256)], [name, x, y]);
+    const back = geoUnproject(point.x, point.y, 10);
+    assert.ok(Math.abs(back.lon - lon) < 1e-6 && Math.abs(back.lat - lat) < 1e-6);
+  }
+});
+
+test("the map always fills the view and stays off Antarctica", () => {
+  for (const [width, height] of [[900, 490], [1600, 700], [2500, 1200]]) {
+    const zoom = geoMinZoom(width, height);
+    assert.ok(geoWorldSize(zoom) >= width);
+    const center = geoConstrain({ lon: 0, lat: -85 }, width, height, zoom), middle = geoProject(center.lon, center.lat, zoom);
+    assert.ok(geoUnproject(0, middle.y + height / 2, zoom).lat > -58.01);
+  }
+});
+
+test("a checked indicator copies as clean lines", () => {
+  const text = indicatorText({ kind: "ip", value: "203.0.113.9" }, [
+    { provider: "VirusTotal", summary: "0 detections", details: ["Country code: US", "ASN: 64500", "Network owner: Example Network"] },
+    { provider: "AbuseIPDB", summary: "Abuse confidence 12%", abuse_confidence: 12, details: ["Country: United States", "Associated domain: example.net"] },
+  ]);
+  assert.equal(text, "IP: 203.0.113.9\nASN: 64500\nCountry: United States (US)\nNetwork owner: Example Network\nAssociated domain: example.net\nAbuse confidence: 12%\nVirusTotal: 0 detections\nSources: VirusTotal, AbuseIPDB");
+});
