@@ -1,0 +1,80 @@
+/** Calls to the LogLens server used by the log view. The shapes mirror src/event_db.rs. */
+
+export interface LogSet {
+  id: string;
+  name: string;
+  event_count: number | null;
+}
+
+export interface EventRow {
+  id: number;
+  ts: number | null;
+  log_type: string;
+  source: string;
+  file: string;
+  actor: string;
+  event: string;
+  ip: string;
+  summary: string;
+}
+
+export const FACETS = ["types", "sources", "events", "actors", "ips"] as const;
+export type FacetName = (typeof FACETS)[number];
+
+export interface Facet {
+  values: { value: string; count: number }[];
+  distinct: number;
+}
+
+export interface EventSummary {
+  total: number;
+  undated: number;
+  facets: Record<FacetName, Facet>;
+  bars: { t: number; count: number }[];
+  bar_ms: number;
+}
+
+export interface EventDetails {
+  id: number;
+  fields: Record<string, string>;
+  attack_techniques: string[];
+}
+
+export type Filters = Record<FacetName, string[]> & {
+  q: string;
+  from: number | null;
+  to: number | null;
+  oldest_first: boolean;
+};
+
+export const NO_FILTERS: Filters = {
+  q: "", from: null, to: null, oldest_first: false,
+  types: [], sources: [], events: [], actors: [], ips: [],
+};
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api${path}`, init);
+  if (!response.ok) {
+    throw new Error((await response.text()) || (response.status === 404 ? "This case or log set no longer exists." : `Request failed (${response.status}).`));
+  }
+  return response.json() as Promise<T>;
+}
+
+const post = <T>(path: string, body: unknown, signal?: AbortSignal) =>
+  request<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+
+const caseUrl = (caseId: string) => `/cases/${encodeURIComponent(caseId)}`;
+
+export const getCaseTitle = async (caseId: string) => (await request<{ title: string }>(caseUrl(caseId))).title;
+
+export const getLogSets = async (caseId: string) =>
+  (await request<{ repositories: LogSet[] }>(`${caseUrl(caseId)}/log-repositories`)).repositories;
+
+export const getSummary = (caseId: string, repo: string, filters: Filters, signal: AbortSignal) =>
+  post<EventSummary>(`${caseUrl(caseId)}/events/summary`, { ...filters, repo }, signal);
+
+export const getPage = (caseId: string, repo: string, filters: Filters, offset: number, limit: number, signal: AbortSignal) =>
+  post<EventRow[]>(`${caseUrl(caseId)}/events/page`, { ...filters, repo, offset, limit }, signal);
+
+export const getEvent = (caseId: string, repo: string, id: number) =>
+  request<EventDetails | null>(`${caseUrl(caseId)}/events/${id}?repo=${encodeURIComponent(repo)}`);

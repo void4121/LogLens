@@ -1,5 +1,6 @@
 mod case_store;
 mod cases;
+mod event_db;
 mod evidence;
 mod filters;
 mod geolocation;
@@ -26,6 +27,7 @@ use axum::{
 };
 use case_store::*;
 use cases::*;
+use event_db::*;
 use evidence::*;
 use filters::*;
 use graph::*;
@@ -81,8 +83,11 @@ async fn main() {
     let knowledge_storage_config = storage_config
         .as_ref()
         .map(|_| settings_dir.join(KNOWLEDGE_LOCATION_FILE));
+    let event_databases = EventDatabases::new(&settings_dir);
+    let cases = load_all(&dir);
+    event_databases.keep_only(&cases.keys().map(String::as_str).collect::<Vec<_>>());
     let app = Arc::new(App {
-        cases: RwLock::new(load_all(&dir)),
+        cases: RwLock::new(cases),
         dir: dir.clone(),
         settings_dir,
         knowledge_dir,
@@ -92,6 +97,7 @@ async fn main() {
         intel: RwLock::new(intel_settings),
         geolocation: RwLock::new(geolocation_database),
         knowledge_write: Mutex::new(()),
+        event_databases,
     });
     let router = Router::new()
         .route(
@@ -113,6 +119,28 @@ async fn main() {
                 (
                     [(header::CONTENT_TYPE, "image/svg+xml")],
                     include_bytes!("../assets/loglens-logo.svg").as_slice(),
+                )
+            }),
+        )
+        .route(
+            "/next",
+            get(|| async { Html(include_str!("../web/dist/index.html")) }),
+        )
+        .route(
+            "/next/app.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../web/dist/app.js"),
+                )
+            }),
+        )
+        .route(
+            "/next/app.css",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+                    include_str!("../web/dist/app.css"),
                 )
             }),
         )
@@ -190,6 +218,9 @@ async fn main() {
                 .delete(remove_geolocation),
         )
         .route("/api/geolocation/lookup", post(lookup_geolocation))
+        .route("/api/cases/:id/events/page", post(events_page))
+        .route("/api/cases/:id/events/summary", post(events_summary))
+        .route("/api/cases/:id/events/:event_id", get(event_details))
         .route("/api/cases/:id/query", get(query))
         .route(
             "/api/cases/:id/events/:event_id/attack-techniques",

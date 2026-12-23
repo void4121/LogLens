@@ -1383,7 +1383,7 @@ mod log_facet_tests {
     }
 
     #[test]
-    fn related_iocs_use_metadata_and_only_scan_events_already_loaded() {
+    fn related_iocs_match_iocs_and_entities() {
         let mine = vec![
             ("ip".into(), "203.0.113.1".into()),
             ("domain".into(), "example.test".into()),
@@ -1397,7 +1397,7 @@ mod log_facet_tests {
             ..Case::default()
         };
         assert_eq!(
-            shared_ioc_values(&mine, &other, None),
+            shared_ioc_values(&mine, &other),
             vec!["example.test".to_string()]
         );
 
@@ -1409,14 +1409,8 @@ mod log_facet_tests {
             ..Case::default()
         };
         assert_eq!(
-            shared_ioc_values(&mine, &tracked, None),
+            shared_ioc_values(&mine, &tracked),
             vec!["203.0.113.1".to_string()]
-        );
-
-        let events = [event("mail.csv", "gmail", "Alice", "203.0.113.1")];
-        assert_eq!(
-            shared_ioc_values(&mine, &other, Some(&events)),
-            vec!["203.0.113.1".to_string(), "example.test".to_string()]
         );
     }
 
