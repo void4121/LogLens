@@ -226,8 +226,18 @@ pub(crate) async fn upload(
 ) -> Response {
     let repo_id = repository.repo.as_deref().unwrap_or("default");
     let (mut ltype, mut source) = ("auto".to_string(), String::new());
+    let mut date_order = None;
     let mut results = vec![];
-    while let Ok(Some(field)) = mp.next_field().await {
+    loop {
+        let field = match mp.next_field().await {
+            Ok(Some(field)) => field,
+            Ok(None) => break,
+            Err(error) => {
+                results.push(json!({"file": "Upload", "error": format!(
+                    "stopped early, so files after this point were not imported: {error}")}));
+                break;
+            }
+        };
         let name = field.name().unwrap_or("").to_string();
         if let Some(fname) = field.file_name().map(String::from) {
             let data = match field.bytes().await {
@@ -243,8 +253,9 @@ pub(crate) async fn upload(
                 source.clone()
             };
             let mut parsed_next_id = 0;
-            match parse::parse_file(&fname, &data, &ltype, &src, &mut parsed_next_id) {
-                Ok(mut evs) => {
+            match parse::parse_file(&fname, &data, &ltype, &src, date_order, &mut parsed_next_id) {
+                Ok(parsed) => {
+                    let (mut evs, warnings) = (parsed.events, parsed.warnings);
                     let n = evs.len();
                     let kind = evs.first().map(|e| e.log_type.clone()).unwrap_or_default();
                     let undated = evs.iter().filter(|e| e.ts.is_none()).count();
@@ -306,7 +317,7 @@ pub(crate) async fn upload(
                         continue;
                     }
                     results.push(
-                        json!({"file": fname, "events": n, "log_type": kind, "undated": undated}),
+                        json!({"file": fname, "events": n, "log_type": kind, "undated": undated, "warnings": warnings}),
                     );
                 }
                 Err(e) => results.push(json!({"file": fname, "error": e})),
@@ -316,6 +327,13 @@ pub(crate) async fn upload(
             match name.as_str() {
                 "log_type" => ltype = v,
                 "source" => source = v.trim().to_string(),
+                "date_order" => {
+                    date_order = match v.as_str() {
+                        "month" => Some(parse::DateOrder::MonthFirst),
+                        "day" => Some(parse::DateOrder::DayFirst),
+                        _ => None,
+                    }
+                }
                 _ => {}
             }
         }
