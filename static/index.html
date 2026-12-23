@@ -396,6 +396,7 @@ dialog:is(#guide-dialog,#ai-import){width:min(1120px,96vw);height:92vh;max-heigh
 .guide-request{display:grid;grid-template-columns:minmax(170px,1.6fr) 150px 150px 135px minmax(110px,1fr) auto;gap:8px;align-items:end;margin-top:10px;padding:10px 11px;border:1px solid var(--line-soft);border-left:3px solid var(--mut);border-radius:var(--radius-sm)}.guide-request[data-status="requested"]{border-left-color:#e39319}.guide-request[data-status="received"]{border-left-color:#269b62}
 .guide-request label{display:block;color:var(--mut);font-size:12px;font-weight:600}.guide-request :is(input,select){margin:3px 0 0;padding:7px 9px;font-weight:400}.guide-request>.x{border:0;background:transparent;box-shadow:none;font-size:18px}
 .guide-add{display:grid;gap:9px;max-width:560px;margin-top:10px}.guide-add textarea{min-height:76px}.guide-add button{justify-self:start}
+.next-log-actions{display:flex;flex:none;gap:7px}.next-logs-foot{font-size:13px;color:var(--mut)}.next-log ul{margin:3px 0 0;padding-left:18px}.next-logs-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:12px 0;padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:var(--radius-sm);background:var(--pan)}.next-logs-bar[hidden]{display:none}.next-logs-bar span{flex:1;min-width:180px}#gnext ul{margin:4px 0 8px;padding-left:18px;font-size:12px}
 @media(max-width:980px){.guide-request{grid-template-columns:1fr 1fr}.guide-request>label:first-child{grid-column:1/-1}}
 @media(max-width:700px){.guide-heading{padding:12px 14px}.guide-counts,#guide-intro{display:none}#guide-content{padding:12px}.guide-log-top{display:block}.guide-log-top button{margin-top:8px}}
 #ai-import textarea{min-height:130px}#ai-import-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;flex:none;padding:12px 22px;background:var(--pan);border-top:1px solid var(--line)}#ai-import-actions .sub{margin-right:auto}
@@ -689,6 +690,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 <script src="/case-tools.js"></script>
 <script src="/log-guide.js"></script>
 <script src="/duplicates.js"></script>
+<script src="/log-suggestions.js"></script>
 <script src="/ai-import.js"></script>
 <script>
 const $=id=>document.getElementById(id),PAL=["#6fb1ff","#f2b05e","#7ad6a0","#e78ac3","#b79cff","#ff8f7a","#5fd3d3","#d6d36b","#a0aec0","#c58b5a"];
@@ -1596,14 +1598,14 @@ function rIocs0(){
  const opt=kind=>KINDS.map(([value,label])=>`<option value="${value}" ${value==kind?"selected":""}>${esc(label)}</option>`).join("");
  const counts=Object.fromEntries(KINDS.map(([kind])=>[kind,C.iocs.filter(ioc=>ioc.kind==kind).length])),eligible=C.iocs.filter(ioc=>INTEL_KINDS.has(ioc.kind)&&ioc.value.trim()).length;
  $("p-iocs").innerHTML=`<div class="ioc-page-heading"><div><p class="eyebrow">INDICATOR MANAGEMENT</p><h2>Indicators of compromise</h2><p class="sub">Review case indicators, their relationships, and enrichment.</p></div><div class="ioc-counts">${KINDS.map(([kind,label])=>counts[kind]?`<span><strong>${counts[kind]}</strong> ${esc(label)}</span>`:"").join("")||'<span>No indicators recorded</span>'}</div></div>
- ${duplicateBox("iocs")}
+ ${duplicateBox("iocs")}<div class="next-logs-bar" data-next-logs-bar hidden></div>
  <div class="ioc-layout"><div class="ioc-main">${renderCaseEntities()}
  <section class="ioc-results"><div class="ioc-list-heading"><div><h3>Case indicators</h3><p class="sub">${C.iocs.length} indicators · ${eligible} eligible for enrichment</p></div><div class="ioc-list-controls"><select id="ioc-kind-filter" aria-label="Filter indicators by type"><option value="all">All types</option>${KINDS.map(([kind,label])=>`<option value="${kind}">${esc(label)}</option>`).join("")}</select><input id="ioc-search" type="search" value="${esc(iocSearch)}" placeholder="Search indicators" aria-label="Search indicators"></div></div>
  <div class="ioc-check-panel"><div><strong>Threat intelligence</strong><p class="sub">IP, domain, URL and hash checks use configured providers. User/account and other values are not sent. Enrichment runs only when requested.</p></div><div class="ioc-check-actions"><button class="pri" id="ioccheck" ${eligible?"":"disabled"}>Enrich all eligible</button><button type="button" id="ioc-summary-open" ${iocBulkEnrichmentComplete?"":"disabled"}>IOC summary</button><a href="#/configuration">Configure providers</a><span id="ioccheckmsg" class="sub" aria-live="polite"></span></div></div>
  <div class="ioc-add-inline"><textarea id="bulk" rows="3" placeholder="Paste indicators, one per line" aria-label="Paste indicators, one per line"></textarea><button class="pri" id="bulkb">Add indicators</button></div>
- <div class="ioc-card-list">${C.iocs.length?C.iocs.map((ioc,index)=>{const kindLabel=KINDS.find(([kind])=>kind==ioc.kind)?.[1]||ioc.kind,sources=C.entities.filter(entity=>(ioc.source_entities||[]).includes(entity.id)),sourceLabels=[...new Set(sources.map(entity=>entity.field))],status=IOC_LOOKUP_STATUS[iocKey(ioc)];return `<article class="ioc-card" data-ioc-card data-ioc-index="${index}" data-kind="${esc(ioc.kind)}"><div class="ioc-card-overview"><div class="ioc-card-identity"><strong class="ioc-card-value mono">${esc(ioc.value)}</strong><span class="badge">${esc(kindLabel)}</span>${status=="complete"&&intelFindings(ioc).length?'<span class="ioc-enriched-badge">Enriched</span>':""}<p class="ioc-card-context">${ioc.note?esc(ioc.note):sourceLabels.length?`Observed in ${esc(sourceLabels.join(", "))}`:"No analyst context added"}</p></div><div class="ioc-card-actions"><button type="button" data-ioc-intel="${index}" aria-expanded="false">All intel</button><button type="button" data-ioc-edit="${index}" aria-expanded="false">Edit</button><button type="button" class="ioc-remove" data-del-ioc="${index}" aria-label="Remove ${esc(kindLabel)} indicator">Remove</button></div></div><div class="ioc-card-editor" data-ioc-editor hidden><label><span>Type</span><select aria-label="Indicator type" onchange="updateIocKind(${index},this.value)">${opt(ioc.kind)}</select></label><label><span>Indicator</span><input type="text" class="mono" value="${esc(ioc.value)}" aria-label="Indicator value" oninput="updateIocValue(${index},this.value)"></label><label><span>Analyst note</span><input type="text" value="${esc(ioc.note||"")}" placeholder="Optional context" oninput="updateIocNote(${index},this.value)"></label></div><div class="ioc-card-detail" data-ioc-detail-panel hidden></div></article>`}).join(""):`<div class="empty">No indicators yet. Paste a list above or promote a tracked entity.</div>`}</div><div id="ioc-filter-empty" class="empty hide">No indicators match this filter.</div>
+ <div class="ioc-card-list">${C.iocs.length?C.iocs.map((ioc,index)=>{const kindLabel=KINDS.find(([kind])=>kind==ioc.kind)?.[1]||ioc.kind,sources=C.entities.filter(entity=>(ioc.source_entities||[]).includes(entity.id)),sourceLabels=[...new Set(sources.map(entity=>entity.field))],status=IOC_LOOKUP_STATUS[iocKey(ioc)];return `<article class="ioc-card" data-ioc-card data-ioc-index="${index}" data-kind="${esc(ioc.kind)}"><div class="ioc-card-overview"><div class="ioc-card-identity"><strong class="ioc-card-value mono">${esc(ioc.value)}</strong><span class="badge">${esc(kindLabel)}</span>${status=="complete"&&intelFindings(ioc).length?'<span class="ioc-enriched-badge">Enriched</span>':""}<p class="ioc-card-context">${ioc.note?esc(ioc.note):sourceLabels.length?`Observed in ${esc(sourceLabels.join(", "))}`:"No analyst context added"}</p></div><div class="ioc-card-actions"><button type="button" data-next-logs="${index}" aria-haspopup="dialog" hidden></button><button type="button" data-ioc-intel="${index}" aria-expanded="false">All intel</button><button type="button" data-ioc-edit="${index}" aria-expanded="false">Edit</button><button type="button" class="ioc-remove" data-del-ioc="${index}" aria-label="Remove ${esc(kindLabel)} indicator">Remove</button></div></div><div class="ioc-card-editor" data-ioc-editor hidden><label><span>Type</span><select aria-label="Indicator type" onchange="updateIocKind(${index},this.value)">${opt(ioc.kind)}</select></label><label><span>Indicator</span><input type="text" class="mono" value="${esc(ioc.value)}" aria-label="Indicator value" oninput="updateIocValue(${index},this.value)"></label><label><span>Analyst note</span><input type="text" value="${esc(ioc.note||"")}" placeholder="Optional context" oninput="updateIocNote(${index},this.value)"></label></div><div class="ioc-card-detail" data-ioc-detail-panel hidden></div></article>`}).join(""):`<div class="empty">No indicators yet. Paste a list above or promote a tracked entity.</div>`}</div><div id="ioc-filter-empty" class="empty hide">No indicators match this filter.</div>
  </section></div><aside class="ioc-summary" aria-label="Summary of all indicators"><div class="ioc-side-heading"><h3>All indicators</h3><button type="button" id="ioc-side-copy">Copy all</button></div><span id="ioc-side-status" class="sub" aria-live="polite"></span><div id="ioc-side-list"></div></aside></div>`;
- renderIocSide();renderDuplicates("iocs");$("ioc-side-copy").onclick=()=>copyText(C.iocs.filter(ioc=>ioc.value.trim()).map(iocSummaryTextFor).join("\n\n"),$("ioc-side-status"));
+ renderIocSide();renderDuplicates("iocs");nextLogsExtra=[];drawIocNext();refreshNextLogs(true);$("ioc-side-copy").onclick=()=>copyText(C.iocs.filter(ioc=>ioc.value.trim()).map(iocSummaryTextFor).join("\n\n"),$("ioc-side-status"));
  $("observed-entities").ontoggle=()=>{observedEntitiesExpanded=$("observed-entities").open};
  $("bulkb").onclick=()=>{let added=0;$("bulk").value.split("\n").forEach(line=>{line=line.trim().replace(/\[\.\]/g,".").replace(/^hxxp/i,"http");if(line&&addIoc(guessKind(line),line))added++});toast(added+" added");iocSearch="";iocKindFilter="all";rIocs()};
  $("ioccheck").onclick=runIntelCheck;
@@ -1643,8 +1645,11 @@ function rTasks(){const T=C.checklist,n=T.filter(k=>k.done).length,today=new Dat
  $("tpb").onclick=()=>{const d=CATS[C.category||"phishing"]||CATS.other,have=new Set(T.map(t=>t.text));let a=0;(d.checklist||[]).forEach(t=>{if(!have.has(t.text)){T.push({...t,done:false});a++}});toast(a+" task(s) added");dirty();rTasks()}}
 
 /* ---------- log guide ---------- */
-function openLogGuide(){rGuide();$("guide-dialog").showModal()}
-$("log-guide-open").onclick=openLogGuide;
+/* With `focus`, an indicator from the IOCs tab or the graph, the window shows only what to pull for it. */
+let guideFocus=null;
+function openLogGuide(focus=null){guideFocus=focus;nextLogsExtra=focus?[focus]:[];rGuide();$("guide-dialog").showModal();$("guide-content").scrollTop=0;refreshNextLogs(true)}
+$("log-guide-open").onclick=()=>openLogGuide();
+$("guide-dialog").addEventListener("close",()=>drawNextLogs());
 $("guide-close").onclick=()=>$("guide-dialog").close();
 /* Tools the analyst added are kept in the browser too, so that they are offered in other cases. */
 const GUIDE_TOOLS_KEY="ll-log-guide-tools";
@@ -1673,6 +1678,68 @@ function guideSectionMarkup({tool,suggested,others,loose},category){
   ${logs(suggested)}${logs(asked)}${loose.map(request=>`<div class="guide-log"><b>${esc(request.title)}</b>${guideRequestMarkup(request)}</div>`).join("")}
   ${rest.length?guideDetails(tool.id+":others",suggested.length?`Not usually needed for ${category} (${rest.length})`:`Show its logs (${rest.length})`,logs(rest)):""}</section>`
 }
+/* ---------- which logs to pull next ---------- */
+/* What the logs hold for the indicators in `key`. A new indicator needs a new answer before anything is suggested for it. */
+let logCoverage=null,nextLogsExtra=[],nextLogsBusy=false;
+const nextLogsKey=()=>JSON.stringify([CID,caseIndicators(C,nextLogsExtra)]);
+async function refreshNextLogs(again=false){
+ if(nextLogsBusy||!C||!again&&logCoverage?.key===nextLogsKey()&&!logCoverage.error)return;
+ const key=nextLogsKey(),caseId=CID;nextLogsBusy=true;
+ try{
+  const response=await api(`/cases/${caseId}/log-coverage`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({indicators:caseIndicators(C,nextLogsExtra)})});
+  if(!response.ok)throw Error(await response.text()||"The logs could not be read.");
+  logCoverage={key,data:await response.json()}
+ }catch(error){logCoverage={key,error:error.message}}
+ nextLogsBusy=false;
+ if(!C)return;
+ if(nextLogsKey()!==key){refreshNextLogs();return}
+ drawNextLogs()
+}
+function nextLogs(only=null){return logCoverage?.data&&logCoverage.key===nextLogsKey()?suggestLogs(C,logCoverage.data,{today:isoLocal(Date.now()).slice(0,10),extra:nextLogsExtra,only}):null}
+function drawNextLogs(){
+ if(!C)return;
+ if($("guide-dialog").open)drawGuideNext();
+ else if(TAB=="iocs")drawIocNext();
+ else if(TAB=="graph")window._drawGraphNext?.()
+}
+function drawIocNext(){
+ const pane=$("p-iocs"),bar=pane.querySelector("[data-next-logs-bar]"),result=nextLogs();if(!bar)return;
+ bar.hidden=!result?.cards.length;
+ if(!bar.hidden){const count=result.cards.length;bar.innerHTML=`<span><strong>${count} log${count==1?"":"s"} to pull next</strong>, based on these indicators and the logs in this case.</span><button type="button" class="pri">See suggestions</button>`;bar.querySelector("button").onclick=()=>openLogGuide()}
+ pane.querySelectorAll("[data-next-logs]").forEach(button=>{const {kind,value}=C.iocs[Number(button.dataset.nextLogs)]||{},count=kind&&value.trim()&&result?nextLogs({kind,value}).cards.length:0;button.hidden=!count;button.textContent=`Logs to pull (${count})`;button.onclick=()=>openLogGuide({kind,value})})
+}
+function nextLogMarkup(card){
+ const {tool,log}=card,day=text=>text||"not set",shown=card.entries.slice(0,6),more=card.entries.length-shown.length;
+ return `<div class="guide-log next-log" data-next-log="${esc(card.id)}"><div class="guide-log-top"><div><b>${esc(tool.name)}: ${esc(log.title)}</b>${log.why?`<p class="sub">${esc(log.why)}</p>`:""}</div><div class="next-log-actions"><button type="button" class="pri" data-next-add>+ Add request</button><button type="button" data-next-skip title="Stop suggesting this">Not needed</button></div></div>
+  <dl><dt>Who</dt><dd>${esc(card.targets)}</dd><dt>Dates</dt><dd>${card.from||card.to?`${esc(day(card.from))} to ${esc(day(card.to))}`:"Not known yet. Set the reported date on Overview."}</dd><dt>Why</dt><dd>${esc(card.stateText)}<ul>${shown.map(entry=>`<li><b>${esc(entry.value)}</b>: ${esc(entry.text)}</li>`).join("")}${more?`<li>and ${more} more</li>`:""}</ul></dd></dl>
+  ${tool.custom?"":guideDetails("next:"+card.id,"How to pull it",`<dl><dt>Where</dt><dd>${esc(log.where)}</dd><dt>Search for</dt><dd>${esc(log.filter)}</dd><dt>Kept for</dt><dd>${esc(tool.keeps)}</dd></dl><ol>${tool.steps.map(step=>`<li>${esc(step)}</li>`).join("")}</ol><p>${guideLink(log.docs||tool.docs,"Official documentation")}</p>`)}</div>`
+}
+/* Draws only the suggestions, so that a request being typed below them is left alone. */
+function drawGuideNext(){
+ const box=$("guide-next");if(!box)return;
+ const result=nextLogs(guideFocus),failed=logCoverage?.key===nextLogsKey()&&logCoverage.error,heading=count=>`<h3>Pull next${count?` (${count})`:""}</h3>`;
+ if(!result){box.innerHTML=heading()+`<p class="sub" role="status">${failed?`Could not check the logs: ${esc(failed)}`:"Checking the logs in this case…"}</p>`;return}
+ const {cards,hidden,tools,indicators,shared,unmatched}=result,{unchecked}=logCoverage.data,first=cards.slice(0,5),rest=cards.slice(5);
+ const empty=!tools.length?"Tick the tools this customer uses, and LogLens suggests what to pull from them.":!indicators.length?"Add IOCs, or the affected accounts on Overview, and LogLens suggests what to pull for them.":"Nothing more to pull for what is in the case so far.";
+ const notes=[...shared.map(({ip,accounts})=>`${ip} was used by ${accounts} accounts, so it may be a shared address. They are not listed one by one.`),
+  ...(unchecked.length?[`Could not read these logs: ${unchecked.join(", ")}.`]:[]),
+  ...(unmatched.length?[`LogLens can't tell which log in the guide these files are: ${unmatched.slice(0,5).join(", ")}${unmatched.length>5?` and ${unmatched.length-5} more`:""}. If one of them is suggested here, choose Not needed.`]:[])];
+ box.innerHTML=`${heading(cards.length)}<p class="sub">${cards.length?"From the indicators, the timeline and the logs in this case. Check the dates before you ask.":esc(empty)}</p>
+  ${first.map(nextLogMarkup).join("")}${rest.length?guideDetails("next-more",`Show ${rest.length} more`,rest.map(nextLogMarkup).join("")):""}
+  ${notes.map(note=>`<p class="next-logs-foot">${esc(note)}</p>`).join("")}${hidden?`<p class="next-logs-foot">${hidden} marked as not needed. <button type="button" id="guide-next-restore">Show again</button></p>`:""}`;
+ watchGuideDetails(box);
+ box.querySelectorAll("[data-next-log]").forEach(row=>{const card=()=>nextLogs(guideFocus)?.cards.find(card=>card.id==row.dataset.nextLog);
+  row.querySelector("[data-next-add]").onclick=()=>{const now=card();if(!now){drawGuideNext();return}
+   const id=uid();C.log_guide.requests.push({id,tool:now.tool.id,log:now.log.id,title:`${now.tool.name}: ${now.log.title}`,targets:now.targets,from:now.from,to:now.to,status:"todo",note:""});
+   guideAdded.add(id);dirty();rGuide();toast("Added to your requests.")};
+  row.querySelector("[data-next-skip]").onclick=()=>{const now=card();if(now){C.log_guide.not_needed=[...new Set([...(C.log_guide.not_needed||[]),...now.entries.map(entry=>entry.key)])];dirty()}drawGuideNext()}});
+ if($("guide-next-restore"))$("guide-next-restore").onclick=()=>{C.log_guide.not_needed=[];dirty();drawGuideNext()}
+}
+const guideAdded=new Set();
+/* Requests for the indicator that the window was opened for. */
+function guideFocusRequests(){const value=guideFocus.value.trim().toLowerCase(),asked=C.log_guide.requests.filter(request=>guideAdded.has(request.id)||String(request.targets||"").toLowerCase().includes(value));
+ return asked.length?`<section class="guide-card"><h3>Your requests</h3>${asked.map(request=>`<div class="guide-log"><b>${esc(request.title)}</b>${guideRequestMarkup(request)}</div>`).join("")}</section>`:""}
+const watchGuideDetails=scope=>scope.querySelectorAll("[data-guide-details]").forEach(details=>details.ontoggle=()=>{if(details.open)openGuideDetails.add(details.dataset.guideDetails);else openGuideDetails.delete(details.dataset.guideDetails)});
 function rGuide(){
  /* Combining a coworker's changes replaces the case, so what is clicked later must look the guide up again. */
  const pane=$("guide-content"),guide=()=>C.log_guide,scroll=pane.scrollTop;
@@ -1680,18 +1747,21 @@ function rGuide(){
  const offered=[...guide().custom,...savedGuideTools().filter(tool=>!guide().custom.some(own=>own.id==tool.id))],category=C.category||"phishing",label=C.category_label||CATS[category]?.label||"this incident type";
  const {first,more}=guideTools(offered),{needed,extra,lost}=guideSections(guide(),category);
  const choices=list=>`<div class="guide-tools">${list.map(tool=>`<label><input type="checkbox" data-guide-choose="${esc(tool.id)}" ${guide().tools.includes(tool.id)?"checked":""}> ${esc(tool.name)}</label>`).join("")}</div>`;
- $("guide-intro").textContent=`What to pull, who for and which dates. Suggestions follow the incident type: ${label}.`;
+ const next='<section class="guide-card" id="guide-next"></section>';
+ $("guide-title").textContent=guideFocus?"Logs to pull next":"Log guide";
+ $("guide-intro").textContent=guideFocus?`For ${guideFocus.value}, and accounts it leads to.`:`What to pull, who for and which dates. Suggestions follow the incident type: ${label}.`;
  $("guide-counts").innerHTML=REQUEST_STATES.map(([status,name])=>`<span class="pill">${guide().requests.filter(request=>request.status==status).length} ${name.toLowerCase()}</span>`).join("");
- pane.innerHTML=`<section class="guide-card"><h3>Tools this customer uses</h3><p class="sub">Tick each one to see its logs.</p>${choices(first)}
+ const toolCard=`<section class="guide-card"><h3>Tools this customer uses</h3><p class="sub">Tick each one to see its logs.</p>${choices(first)}
   ${more.length?guideDetails("more","More tools",choices(more)):""}
-  ${guideDetails("add","Add another tool",`<div class="guide-add"><label class="f">Name<input type="text" id="guide-new-name" data-guide-draft="name" autocomplete="off"></label><label class="f">Logs to pull, one per line<textarea id="guide-new-logs" data-guide-draft="logs"></textarea></label><button type="button" id="guide-new-add">Add tool</button><span class="over" id="guide-new-status" role="status"></span></div>`)}</section>
+  ${guideDetails("add","Add another tool",`<div class="guide-add"><label class="f">Name<input type="text" id="guide-new-name" data-guide-draft="name" autocomplete="off"></label><label class="f">Logs to pull, one per line<textarea id="guide-new-logs" data-guide-draft="logs"></textarea></label><button type="button" id="guide-new-add">Add tool</button><span class="over" id="guide-new-status" role="status"></span></div>`)}</section>`;
+ pane.innerHTML=guideFocus?next+guideFocusRequests()+(guide().tools.length?"":toolCard)+'<p><button type="button" id="guide-whole">Open the whole log guide</button></p>':`${toolCard}${next}
  ${needed.map(section=>guideSectionMarkup(section,label)).join("")}
  ${extra.length?`<h3>Not usually needed for ${esc(label)}</h3>`+extra.map(section=>guideSectionMarkup(section,label)).join(""):""}
  ${lost.length?`<section class="guide-card"><h3>Other requests</h3>${lost.map(request=>`<div class="guide-log"><b>${esc(request.title)}</b>${guideRequestMarkup(request)}</div>`).join("")}</section>`:""}`;
  const change=()=>{dirty();rGuide()},each=(selector,action)=>pane.querySelectorAll(selector).forEach(action);
  each("[data-guide-draft]",field=>{const key=guideDraftKey(field.dataset.guideDraft);if(guideDrafts.has(key))field.value=guideDrafts.get(key);field.oninput=()=>guideDrafts.set(key,field.value)});
- pane.scrollTop=scroll;
- each("[data-guide-details]",details=>details.ontoggle=()=>{if(details.open)openGuideDetails.add(details.dataset.guideDetails);else openGuideDetails.delete(details.dataset.guideDetails)});
+ drawGuideNext();pane.scrollTop=scroll;watchGuideDetails(pane);
+ if($("guide-whole"))$("guide-whole").onclick=()=>{guideFocus=null;nextLogsExtra=[];rGuide();pane.scrollTop=0;refreshNextLogs()};
  each("[data-guide-choose]",box=>box.onchange=()=>{const id=box.dataset.guideChoose;
   if(box.checked){guide().tools.push(id);const own=offered.find(tool=>tool.id==id);if(own&&!guide().custom.some(tool=>tool.id==id))guide().custom.push(own)}else guide().tools=guide().tools.filter(tool=>tool!=id);
   change();pane.querySelector(`[data-guide-choose="${CSS.escape(id)}"]`)?.focus()});
@@ -1709,7 +1779,7 @@ function rGuide(){
  each("[data-guide-delete]",button=>button.onclick=()=>{const id=button.dataset.guideDelete;
   if(!confirm("Remove this tool from this case and stop offering it in other cases? Its requests in this case are kept."))return;
   guide().custom=guide().custom.filter(tool=>tool.id!=id);guide().tools=guide().tools.filter(tool=>tool!=id);guideDrafts.delete(guideDraftKey(id));saveGuideTools(saved=>saved.filter(tool=>tool.id!=id));change()});
- $("guide-new-add").onclick=()=>{const name=$("guide-new-name").value.trim(),logs=guideLines($("guide-new-logs").value);
+ if($("guide-new-add"))$("guide-new-add").onclick=()=>{const name=$("guide-new-name").value.trim(),logs=guideLines($("guide-new-logs").value);
   if(!name||!logs.length){$("guide-new-status").textContent=name?"Enter at least one log to pull.":"Enter the tool's name.";return}
   const tool={id:"custom-"+uid(),name,logs};guide().custom.push(tool);guide().tools.push(tool.id);saveGuideTools(saved=>[...saved,tool]);
   guideDrafts.delete(guideDraftKey("name"));guideDrafts.delete(guideDraftKey("logs"));openGuideDetails.delete("add");change()}
@@ -2269,10 +2339,19 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  function side(){const p=$("gside");if(!sel){p.classList.add("hide");return}p.classList.remove("hide");const ns=nb(sel.id),me=C.edges.map((e,i)=>({e,i})).filter(x=>x.e.a==sel.id||x.e.b==sel.id);
   p.innerHTML=`<div style="display:flex;gap:6px;align-items:center"><span class="tag" style="background:${KC[sel.kind]||KC.other}">${sel.kind=="net"?"network":esc(sel.kind)}</span><span class="x" style="margin-left:auto" data-a="close">×</span></div><div class="mono" style="word-break:break-all;margin:8px 0">${esc(lab(sel))}</div>
   <div class="sub">${sel.n?sel.n+" log events":""}${sel.ioc?"":" · seen in logs, not an IOC"}</div>${(sel.fields||[]).length?`<div class="sub">Observed as: ${esc(sel.fields.join(", "))}</div>`:""}<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap">`+
-  (sel.kind=="case"?`<button data-a="opencase">Open case</button>`:`${sel.ioc||sel.kind=="net"||sel.kind=="entity"?"":`<button class="pri" data-a="ioc">Add to IOCs</button>`}<button data-a="logs">Open in logs</button>${sel.kind=="net"?"":`<button data-a="link">${linking?"Pick target…":"Link to…"}</button>`}<button data-a="pin">${sel.fx!=null?"Unpin":"Pin"}</button>`)+`</div>`+
+  (sel.kind=="case"?`<button data-a="opencase">Open case</button>`:`${sel.ioc||sel.kind=="net"||sel.kind=="entity"?"":`<button class="pri" data-a="ioc">Add to IOCs</button>`}<button data-a="logs">Open in logs</button>${sel.kind=="net"?"":`<button data-a="link">${linking?"Pick target…":"Link to…"}</button>`}<button data-a="pin">${sel.fx!=null?"Unpin":"Pin"}</button>`)+`</div><div id="gnext"></div>`+
   (sel.kind=="net"?`<h2>Addresses in this network</h2><div class="mono" style="font-size:11px;word-break:break-all">${(sel.members||[]).map(esc).join("<br>")}</div>`:"")+
   (ns.length?`<h2>Connected to</h2>`+ns.map(n=>`<div class="lnk" data-a="go" data-id="${esc(n.id)}"><span>${esc(lab(n))}</span><span class="n">${esc(n.kind)}</span></div>`).join(""):"")+
-  (me.length?`<h2>Your links</h2>`+me.map(x=>`<div class="row"><span>${esc(byId[x.e.a==sel.id?x.e.b:x.e.a]?.value||"")} <span class="sub">${esc(x.e.label)}</span></span><span class="x" data-a="unlink" data-i="${x.i}">×</span></div>`).join(""):"")}
+  (me.length?`<h2>Your links</h2>`+me.map(x=>`<div class="row"><span>${esc(byId[x.e.a==sel.id?x.e.b:x.e.a]?.value||"")} <span class="sub">${esc(x.e.label)}</span></span><span class="x" data-a="unlink" data-i="${x.i}">×</span></div>`).join(""):"");askNext()}
+ /* The selected node as an indicator, or null for a network or a case. */
+ const selected=()=>{const kind=sel?.kind=="entity"?guessKind(sel.value):sel?.kind;return["ip","user","domain","url","hash"].includes(kind)?{kind,value:sel.value}:null};
+ function askNext(){const focus=selected();nextLogsExtra=focus?[focus]:[];drawNext();if(focus)refreshNextLogs()}
+ function drawNext(){const box=$("gnext"),focus=selected();if(!box||!focus)return;
+  const result=nextLogs(focus);if(!result){box.innerHTML=`<p class="sub">${logCoverage?.error?"Could not check which logs to pull.":"Checking which logs to pull…"}</p>`;return}
+  const {cards,tools}=result;
+  box.innerHTML=cards.length?`<h2>Logs to pull next</h2><ul>${cards.slice(0,3).map(card=>`<li>${esc(card.tool.name)}: ${esc(card.log.title)}</li>`).join("")}${cards.length>3?`<li>and ${cards.length-3} more</li>`:""}</ul><button type="button">See what to pull</button>`:tools.length?'<p class="sub">No other logs to pull for this one.</p>':'<p class="sub">Tick this customer\'s tools to see which logs to pull.</p><button type="button">Choose tools</button>';
+  const button=box.querySelector("button");if(button)button.onclick=()=>openLogGuide(focus)}
+ window._drawGraphNext=()=>{const focus=selected();nextLogsExtra=focus?[focus]:[];drawNext()};
  const qval=n=>n.kind=="net"?(n.value.includes(":")?n.value.replace("::/48",":"):n.value.replace(/0\/24$/,"")):n.value;
  $("gside").onclick=ev=>{const t=ev.target.closest("[data-a]");if(!t)return;const a=t.dataset.a;
   if(a=="close"){sel=null;linking=null;side();renderGraph()}else if(a=="go"){sel=byId[t.dataset.id];side();renderGraph()}else if(a=="logs"){window._pq=qval(sel);location.hash=`#/case/${CID}/logs`}

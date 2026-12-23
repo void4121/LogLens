@@ -17,6 +17,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | change how cases are read or saved | `src/case_store.rs` and `src/sync.rs` |
 | change a screen | `static/index.html` |
 | add a tool to the log guide, or change its steps | `static/log-guide.js`, with a link to the vendor's page |
+| change when a log is suggested | `static/log-suggestions.js`, or `src/log_coverage.rs` for what is read from the logs. What a log can be searched for is in `static/log-guide.js` |
 | change what counts as a possible duplicate, or how two entries merge | `static/duplicates.js` |
 | change what AI import asks for, or how it reads an answer | `static/ai-import.js` |
 | change the Word report | `src/report.rs` |
@@ -39,6 +40,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 - `node --test tests/merge.test.js` tests how two people's edits are combined.
 - `node --test tests/case-tools.test.js` tests the calculations the page uses, such as times, drafts and the map.
 - `node --test tests/log-guide.test.js` tests what the log guide suggests.
+- `node --test tests/log-suggestions.test.js` tests which logs are suggested next.
 - `node --test tests/duplicates.test.js` tests which entries are flagged as possible duplicates.
 - `node --test tests/ai-import.test.js` tests how AI answers are read, checked and added to a case.
 - `cargo run` starts LogLens at http://127.0.0.1:8787. Set `LOGLENS_DATA` to a scratch folder first.
