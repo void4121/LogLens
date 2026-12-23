@@ -34,3 +34,9 @@ export function fromInput(text: string): number | null {
   const ts = Date.parse(local ? text : `${text}Z`);
   return Number.isNaN(ts) ? null : ts;
 }
+
+/** Shown with a time whose log did not state a time zone, or null for every other time. */
+export const unknownZoneNote = (event: { ts: number | null; time_zone: string }) =>
+  event.ts !== null && event.time_zone.startsWith("UNKNOWN")
+    ? "Time zone not known. This time is treated as UTC, so it may be several hours off. Set the time zone under Import and time zones."
+    : null;

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { getPage, type EventRow, type RowQuery } from "./api";
 import { MAIN_COLUMNS, TIME, columnLabel, importedField } from "./columnSets";
 import { typeColor } from "./fields";
-import { formatTime, zone } from "./time";
+import { formatTime, unknownZoneNote, zone } from "./time";
 
 const PAGE = 200;
 const ROW_HEIGHT = 30;
@@ -127,10 +127,12 @@ export default function EventTable({ caseId, repo, query, columns, onColumns, pi
                   {row
                     ? [TIME, ...columns].map(column => {
                         const value = column === TIME ? formatTime(row.ts) : valueOf(row, column);
+                        const note = column === TIME ? unknownZoneNote(row) : null;
                         return (
-                          <span key={column} role="gridcell" title={value} className={`truncate ${column === TIME ? "tabular-nums text-muted" : ""}`}>
+                          <span key={column} role="gridcell" title={note ? `${value}. ${note}` : value} className={`truncate ${column === TIME ? "tabular-nums text-muted" : ""}`}>
                             {column === "type" && <span className="mr-1.5 inline-block size-2.5 rounded-sm" style={{ background: typeColor(value) }} />}
                             {value}
+                            {note && <span role="img" aria-label="Time zone not known" className="ml-1 font-semibold text-ink">?</span>}
                             {column === TIME && pins.has(row.id) && <span title="On the case timeline" className="ml-1.5 rounded bg-accent/20 px-1 text-[11px] text-ink">pinned</span>}
                           </span>
                         );

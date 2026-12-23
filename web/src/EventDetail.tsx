@@ -3,7 +3,7 @@ import { getEvent, tagEvent, type EventDetails, type EventRow, type Rule } from 
 import { addEntity, addIoc, hasEntity, hasIoc, iocNote, removeIoc, type CaseFile } from "./caseFile";
 import { labelOf, mainValues } from "./fields";
 import SidePanel from "./SidePanel";
-import { formatTime, zone } from "./time";
+import { formatTime, unknownZoneNote, zone } from "./time";
 
 const TECHNIQUE = /^T\d{4}(\.\d{3})?$/i;
 /** The Windows event ID, from a field such as `EventID` or from the event name of a Windows log. */
@@ -82,7 +82,8 @@ export default function EventDetail({ caseId, repo, event, index, total, onMove,
         <h2 className="min-w-0 flex-1 text-[15px] font-semibold wrap-anywhere">{event.event || event.log_type}</h2>
         <button type="button" onClick={onClose} aria-label="Close details" className="rounded px-2 text-lg leading-none text-muted hover:text-ink">×</button>
       </div>
-      <p className="mt-1 tabular-nums text-muted">{formatTime(event.ts)} {zone()}</p>
+      <p className="mt-1 tabular-nums text-muted">{formatTime(event.ts)} {zone()}{unknownZoneNote(event) && " ?"}</p>
+      {unknownZoneNote(event) && <p className="mt-1 rounded border border-line bg-raised px-2 py-1">{unknownZoneNote(event)}</p>}
       <p className="text-muted wrap-anywhere">{event.source}{event.file !== event.source && ` · ${event.file}`}</p>
       {windowsId && (
         <a href={`https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-${windowsId}`} target="_blank" rel="noopener" className="text-accent hover:underline">

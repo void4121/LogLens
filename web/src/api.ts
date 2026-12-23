@@ -18,6 +18,8 @@ export interface EventRow {
   event: string;
   ip: string;
   summary: string;
+  /** How the time zone was found. It starts with "UNKNOWN" when the log did not say. */
+  time_zone: string;
   /** Values of the requested columns, in the same order. */
   extra: string[];
   /** Every original field, only when asked for. */
