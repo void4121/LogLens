@@ -212,7 +212,6 @@ async fn main() {
         )
         .route("/api/cases/:id/package", get(export_case_package))
         .route("/api/cases/:id/report.docx", get(report_docx))
-        .route("/api/cases/:id/short-report/:kind", get(short_report_docx))
         .route("/api/cases/:id/evidence", post(ev_upload))
         .route(
             "/api/cases/:id/evidence/:eid",

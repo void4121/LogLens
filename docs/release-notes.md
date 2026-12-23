@@ -26,7 +26,7 @@ New in 0.5.0:
 - **Faster:** the graph opens right away instead of waiting for the logs of every other case. The moving background is smoother, most of all in Firefox.
 - **Map:** IP locations show on a built-in map with country borders and, for nine large countries, states or provinces. It needs no key and no internet connection. Addresses known only by country are hollow, so they aren't mistaken for exact places.
 - **Lookups are saved:** threat intelligence results stay with the case, with the time of the lookup. Choose **Look up again** to refresh one.
-- **Indicators:** a panel beside the list sums up every indicator in the case, and checked results copy as clean text. The full Word report includes the notes you write on them.
+- **Indicators:** a panel beside the list sums up every indicator in the case, and checked results copy as clean text. The Word report includes the notes you write on them.
 - **Timeline:** times can be shown in Eastern time. Entries show their details and "Why is this meaningful?" without opening them.
 - **Write-up:** **Fill in from case details** drafts the response write-up, which you can then edit. Each incident type has its own recommendations.
 - **Playbooks** open as a readable page, and you edit them row by row. A team can keep them in a shared folder.
