@@ -1024,7 +1024,7 @@ $("newt").onkeydown=event=>{if(event.key=="Enter")$("mgo").click()};
 document.addEventListener("keydown",event=>{if(event.key=="Escape")$("modal").classList.add("hide")});
 function showCase(){C.iocs=C.iocs||[];C.entities=C.entities||[];C.iocs.forEach(ioc=>{if(!Array.isArray(ioc.source_entities))ioc.source_entities=[]});$("panes").classList.remove("report-scroll-layout");$("p-report").classList.remove("report-full-mode");$("v-cases").classList.add("hide");$("v-play").classList.add("hide");$("v-config").classList.add("hide");$("v-case").classList.remove("hide");if(TAB!="logs"){closeDetail();logExclusionsOpen=false;logSidebarOpen=false}syncLogExclusionDrawer();["ctitle","saved"].forEach(i=>$(i).classList.remove("hide"));
  $("ctitle").value=C.title;
- $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" class="${k==TAB?"on":""}">${l}</a>`).join("")+`<button type="button" id="ai-import-open" class="case-notes-nav" aria-haspopup="dialog" title="Turn your notes into case details, timeline events, indicators and tasks">AI import</button><button type="button" id="case-notes-open" class="case-notes-nav" title="Open investigator notes" aria-label="Open investigator notes"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8.5 12h7M8.5 16h7"/></svg></button>`;
+ $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" class="${k==TAB?"on":""}">${l}</a>`).join("")+`<button type="button" id="ai-import-open" class="case-notes-nav" aria-haspopup="dialog" title="Turn this case and your notes into case details, a write-up, timeline events, indicators and tasks">AI import</button><button type="button" id="case-notes-open" class="case-notes-nav" title="Open investigator notes" aria-label="Open investigator notes"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8.5 12h7M8.5 16h7"/></svg></button>`;
  $("case-notes-open").onclick=openCaseNotes;$("ai-import-open").onclick=openAiImport;
  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id=="p-"+TAB));
  if(TAB=="logs"&&window._pq){$("q").value=window._pq;window._pq=null}
@@ -1800,10 +1800,13 @@ const aiImportShape=()=>({fields:formFor().filter(([,fields])=>fields!==RESPONSE
 function aiImportZone(){let saved="";try{saved=localStorage.getItem(AI_IMPORT_ZONE_KEY)||""}catch(error){/* use the default */}return TIME_DISPLAYS[saved]?saved:""}
 function aiImportPlan(state){
  const zone=aiImportZone(),names={"":null,local:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"};
- return planImport(state.parsed,C,{...aiImportShape(),notes:state.sources.trim()?"":state.notes,zone:zone in names?names[zone]:TIME_DISPLAYS[zone].zone})
+ return planImport(state.parsed,C,{...aiImportShape(),evidence:state.sources.trim()?"":aiImportEvidence(state),zone:zone in names?names[zone]:TIME_DISPLAYS[zone].zone})
 }
-const aiImportPrompt=state=>{const shape=aiImportShape();return importPrompt({...shape,notes:state.notes,sources:state.sources,known:state.known?knownRecord(C,shape.fields,shape.writeUp):null})};
-function openAiImport(){const state=aiImport();if(state.view=="done"&&!canUndoAiImport())state.view="prepare";ensureResponseState();rAiImport();$("ai-import").showModal()}
+const aiImportRecord=()=>{const shape=aiImportShape();return knownRecord(C,shape.fields,shape.writeUp,timelineMarks.case==CID?timelineMarks.marks:{})};
+/* The text that an address in an answer should come from. Empty when the assistant was given neither notes nor the case. */
+const aiImportEvidence=state=>state.known||state.notes.trim()?`${state.notes}\n${JSON.stringify([C.fields,C.timeline,C.iocs,C.entities])}`:"";
+const aiImportPrompt=state=>{const shape=aiImportShape();return importPrompt({...shape,notes:state.notes,sources:state.sources,known:state.known?aiImportRecord():null})};
+function openAiImport(){const state=aiImport();if(state.view=="done"&&!canUndoAiImport())state.view="prepare";ensureResponseState();rAiImport();$("ai-import").showModal();loadTimelineMarks(()=>{if($("ai-import").open&&state.view=="prepare")state.preview?.()})}
 $("ai-import-close").onclick=()=>$("ai-import").close();
 const aiImportTicked=(state,item)=>state.ticks[item.id]??item.state=="new";
 function aiImportItem(state,item){
@@ -1818,20 +1821,22 @@ function rAiImport(){
  pane.dataset.view=state.view;pane.scrollTop=scroll
 }
 function rAiImportPrepare(state,pane,actions){
- $("ai-import-intro").textContent="Turn your notes into case details, timeline events, indicators and tasks. Nothing is added until you approve it.";
+ $("ai-import-intro").textContent="Turn this case and your notes into case details, a write-up, timeline events, indicators and tasks. Nothing is added until you approve it.";
  pane.innerHTML=`<section class="guide-card"><h3>1. Copy the prompt</h3>
-  <label class="f" for="ai-import-notes">Your notes, such as ${esc(NOTE_SOURCES)} (optional)</label><textarea id="ai-import-notes" placeholder="Paste what you have. You can also attach or paste notes in the assistant.">${esc(state.notes)}</textarea>
+  <label class="f" for="ai-import-notes">Your notes, such as ${esc(NOTE_SOURCES)} (optional)</label><textarea id="ai-import-notes" placeholder="Paste what you have, or leave this empty to work from the case alone.">${esc(state.notes)}</textarea>
   <label class="f" for="ai-import-sources">Where else the assistant should look (optional)</label><input type="text" id="ai-import-sources" autocomplete="off" value="${esc(state.sources)}" placeholder="Such as an attached file, a chat, a notebook page or a ticket number, if your assistant can open them">
-  <div class="ai-import-row"><label><input type="checkbox" id="ai-import-known" ${state.known?"checked":""}> Tell the assistant what this case already has, so it doesn't repeat it</label></div>
+  <div class="ai-import-row"><label><input type="checkbox" id="ai-import-known" ${state.known?"checked":""}> Include what this case already has</label></div>
   <div class="ai-import-row"><button type="button" class="pri" id="ai-import-copy">Copy prompt</button><button type="button" id="ai-import-save" title="For long notes: attach the file in the assistant instead of pasting the prompt">Save as a file</button><span class="sub" id="ai-import-status" role="status"></span></div><p class="ai-import-why" id="ai-import-hint" role="status"></p>
   <details><summary>See the prompt</summary><textarea id="ai-import-prompt" readonly aria-label="Prompt" style="min-height:260px"></textarea></details>
-  <p class="sub">LogLens sends nothing itself. Pasting the prompt shares it with that service, so use only an assistant that your organization allows. The case description and investigator notes are never included.</p></section>
+  <p class="sub">LogLens sends nothing itself. Pasting the prompt shares it with that service, so use only an assistant that your organization allows. The case description, investigator notes and notes on tasks are never included.</p></section>
   <section class="guide-card"><h3>2. Paste the answer</h3><p class="ai-import-why" id="ai-import-error" role="alert">${esc(state.error)}</p><label class="f" for="ai-import-answer">Paste the prompt into your AI assistant, then paste its whole answer here</label><textarea id="ai-import-answer">${esc(state.answer)}</textarea></section>`;
  actions.innerHTML=`<span class="sub">Next, you choose what to add.</span><button type="button" class="pri" id="ai-import-review">Review the answer</button>`;
  const bare=()=>!state.notes.trim()&&!state.sources.trim();
  const preview=()=>{const prompt=aiImportPrompt(state);$("ai-import-prompt").value=prompt;
-  $("ai-import-status").textContent=`${prompt.length.toLocaleString()} characters`;
-  $("ai-import-hint").textContent=bare()?"There are no notes in this prompt. Attach or paste them in the assistant, together with the prompt or in your next message.":prompt.length>LONG_PROMPT?`Some assistants cut off messages over about ${LONG_PROMPT.toLocaleString()} characters. Choose Save as a file and attach it instead.`:"";return prompt};
+  const nothing=bare()&&(!state.known||!hasContent(C,aiImportShape().fields));
+  $("ai-import-status").textContent=`${prompt.length.toLocaleString()} characters${bare()&&!nothing?", from this case only":""}`;
+  $("ai-import-hint").textContent=nothing?(state.known?"This case is still empty, so add something to it or paste notes first.":"The prompt has no case and no notes in it, so the assistant has nothing to work from."):prompt.length>LONG_PROMPT?`Some assistants cut off messages over about ${LONG_PROMPT.toLocaleString()} characters. Choose Save as a file and attach it instead.`:"";return prompt};
+ state.preview=preview;
  $("ai-import-notes").oninput=()=>{state.notes=$("ai-import-notes").value;preview()};
  $("ai-import-sources").oninput=()=>{state.sources=$("ai-import-sources").value;preview()};
  $("ai-import-save").onclick=async()=>{const prompt=preview();
@@ -1840,7 +1845,7 @@ function rAiImportPrepare(state,pane,actions){
   $("ai-import-status").textContent=`Saved ${name}. Attach it in your assistant and ${copied?"paste the message, which is copied":`write: ${message}`}`};
  $("ai-import-known").onchange=()=>{state.known=$("ai-import-known").checked;preview()};
  $("ai-import-answer").oninput=()=>{state.answer=$("ai-import-answer").value;state.error="";$("ai-import-error").textContent=""};
- $("ai-import-copy").onclick=async()=>{const prompt=preview();try{await navigator.clipboard.writeText(prompt);$("ai-import-status").textContent=bare()?"Copied without notes.":"Copied. Paste it into your AI assistant."}catch(error){const field=$("ai-import-prompt");field.closest("details").open=true;field.focus();field.select();$("ai-import-status").textContent="Could not copy. The prompt is selected, so press Ctrl+C."}};
+ $("ai-import-copy").onclick=async()=>{const prompt=preview();try{await navigator.clipboard.writeText(prompt);$("ai-import-status").textContent="Copied. Paste it into your AI assistant."}catch(error){const field=$("ai-import-prompt");field.closest("details").open=true;field.focus();field.select();$("ai-import-status").textContent="Could not copy. The prompt is selected, so press Ctrl+C."}};
  $("ai-import-review").onclick=()=>{
   const {answer,error}=readAnswer(state.answer);state.error=error||"";
   if(!error){state.parsed=answer;state.ticks={};if(aiImportPlan(state).length)state.view="review";else state.error="There is nothing to add in this answer."}
@@ -1851,7 +1856,7 @@ function rAiImportPrepare(state,pane,actions){
 function rAiImportReview(state,pane,actions){
  const plan=aiImportPlan(state),open=plan.filter(item=>item.state!="same"),same=plan.filter(item=>item.state=="same"),zoneless=plan.some(item=>item.part=="timeline"&&(item.problem=="no-zone"||item.assumed)),checks=open.filter(item=>item.state=="check").length;
  state.shown=JSON.stringify(plan);
- $("ai-import-intro").textContent="Compare this with your notes, because AI assistants make mistakes. Only ticked items are added, and you can edit them afterwards.";
+ $("ai-import-intro").textContent="Check this against the case and your notes, because AI assistants make mistakes. Only ticked items are added, and you can edit them afterwards.";
  pane.innerHTML=(zoneless?`<section class="guide-card"><h3>Some times don't say which time zone they are in</h3><div class="ai-import-row"><label for="ai-import-zone">Those times are in</label><select id="ai-import-zone"><option value="">Not sure: keep the time as text</option>${Object.entries(TIME_DISPLAYS).map(([id,{label}])=>`<option value="${id}" ${id==aiImportZone()?"selected":""}>${esc(label)}</option>`).join("")}</select></div></section>`:"")+
   AI_IMPORT_PARTS.map(([part,label])=>{const items=open.filter(item=>item.part==part);return items.length?`<section class="guide-card"><div class="ai-import-part"><h3>${label} (${items.length})</h3><button type="button" data-ai-all="${part}">Tick all</button><button type="button" data-ai-none="${part}">Untick all</button></div>${items.map(item=>aiImportItem(state,item)).join("")}</section>`:""}).join("")+
   (same.length?`<section class="guide-card"><details><summary>Already in the case, so left out (${same.length})</summary><ul>${same.map(item=>`<li>${esc(item.title)}</li>`).join("")}</ul></details></section>`:"");

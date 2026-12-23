@@ -1,7 +1,7 @@
 // Run with: node --test tests/ai-import.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { importPrompt, knownRecord, readAnswer, readTime, planImport, applyPlan } = require("../static/ai-import.js");
+const { hasContent, importPrompt, knownRecord, readAnswer, readTime, planImport, applyPlan } = require("../static/ai-import.js");
 
 const fields = [
   { key: "district", label: "Customer / organization", type: "text" },
@@ -82,7 +82,7 @@ test("indicators are cleaned, typed and compared with the notes", () => {
   const items = plan({ indicators: [
     { type: "ip", value: "203.0.113[.]9" }, { type: "url", value: "[https://login.example.net/a](https://login.example.net/a)" }, { type: "user", value: "maria.lopez" },
     { type: "other", value: "invoice.zip" }, { type: "domain", value: "example.net" }, { type: "ip", value: "198.51.100.7" }, { type: "ip", value: "203.0.113.9" },
-  ] }, { iocs: [{ kind: "domain", value: "EXAMPLE.net" }] }, { notes: "203.0.113.9 hxxps://login[.]example[.]net/a maria.lopez invoice.zip example.net" });
+  ] }, { iocs: [{ kind: "domain", value: "EXAMPLE.net" }] }, { evidence: "203.0.113.9 hxxps://login[.]example[.]net/a maria.lopez invoice.zip example.net" });
   assert.deepEqual(items.map(({ title, kind, state }) => [title, kind, state]), [["203.0.113.9", "ip", "new"], ["https://login.example.net/a", "url", "new"], ["maria.lopez", "user", "new"], ["invoice.zip", "other", "new"], ["example.net", "domain", "same"], ["198.51.100.7", "ip", "check"], ["203.0.113.9", "ip", "same"]]);
 });
 
@@ -141,17 +141,31 @@ test("the prompt works with notes, places to look, both or neither", () => {
   assert.deepEqual([make("chat text"), make("", "Ticket 4821"), make("chat text", "Ticket 4821"), make("", " ")].map(has), [[true, false], [false, true], [true, true], [false, false]]);
   for (const prompt of [make("chat text"), make("", "")]) {
     assert.ok(prompt.endsWith("\nEND OF LOGLENS PROMPT"));
-    assert.match(prompt, /If you find no notes at all, don't write JSON/);
+    assert.match(prompt, /Always answer with the JSON\. Don't ask for more material/);
   }
 });
 
-test("an answer without any notes says what to do", () => {
+test("without notes the prompt carries what the case can support", () => {
+  const kase = { title: "Case", fields: { notes: "internal remark" }, timeline: [{ id: "a", ts: Date.UTC(2026, 10, 5, 9), title: "Sign-in", ip: "203.0.113.9", detail: "x".repeat(900), note: "First seen", source: "manual" }],
+    iocs: [{ kind: "ip", value: "203.0.113.9", lookups: [{ provider: "AbuseIPDB", verdict: "Malicious" }] }], checklist: [{ text: "Reset the password", done: true, note: "private remark" }] };
+  const known = knownRecord(kase, fields, writeUp, { a: "Time zone unknown" }), prompt = importPrompt({ fields, writeUp, known });
+  assert.deepEqual(known.timeline, [{ time: "2026-11-05T09:00:00.000Z", time_note: "Time zone unknown", event: "Sign-in", ip: "203.0.113.9", details: "x".repeat(400) + "…", why: "First seen" }]);
+  assert.deepEqual(known.indicators, [{ type: "ip", value: "203.0.113.9", lookups: ["AbuseIPDB: Malicious"] }]);
+  assert.ok(prompt.includes("- the case record in this prompt") && !/internal remark|private remark/.test(prompt));
+});
+
+test("a case counts as empty until something is recorded in it", () => {
+  const created = { fields: { date: "2026-11-05", owner: "Pat", severity: "High", notes: "x" }, checklist: [{ text: "A", done: false }] };
+  assert.equal(hasContent(created, fields), false);
+  for (const more of [{ iocs: [{}] }, { checklist: [{ text: "A", done: true }] }, { fields: { findings: "x" } }, { response_attributes: { detection: ["x"] } }]) assert.equal(hasContent({ ...created, ...more }, fields), true);
+});
+
+test("an answer that only says there were no notes is explained", () => {
   for (const pasted of [
     '{"open_questions":["The additional chat, notebook pages and ticketing notes have not yet been provided. No new case information can be extracted without those notes."]}',
     '{"case_details":{},"tasks":[],"open_questions":["I can\'t access the notes."]}',
-    "NOTES NEEDED: the last line is missing.",
-  ]) assert.match(readAnswer(pasted).error, /didn't get your notes/, pasted);
-  assert.match(readAnswer("**NOTES NEEDED**: the last line is missing.").error, /It said: "the last line is missing\."/);
+  ]) assert.match(readAnswer(pasted).error, /had no notes/, pasted);
+  assert.deepEqual(readAnswer("{}"), { answer: {} });
   assert.ok(readAnswer('{"open_questions":["Who else opened the link?"]}').answer);
   assert.ok(readAnswer('{"tasks":[{"task":"A"}],"open_questions":["The ticket notes were not provided."]}').answer);
 });
