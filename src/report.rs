@@ -5,21 +5,43 @@ use std::io::{Cursor, Read, Write};
 use std::path::Path;
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
+/// XML 1.0 forbids most control characters even when escaped, and Word refuses the whole file.
+pub(crate) fn valid_xml_char(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | ' '..='\u{FFFD}' | '\u{10000}'..)
+}
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;")
+    s.chars()
+        .filter(|c| valid_xml_char(*c))
+        .collect::<String>()
+        .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
 }
+/// Escaped text for a run. Word ignores raw newlines, so each one becomes a line break.
+fn run_text(t: &str) -> String {
+    t.replace("\r\n", "\n")
+        .split(['\n', '\r'])
+        .map(|line| format!("<w:t xml:space=\"preserve\">{}</w:t>", esc(line)))
+        .collect::<Vec<_>>()
+        .join("<w:br/>")
+}
 fn run(t: &str, bold: bool, hl: bool, sz: u32) -> String {
     format!(
-        "<w:r><w:rPr>{}<w:sz w:val=\"{sz}\"/><w:szCs w:val=\"{sz}\"/>{}</w:rPr><w:t xml:space=\"preserve\">{}</w:t></w:r>",
-        if bold { "<w:b/>" } else { "" }, if hl { "<w:highlight w:val=\"yellow\"/>" } else { "" }, esc(t))
+        "<w:r><w:rPr>{}<w:sz w:val=\"{sz}\"/><w:szCs w:val=\"{sz}\"/>{}</w:rPr>{}</w:r>",
+        if bold { "<w:b/>" } else { "" },
+        if hl {
+            "<w:highlight w:val=\"yellow\"/>"
+        } else {
+            ""
+        },
+        run_text(t)
+    )
 }
 fn run_color(t: &str, bold: bool, color: &str, sz: u32) -> String {
     format!(
-        "<w:r><w:rPr>{}<w:color w:val=\"{color}\"/><w:sz w:val=\"{sz}\"/><w:szCs w:val=\"{sz}\"/></w:rPr><w:t xml:space=\"preserve\">{}</w:t></w:r>",
+        "<w:r><w:rPr>{}<w:color w:val=\"{color}\"/><w:sz w:val=\"{sz}\"/><w:szCs w:val=\"{sz}\"/></w:rPr>{}</w:r>",
         if bold { "<w:b/>" } else { "" },
-        esc(t)
+        run_text(t)
     )
 }
 fn para(runs: &str) -> String {
@@ -1253,6 +1275,16 @@ mod tests {
         assert!(table.contains("203.0.113.7"));
         assert!(table.contains("First instance of the malicious IP"));
         assert!(table.contains("Investigator notes"));
+    }
+
+    #[test]
+    fn run_text_drops_invalid_characters_and_keeps_line_breaks() {
+        let xml = run("a\u{0}\u{b}<b>\r\nsecond\nthird\u{FFFF}", false, false, 20);
+        assert!(
+            xml.contains("a&lt;b&gt;</w:t><w:br/><w:t xml:space=\"preserve\">second</w:t><w:br/>")
+        );
+        assert!(xml.contains(">third</w:t>"));
+        assert_eq!(esc("one\u{1b}\ntwo"), "one\ntwo");
     }
 
     #[test]
