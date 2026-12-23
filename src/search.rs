@@ -138,6 +138,25 @@ pub(crate) async fn related(State(app): State<Shared>, Path(id): Path<String>) -
     }
 }
 
+/// Which of these lowercase values appear as an IP address or actor in a log set.
+fn seen_in_logs(
+    folder: &std::path::Path,
+    repo_id: &str,
+    values: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let events = read_repository_events(folder, repo_id)?;
+    Ok(values
+        .into_iter()
+        .filter(|value| {
+            events.iter().any(|event| {
+                [&event.ip, &event.actor]
+                    .iter()
+                    .any(|text| text.to_lowercase() == *value)
+            })
+        })
+        .collect())
+}
+
 /// Finds cases that share indicators with this one. Every log set is checked, saved or not, so the answer never
 /// depends on what was opened earlier. Log sets that could not be checked are named in `unchecked`.
 pub(crate) fn related_cases(app: &App, id: &str) -> Option<serde_json::Value> {
@@ -188,10 +207,7 @@ pub(crate) fn related_cases(app: &App, id: &str) -> Option<serde_json::Value> {
             if missing.is_empty() {
                 break;
             }
-            match app
-                .event_databases
-                .seen_in_logs(&oid, &repo_id, &folder, missing)
-            {
+            match seen_in_logs(&folder, &repo_id, missing) {
                 Ok(found) => shared.extend(found),
                 Err(error) => {
                     eprintln!("{error}");

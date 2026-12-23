@@ -1,6 +1,6 @@
 # 0002 - Query logs from a local DuckDB copy
 
-Date: 2026-12-23 · Status: accepted
+Date: 2026-12-23 · Status: replaced by [0005](./0005-one-log-view.md)
 
 ## Context
 Every log query read all events of a log set into memory and scanned them. That is slow for large imports. A database is
