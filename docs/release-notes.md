@@ -21,7 +21,7 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 New in this version:
 
-- The original **Logs** page is faster. With 124,000 events, a search takes about half a second instead of more than two.
-- The separate log view from 0.2.0 is gone, so there is one Logs page again, with every tool it had. Database copies of your logs that 0.2.0 kept on this PC are deleted when LogLens starts. Cases don't change.
-- A "?" follows a time whose log did not state a time zone. Set the zone of a file in the Log data panel, under **Data**, **Time zones**.
-- The program is much smaller.
+- **Logs** opens on its own page, with the same layout and tools as before. **Back to case** returns to the tab you came from.
+- In the time chart, hover over a bar to see the number of events of each log type, and click it to zoom in. Dragging still works. A custom time range is listed with your filters, so you can remove it from there.
+- In the event details, point at a value and choose **Only this** or **Hide** to filter the logs by it.
+- **Pinned only** lists just the events you pinned to the case timeline.

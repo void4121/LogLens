@@ -28,6 +28,14 @@ pub(crate) struct Filter {
     pub(crate) field_filters: Option<String>,
     #[serde(skip)]
     pub(crate) parsed_field_filters: Vec<FieldFacetFilter>,
+    /// Field and value pairs whose events are left out, as JSON. Events without the field stay.
+    pub(crate) hidden_values: Option<String>,
+    #[serde(skip)]
+    pub(crate) parsed_hidden_values: Vec<FieldFacetFilter>,
+    /// Lists only events on the case timeline.
+    pub(crate) pinned_only: Option<bool>,
+    #[serde(skip)]
+    pub(crate) pinned_ids: Option<HashSet<u64>>,
     pub(crate) from: Option<i64>,
     pub(crate) to: Option<i64>,
     pub(crate) limit: Option<usize>,
@@ -227,8 +235,29 @@ pub(crate) fn parse_filter_rules(f: &Filter) -> Result<Option<FilterRuleSet>, St
     Ok(Some(rules))
 }
 
+impl Filter {
+    /// Reads the parts that arrive as JSON, and looks up the pinned events of the log set.
+    pub(crate) fn prepare(&mut self, timeline: &[Tl]) -> Result<(), String> {
+        self.parsed_field_filters = parse_field_facet_filters(self)?;
+        self.parsed_hidden_values = parse_field_values(self.hidden_values.as_deref())?;
+        let repo_id = self.repo.as_deref().unwrap_or("default");
+        self.pinned_ids = self.pinned_only.unwrap_or(false).then(|| {
+            timeline
+                .iter()
+                .filter(|pin| pin.repo == repo_id || pin.repo.is_empty() && repo_id == "default")
+                .filter_map(|pin| pin.ev)
+                .collect()
+        });
+        Ok(())
+    }
+}
+
 pub(crate) fn parse_field_facet_filters(f: &Filter) -> Result<Vec<FieldFacetFilter>, String> {
-    let Some(serialized) = f.field_filters.as_deref() else {
+    parse_field_values(f.field_filters.as_deref())
+}
+
+fn parse_field_values(serialized: Option<&str>) -> Result<Vec<FieldFacetFilter>, String> {
+    let Some(serialized) = serialized else {
         return Ok(Vec::new());
     };
     let filters: Vec<FieldFacetFilter> = serde_json::from_str(serialized)
