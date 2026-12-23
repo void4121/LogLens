@@ -246,6 +246,8 @@ dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 @media(max-width:680px){body{font-size:14px}header{height:auto;min-height:54px;padding:8px 10px;gap:6px;flex-wrap:wrap}header>b{font-size:14px!important}header .t{flex:1 1 140px;min-width:100px}header #saved,header #sp{display:none!important}nav.tabs{gap:2px}.pane{padding:18px 14px 28px}#v-cases{padding:22px 14px}#v-cases>div:first-child{flex-wrap:wrap}#v-cases input#newt{width:auto!important;flex:1;min-width:170px}.grid{grid-template-columns:1fr}.grid .full{grid-column:auto}#p-overview>h3+.grid{padding:13px}.bar{padding:9px;gap:7px}.bar input{min-width:0}.log-custom-range{flex-wrap:wrap}.log-custom-range input{width:min(190px,38vw)}.log-search-row{flex-wrap:wrap}.log-search-row input{flex:1 1 100%;max-width:none}.log-search-row .log-filter-count{margin-left:0;flex:1 1 100%}.chart-axis-labels{font-size:9px}.pagebar{flex-wrap:wrap;white-space:normal}.pagebar .page-status{min-width:0}#p-logs.on{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(190px,32vh) minmax(0,1fr)}#p-logs aside{padding:10px 12px;border-right:0;border-bottom:1px solid var(--line-soft)}#p-logs .lmain{min-width:0}#p-logs .bar input[type=datetime-local]{flex:1 1 140px;width:auto!important;min-width:0}.timeline-add{grid-template-columns:1fr 1fr}.timeline-add .timeline-wide{grid-column:span 2}.timeline-item-top{grid-template-columns:1fr 1fr}.timeline-item-top>div:nth-child(2){grid-column:span 2}.playbook-layout{gap:12px}.playbook-sidebar,.playbook-editor{padding:14px}dialog#handoff,dialog#response-copilot,dialog#facet-picker,dialog#case-transfer-dialog,dialog#case-notes-dialog{padding:16px}.case-notes-fab{right:14px;bottom:14px;min-height:44px;padding:0 14px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 .timeline-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:18px}.timeline-heading h2,.ioc-page-heading h2{margin:0;font-size:21px;color:var(--tx)}.timeline-heading .eyebrow,.ioc-page-heading .eyebrow,.ioc-summary .eyebrow{margin:0 0 4px;color:var(--acc);font-size:10px;font-weight:750;letter-spacing:.1em}.timeline-heading p{margin:5px 0}.timeline-counts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;color:var(--mut);font-size:12px}.timeline-counts strong{color:var(--tx);font-size:14px}
+.duplicate-banner{margin:12px 0;padding:12px 14px;border:1px solid color-mix(in srgb,#d99a1c 55%,var(--line));border-left-width:4px;border-radius:var(--radius-sm);background:color-mix(in srgb,#d99a1c 9%,var(--pan))}.duplicate-banner:empty{display:none}.duplicate-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}.duplicate-head .sub{flex:1;min-width:180px}.duplicate-pages{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:12px}.duplicate-banner button{padding:5px 10px;font-size:12px}
+.duplicate-head+.duplicate-head{margin-top:10px}.duplicate-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px;margin:10px 0}.duplicate-entry{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:10px 12px;border:1px solid var(--line-soft);border-radius:var(--radius-sm);background:var(--pan)}.duplicate-entry strong,.duplicate-entry p{overflow-wrap:anywhere;white-space:pre-wrap}.duplicate-entry p{margin:0;max-height:7.5em;overflow:auto}.duplicate-entry button{margin-top:auto}.duplicate-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .timeline-readout{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.timeline-event-title textarea{margin:0;resize:none;min-height:38px}.timeline-item[hidden]{display:none!important}
 .timeline-toolbar{display:grid;grid-template-columns:auto auto auto minmax(180px,1fr) auto;align-items:end;gap:10px;padding:12px;margin:12px 0;border:1px solid var(--line-soft);border-radius:var(--radius-md);background:var(--pan)}.timeline-toolbar label{display:grid;gap:4px;color:var(--mut);font-size:11px}.timeline-toolbar select{width:auto;min-width:150px;margin:0}.timeline-toolbar input{margin:0;min-width:120px}.timeline-toolbar #timeline-filter-status{white-space:nowrap;padding-bottom:8px;font-size:11px}
 .timeline-add-panel{margin:12px 0;border:1px solid var(--line-soft);border-radius:var(--radius-md);background:var(--pan);overflow:hidden}.timeline-add-panel>summary{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;font-weight:650;list-style:none}.timeline-add-panel>summary::-webkit-details-marker{display:none}.timeline-add-panel>summary::after{content:"+";margin-left:auto;color:var(--acc);font-size:18px}.timeline-add-panel[open]>summary{border-bottom:1px solid var(--line-soft);background:var(--pan2)}.timeline-add-panel[open]>summary::after{content:"−"}.timeline-add{padding:14px}.timeline-add-actions{align-self:end}.timeline-report-note{margin:10px 2px 14px;font-size:11px}
@@ -681,6 +683,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 <script src="/merge.js"></script>
 <script src="/case-tools.js"></script>
 <script src="/log-guide.js"></script>
+<script src="/duplicates.js"></script>
 <script>
 const $=id=>document.getElementById(id),PAL=["#6fb1ff","#f2b05e","#7ad6a0","#e78ac3","#b79cff","#ff8f7a","#5fd3d3","#d6d36b","#a0aec0","#c58b5a"];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1166,11 +1169,11 @@ function responseWriteup(){
  (mode=="copilot"?`<button type="button" class="pri" data-response-copilot-open>Prepare Copilot prompt</button> `:"")+
  `<button type="button" data-response-draft title="Adds bullets from Case details and the Executive summary fields. Nothing you wrote is changed.">Fill in from case details</button>`+
  RESPONSE_FIELDS.map(([key,label])=>{if(!assisted){const value=C.fields[key]||"",v=esc(value),status=value.trim()?"Write-up added":"No write-up";
-  return `<details class="response-phase-card" data-response-phase="${key}"><summary><span class="response-phase">${label}</span><span class="response-phase-meta">${status}</span></summary><div class="response-phase-body">${HINT[key]?`<p class="hint">${HINT[key]}</p>`:""}<textarea data-k="${key}">${v}</textarea></div></details>`}
+  return `<details class="response-phase-card" data-response-phase="${key}"><summary><span class="response-phase">${label}</span><span class="response-phase-meta">${status}<span data-duplicate-mark></span></span></summary><div class="response-phase-body">${HINT[key]?`<p class="hint">${HINT[key]}</p>`:""}<textarea data-k="${key}">${v}</textarea>${duplicateBox(key)}</div></details>`}
  const attrs=C.response_attributes[key]||[],suggestions=suggestionsByField[key]||[],dismissed=C.response_dismissed_suggestions[key]||[],availableSuggestions=suggestions.map((text,index)=>({text,index})).filter(({text})=>!attrs.some(value=>value.trim()==text.trim())&&!dismissed.includes(text)),hiddenSuggestions=suggestions.map((text,index)=>({text,index})).filter(({text})=>dismissed.includes(text)),showDismissed=responseDismissedVisible.has(`${C.id}:${key}`);
  const selectedCount=attrs.filter(value=>value.trim()).length,status=`${selectedCount} selected · ${availableSuggestions.length} suggestions`;
- return `<details class="response-phase-card" data-response-phase="${key}"><summary><span class="response-phase">${label}</span><span class="response-phase-meta">${status}</span></summary><div class="response-phase-body">${HINT[key]?`<p class="hint">${HINT[key]}</p>`:""}`+
- `<div class="response-attributes">${attrs.length?attrs.map((text,i)=>`<div class="response-attribute"><textarea aria-label="${esc(label)} attribute ${i+1}" data-response-item="${key}" data-index="${i}">${esc(text)}</textarea><button type="button" class="x" data-response-remove="${key}" data-index="${i}" title="Remove attribute" aria-label="Remove ${esc(label)} attribute">×</button></div>`).join(""):`<span class="sub">No attributes added yet.</span>`}</div>`+
+ return `<details class="response-phase-card" data-response-phase="${key}"><summary><span class="response-phase">${label}</span><span class="response-phase-meta">${status}<span data-duplicate-mark></span></span></summary><div class="response-phase-body">${HINT[key]?`<p class="hint">${HINT[key]}</p>`:""}`+
+ `<div class="response-attributes">${attrs.length?attrs.map((text,i)=>`<div class="response-attribute"><textarea aria-label="${esc(label)} attribute ${i+1}" data-response-item="${key}" data-index="${i}">${esc(text)}</textarea><button type="button" class="x" data-response-remove="${key}" data-index="${i}" title="Remove attribute" aria-label="Remove ${esc(label)} attribute">×</button></div>`).join(""):`<span class="sub">No attributes added yet.</span>`}</div>${duplicateBox(key)}`+
  `<button type="button" style="margin-top:7px" data-response-manual="${key}">+ Add manual attribute</button><div class="response-suggestions"><span class="sub">Suggestions from ${esc(category.label||"this playbook")}</span>`+
  availableSuggestions.map(({text,index})=>`<div class="response-suggestion"><button type="button" data-response-add="${key}" data-suggestion-index="${index}">+ ${esc(text)}</button><button type="button" class="x" data-response-dismiss="${key}" data-suggestion-index="${index}" title="Dismiss suggestion" aria-label="Dismiss ${esc(text)} suggestion">×</button></div>`).join("")+
  (hiddenSuggestions.length?`<button type="button" class="sub" data-response-dismiss-toggle="${key}">${showDismissed?"Hide":"Show"} dismissed suggestions (${hiddenSuggestions.length})</button>${showDismissed?`<div class="response-dismissed-list">${hiddenSuggestions.map(({text,index})=>`<div class="response-dismissed-item"><span>${esc(text)}</span><button type="button" data-response-restore="${key}" data-suggestion-index="${index}">Restore</button></div>`).join("")}</div>`:""}`:"")+`</div></div></details>`
@@ -1202,7 +1205,7 @@ function rOverview0(){
  overview.innerHTML=`<div class="overview-case-actions"><button type="button" id="case-transfer-open">Case handoff</button></div>`+formFor().map(([h,fs])=>h=="Response write-up: one bullet per line"?responseWriteup():`<h3>${esc(h)}</h3><div class="grid">`+fs.map(([k,l,t,o])=>{const v=esc(C.fields[k]||"");
  const stateClass=k=="status"?`case-status-select ${statusClass(C.fields[k])}`:k=="severity"?`severity-select ${severityClass(C.fields[k])}`:"";
  const inp=t=="area"?`<textarea data-k="${k}">${v}</textarea>`:t=="list"?`<textarea class="case-multilist" data-k="${k}" placeholder="Enter one item per line">${v}</textarea>`:t=="select"?`<select class="${stateClass}" data-k="${k}">${o.map(x=>`<option ${(C.fields[k]||"")==x?"selected":""}>${x}</option>`).join("")}</select>`:`<input type="${t||"text"}" data-k="${k}" value="${v}">`;
- return `<div class="${t=="area"||t=="list"?"full":""}"><label class="f">${l}${HINT[k]?` <span class="hint">${HINT[k]}</span>`:""}</label>${inp}</div>`}).join("")+"</div>").join("")+
+ return `<div class="${t=="area"||t=="list"?"full":""}"><label class="f">${l}${HINT[k]?` <span class="hint">${HINT[k]}</span>`:""}</label>${inp}${t=="select"||t=="date"||h=="Case details"?"":duplicateBox(k)}</div>`}).join("")+"</div>").join("")+
  `<p class="sub" style="margin-top:20px">Users, IPs, domains and URLs in the report come from the IOCs tab. Domains and URLs are defanged on export. Actions performed come from the Response checklist. Empty fields appear highlighted in yellow in the .docx so nothing is missed.</p>`;
  overview.querySelectorAll("details[data-response-phase]").forEach(phase=>{if(openResponsePhases.has(phase.dataset.responsePhase))phase.open=true});
  overview.querySelectorAll("[data-k]").forEach(el=>{el.oninput=()=>{C.fields[el.dataset.k]=el.value;if(el.dataset.k=="status")el.className=`case-status-select ${statusClass(el.value)}`;if(el.dataset.k=="severity")el.className=`severity-select ${severityClass(el.value)}`;dirty()};if(el.tagName=="SELECT")el.onchange=el.oninput});
@@ -1215,6 +1218,7 @@ function rOverview0(){
  setupCaseTransfer();
  overview.querySelectorAll("[data-response-restore]").forEach(el=>el.onclick=()=>{const key=el.dataset.responseRestore,index=+el.dataset.suggestionIndex,category=CATS[C.category||"phishing"]||CATS.other,suggestions=category.responseAttributes||DEFAULT_RESPONSE_ATTRIBUTES,text=suggestions[key][index];C.response_dismissed_suggestions[key]=(C.response_dismissed_suggestions[key]||[]).filter(value=>value!==text);dirty();rOverview()});
  overview.querySelectorAll("[data-response-remove]").forEach(el=>el.onclick=()=>{C.response_attributes[el.dataset.responseRemove].splice(+el.dataset.index,1);dirty();rOverview()});
+ overview.querySelectorAll("[data-duplicates]").forEach(box=>renderDuplicates(box.dataset.duplicates,overview));
  overview.querySelector("[data-response-draft]").onclick=fillResponseFromCase;
  const copilotOpen=overview.querySelector("[data-response-copilot-open]");if(copilotOpen)copilotOpen.onclick=openResponseCopilot
 }
@@ -1291,6 +1295,74 @@ async function linksUI(){C.links=C.links||[];const box=document.createElement("d
  box.querySelectorAll("[data-link-related]").forEach(button=>button.onclick=()=>{const r=rel.related[+button.dataset.linkRelated];C.links.push({id:r.id,note:"Shared: "+r.shared.join(", ")});dirty();rOverview()});
  $("ladd").onclick=()=>{const v=$("lsel").value;if(v){C.links.push({id:v,note:""});dirty();rOverview()}}}
 
+/* ---------- possible duplicates ---------- */
+const DUPLICATE_REASONS={same:"These two are the same.",near:"These two are nearly the same.",event:"Both were added from the same log event.",link:"These are the same link or address.",kinds:"The same value is saved under two types.",account:"These look like the same account."};
+const duplicatePage={};
+let duplicateUndo=null;
+const duplicateEntry=(title,...lines)=>`<strong>${esc(title)}</strong>${lines.filter(line=>String(line||"").trim()).map(line=>`<p class="sub">${esc(line)}</p>`).join("")}`;
+/* The lines of one field on Overview: a text box, or the bullets of an assisted write-up. */
+function duplicateLines(field){
+ if(C.response_mode!="manual"&&RESPONSE_FIELDS.some(([key])=>key==field)){
+  const bullets=()=>C.response_attributes[field]||[];
+  return{lines:bullets(),remove:index=>bullets().splice(index,1)}
+ }
+ const text=()=>C.fields[field]||"",separator=["comp_user","host","asset"].includes(field)&&!text().includes("\n")?LIST_BREAK:LINE_BREAK;
+ return{lines:text().split(separator),remove:index=>{C.fields[field]=removeLine(text(),index,separator)}}
+}
+/* What a banner compares, how it shows an entry, and what its buttons do. */
+function duplicateSection(name){
+ if(name=="timeline")return{pairs:timelineDuplicates(C.timeline,C.kept_duplicates),draw:rTimeline,
+  near:"Close in time, with nearly the same wording.",
+  show:index=>{const entry=C.timeline[index];return duplicateEntry(entry.title,entry.ts==null?"No timestamp":fmtInDisplayZone(entry.ts),entry.ip,entry.detail,entry.note,timelineSourceKind(entry)=="log"?"Pinned from logs":timelineSourceKind(entry)=="note"?"From investigator notes":"Manual entry")},
+  hint:({a,b})=>{const x=C.timeline[a],y=C.timeline[b],{ts}=mergeTimeline(x,y);return`Merge keeps the details and notes of both${x.ts!==y.ts&&ts!=null?` and the time ${fmtInDisplayZone(ts)}`:""}.`},
+  remove:index=>C.timeline.splice(index,1),
+  merge:({a,b})=>{C.timeline[a]=mergeTimeline(C.timeline[a],C.timeline[b]);C.timeline.splice(b,1)}};
+ if(name=="iocs"){const changed=()=>{useCaseLookups();invalidateIocSummary()};return{pairs:iocDuplicates(C.iocs,C.kept_duplicates),draw:rIocs,
+  show:index=>{const ioc=C.iocs[index];return duplicateEntry(ioc.value,KINDS.find(([kind])=>kind==ioc.kind)?.[1]||ioc.kind,ioc.note)},
+  hint:({a,b})=>`Merge keeps ${iocKeeper(C.iocs[a],C.iocs[b]).value} with the notes and lookups of both.`,
+  remove:index=>{C.iocs.splice(index,1);changed()},
+  merge:({a,b})=>{C.iocs[a]=mergeIoc(C.iocs[a],C.iocs[b],mergeLookups);C.iocs.splice(b,1);changed()}}}
+ const{lines,remove}=duplicateLines(name);
+ return{pairs:lineDuplicates(name,lines,C.kept_duplicates),draw:rOverview,show:index=>duplicateEntry(lines[index].trim()),hint:({a,b})=>{const line=lines[fullerLine(lines[a],lines[b])=="a"?a:b].trim();return`Merge keeps ${line.length>60?"the longer one":line}`+(/\.$/.test(line)&&line.length<=60?"":".")},remove,
+  merge:({a,b})=>remove(fullerLine(lines[a],lines[b])=="a"?b:a)}
+}
+const duplicateBox=name=>`<div class="duplicate-banner" data-duplicates="${esc(name)}" role="region" aria-label="Possible duplicates"></div>`;
+function renderDuplicates(name,scope=document){
+ const box=scope.querySelector(`[data-duplicates="${CSS.escape(name)}"]`);if(!box||!C)return;
+ const section=duplicateSection(name),{pairs}=section,undo=duplicateUndo?.name==name&&canUndoDuplicate()?duplicateUndo:null;
+ const phase=box.closest("[data-response-phase]")?.querySelector("[data-duplicate-mark]");if(phase)phase.textContent=pairs.length?" · possible duplicate":"";
+ if(!pairs.length&&!undo){box.innerHTML="";return}
+ const undone=undo?`<div class="duplicate-head"><span class="sub" role="status">${undo.text}</span><button type="button" data-duplicate="undo">Undo</button></div>`:"";
+ const at=duplicatePage[name]=Math.max(0,Math.min(duplicatePage[name]||0,pairs.length-1)),pair=pairs[at];
+ box.innerHTML=undone+(pair?`<div class="duplicate-head"><strong>Possible duplicate</strong><span class="sub">${esc(pair.why=="near"&&section.near||DUPLICATE_REASONS[pair.why])}</span>${pairs.length>1?`<span class="duplicate-pages"><button type="button" data-duplicate="previous" aria-label="Previous pair" ${at?"":"disabled"}>‹</button>${at+1} of ${pairs.length}<button type="button" data-duplicate="next" aria-label="Next pair" ${at<pairs.length-1?"":"disabled"}>›</button></span>`:""}</div>
+ <div class="duplicate-pair">${["a","b"].map(side=>`<div class="duplicate-entry">${section.show(pair[side])}<button type="button" data-duplicate="${side}">Delete this one</button></div>`).join("")}</div>
+ <div class="duplicate-actions"><button type="button" class="pri" data-duplicate="merge">Merge</button><button type="button" data-duplicate="keep">Keep both</button>${pairs.length>1?`<button type="button" data-duplicate="keep-all">Keep all ${pairs.length} pairs</button>`:""}<span class="sub">${esc(section.hint(pair))}</span></div>`:"");
+ box.querySelectorAll("[data-duplicate]").forEach(button=>button.onclick=()=>settleDuplicate(name,button.dataset.duplicate,pair))
+}
+const canUndoDuplicate=()=>!!duplicateUndo&&duplicateUndo.case===C&&duplicateUndo.version==saveVersion;
+function settleDuplicate(name,action,pair){
+ if(action=="previous"||action=="next"){duplicatePage[name]+=action=="next"?1:-1;renderDuplicates(name);return}
+ if(action=="undo"){
+  if(!canUndoDuplicate()){duplicateUndo=null;renderDuplicates(name);toast("The case has changed since then, so this can't be undone.");return}
+  Object.assign(C,duplicateUndo.before);duplicateUndo=null;if(name=="iocs")useCaseLookups();dirty();duplicateSection(name).draw();return
+ }
+ // The entries may have been edited since the banner was drawn.
+ const section=duplicateSection(name),now=section.pairs.find(({key,a,b})=>key==pair.key&&a==pair.a&&b==pair.b);
+ if(!now&&action!="keep-all"){renderDuplicates(name);toast("These entries have changed. Check them again.");return}
+ const before=structuredClone({timeline:C.timeline,iocs:C.iocs,fields:C.fields,response_attributes:C.response_attributes,kept_duplicates:C.kept_duplicates||[]});
+ if(action=="merge")section.merge(now);
+ else if(action=="a"||action=="b")section.remove(now[action]);
+ else C.kept_duplicates=[...new Set([...(C.kept_duplicates||[]),...(action=="keep"?[now]:section.pairs).map(({key})=>key)])];
+ dirty();
+ duplicateUndo={name,case:C,version:saveVersion,before,text:action=="merge"?"Merged into one.":action=="keep"?"Kept both. You won't be asked about this pair again.":action=="keep-all"?"Kept them all. You won't be asked about these pairs again.":"Deleted."};
+ section.draw()
+}
+/* Looks again once an edit is finished. The wait lets a click on something below the banner land first. */
+$("panes").addEventListener("change",event=>{
+ const name=TAB=="overview"?event.target.dataset.k||event.target.dataset.responseItem:TAB;
+ if(name)setTimeout(()=>renderDuplicates(name),300)
+});
+
 /* ---------- timeline ---------- */
 const uid=()=>Math.random().toString(36).slice(2,10);
 let timelineNewestFirst=false;
@@ -1329,6 +1401,7 @@ function rTimeline(){
  });
  const pinned=events.filter(e=>e.ev!=null).length,manual=events.length-pinned;
  $("p-timeline").innerHTML=`<div class="timeline-heading"><div><p class="eyebrow">CASE ACTIVITY</p><h2>Timeline</h2><div class="timeline-counts"><span><strong>${events.length}</strong> events</span><span><strong>${pinned}</strong> from logs</span><span><strong>${manual}</strong> manual / notes</span></div></div></div>
+ ${duplicateBox("timeline")}
  <div class="timeline-toolbar"><label>Order<select id="timeline-order"><option value="oldest" ${timelineNewestFirst?"":"selected"}>Oldest first</option><option value="newest" ${timelineNewestFirst?"selected":""}>Newest first</option></select></label><label>Source<select id="timeline-source-filter"><option value="all">All events</option><option value="log">Pinned logs</option><option value="manual">Manual entries</option><option value="note">Investigator notes</option></select></label><label>Show times in<select id="timeline-zone">${Object.entries(TIME_DISPLAYS).map(([id,{label}])=>`<option value="${id}" ${id==timeDisplay?"selected":""}>${label}</option>`).join("")}</select></label><input id="timeline-search" type="search" value="${esc(timelineQuery)}" placeholder="Search events, IPs, sources, and notes" aria-label="Search timeline"><span id="timeline-filter-status" class="sub"></span></div>
  <details class="timeline-add-panel"><summary><span>＋ Add timeline event</span><span class="sub">Record an investigation milestone</span></summary><div class="timeline-add">
  <div><label class="f" for="tt">Time (${timeZoneLabel()})</label><input type="datetime-local" step="1" id="tt"></div>
@@ -1356,7 +1429,7 @@ function rTimeline(){
  $("timeline-zone").onchange=()=>setTimeDisplay($("timeline-zone").value);
  $("timeline-source-filter").onchange=()=>{timelineSourceFilter=$("timeline-source-filter").value;applyTimelineFilters()};
  $("timeline-search").oninput=()=>{timelineQuery=$("timeline-search").value;applyTimelineFilters()};
- applyTimelineFilters();loadTimelineMarks(showTimelineMarks);
+ applyTimelineFilters();loadTimelineMarks(showTimelineMarks);renderDuplicates("timeline");
  $("ta").onclick=()=>{const title=$("tn").value.trim();if(!title)return $("tn").focus();C.timeline.push({id:uid(),ts:parseDisplayedDateTime($("tt").value),title,ip:$("tip").value.trim(),detail:$("td").value,note:$("tnote").value,source:"manual",ev:null});dirty();rTimeline()}}
 function pin(e,quiet){if(C.timeline.some(t=>t.ev===e.id))return false;
  C.timeline.push({id:uid(),ts:e.ts,title:(e.event||e.log_type)+(e.actor?" - "+e.actor:""),ip:e.ip||"",detail:e.summary||"",note:"",source:e.log_type+" / "+e.source,ev:e.id,repo:activeLogRepoId});dirty();return true}
@@ -1518,13 +1591,14 @@ function rIocs0(){
  const opt=kind=>KINDS.map(([value,label])=>`<option value="${value}" ${value==kind?"selected":""}>${esc(label)}</option>`).join("");
  const counts=Object.fromEntries(KINDS.map(([kind])=>[kind,C.iocs.filter(ioc=>ioc.kind==kind).length])),eligible=C.iocs.filter(ioc=>INTEL_KINDS.has(ioc.kind)&&ioc.value.trim()).length;
  $("p-iocs").innerHTML=`<div class="ioc-page-heading"><div><p class="eyebrow">INDICATOR MANAGEMENT</p><h2>Indicators of compromise</h2><p class="sub">Review case indicators, their relationships, and enrichment.</p></div><div class="ioc-counts">${KINDS.map(([kind,label])=>counts[kind]?`<span><strong>${counts[kind]}</strong> ${esc(label)}</span>`:"").join("")||'<span>No indicators recorded</span>'}</div></div>
+ ${duplicateBox("iocs")}
  <div class="ioc-layout"><div class="ioc-main">${renderCaseEntities()}
  <section class="ioc-results"><div class="ioc-list-heading"><div><h3>Case indicators</h3><p class="sub">${C.iocs.length} indicators · ${eligible} eligible for enrichment</p></div><div class="ioc-list-controls"><select id="ioc-kind-filter" aria-label="Filter indicators by type"><option value="all">All types</option>${KINDS.map(([kind,label])=>`<option value="${kind}">${esc(label)}</option>`).join("")}</select><input id="ioc-search" type="search" value="${esc(iocSearch)}" placeholder="Search indicators" aria-label="Search indicators"></div></div>
  <div class="ioc-check-panel"><div><strong>Threat intelligence</strong><p class="sub">IP, domain, URL and hash checks use configured providers. User/account and other values are not sent. Enrichment runs only when requested.</p></div><div class="ioc-check-actions"><button class="pri" id="ioccheck" ${eligible?"":"disabled"}>Enrich all eligible</button><button type="button" id="ioc-summary-open" ${iocBulkEnrichmentComplete?"":"disabled"}>IOC summary</button><a href="#/configuration">Configure providers</a><span id="ioccheckmsg" class="sub" aria-live="polite"></span></div></div>
  <div class="ioc-add-inline"><textarea id="bulk" rows="3" placeholder="Paste indicators, one per line" aria-label="Paste indicators, one per line"></textarea><button class="pri" id="bulkb">Add indicators</button></div>
  <div class="ioc-card-list">${C.iocs.length?C.iocs.map((ioc,index)=>{const kindLabel=KINDS.find(([kind])=>kind==ioc.kind)?.[1]||ioc.kind,sources=C.entities.filter(entity=>(ioc.source_entities||[]).includes(entity.id)),sourceLabels=[...new Set(sources.map(entity=>entity.field))],status=IOC_LOOKUP_STATUS[iocKey(ioc)];return `<article class="ioc-card" data-ioc-card data-ioc-index="${index}" data-kind="${esc(ioc.kind)}"><div class="ioc-card-overview"><div class="ioc-card-identity"><strong class="ioc-card-value mono">${esc(ioc.value)}</strong><span class="badge">${esc(kindLabel)}</span>${status=="complete"&&intelFindings(ioc).length?'<span class="ioc-enriched-badge">Enriched</span>':""}<p class="ioc-card-context">${ioc.note?esc(ioc.note):sourceLabels.length?`Observed in ${esc(sourceLabels.join(", "))}`:"No analyst context added"}</p></div><div class="ioc-card-actions"><button type="button" data-ioc-intel="${index}" aria-expanded="false">All intel</button><button type="button" data-ioc-edit="${index}" aria-expanded="false">Edit</button><button type="button" class="ioc-remove" data-del-ioc="${index}" aria-label="Remove ${esc(kindLabel)} indicator">Remove</button></div></div><div class="ioc-card-editor" data-ioc-editor hidden><label><span>Type</span><select aria-label="Indicator type" onchange="updateIocKind(${index},this.value)">${opt(ioc.kind)}</select></label><label><span>Indicator</span><input type="text" class="mono" value="${esc(ioc.value)}" aria-label="Indicator value" oninput="updateIocValue(${index},this.value)"></label><label><span>Analyst note</span><input type="text" value="${esc(ioc.note||"")}" placeholder="Optional context" oninput="updateIocNote(${index},this.value)"></label></div><div class="ioc-card-detail" data-ioc-detail-panel hidden></div></article>`}).join(""):`<div class="empty">No indicators yet. Paste a list above or promote a tracked entity.</div>`}</div><div id="ioc-filter-empty" class="empty hide">No indicators match this filter.</div>
  </section></div><aside class="ioc-summary" aria-label="Summary of all indicators"><div class="ioc-side-heading"><h3>All indicators</h3><button type="button" id="ioc-side-copy">Copy all</button></div><span id="ioc-side-status" class="sub" aria-live="polite"></span><div id="ioc-side-list"></div></aside></div>`;
- renderIocSide();$("ioc-side-copy").onclick=()=>copyText(C.iocs.filter(ioc=>ioc.value.trim()).map(iocSummaryTextFor).join("\n\n"),$("ioc-side-status"));
+ renderIocSide();renderDuplicates("iocs");$("ioc-side-copy").onclick=()=>copyText(C.iocs.filter(ioc=>ioc.value.trim()).map(iocSummaryTextFor).join("\n\n"),$("ioc-side-status"));
  $("observed-entities").ontoggle=()=>{observedEntitiesExpanded=$("observed-entities").open};
  $("bulkb").onclick=()=>{let added=0;$("bulk").value.split("\n").forEach(line=>{line=line.trim().replace(/\[\.\]/g,".").replace(/^hxxp/i,"http");if(line&&addIoc(guess(line),line))added++});toast(added+" added");iocSearch="";iocKindFilter="all";rIocs()};
  $("ioccheck").onclick=runIntelCheck;

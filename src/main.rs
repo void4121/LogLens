@@ -201,6 +201,15 @@ async fn main() {
                 )
             }),
         )
+        .route(
+            "/duplicates.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/duplicates.js"),
+                )
+            }),
+        )
         .route("/api/cases", get(list_cases).post(create_case))
         .route("/api/cases/import", post(import_case_package))
         .route(
