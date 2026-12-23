@@ -122,6 +122,8 @@ const IP_KEYS: &[&str] = &[
     "ipaddr",
     "ip",
     "source ip",
+    // Next to it, some firewalls write the translated address as "NAT Source IP".
+    "source address",
     "client ip",
     "src_ip",
     "sourceip",
@@ -1578,6 +1580,13 @@ mod tests {
                 "unknown",
                 2,
                 ["ana", "", "", ""],
+            ),
+            (
+                "k.csv",
+                "Receive Time,Source address,Destination address,NAT Source IP,NAT Destination IP,Source User,Action\n2026/11/05 09:15:00,192.0.2.5,203.0.113.9,198.51.100.4,203.0.113.9,ana,allow\n",
+                "unknown",
+                1,
+                ["ana", "allow", "192.0.2.5", ""],
             ),
         ];
         for (name, text, log_type, count, [actor, event, ip, summary]) in cases {
