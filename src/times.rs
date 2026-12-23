@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 /// and shown as columns, and older versions of LogLens keep them.
 pub const ZONE_FIELD: &str = "LogLens time zone";
 pub const LOGGED_FIELD: &str = "LogLens time as logged";
-const OWN_FIELDS: &str = "LogLens ";
+pub const OWN_FIELDS: &str = "LogLens ";
 
 pub const UNKNOWN_LABEL: &str = "UNKNOWN, shown as if UTC";
 const CHOSEN_MARK: &str = " (chosen)";
@@ -40,6 +40,8 @@ const TS_KEYS: &[&str] = &[
     "systemtime",
     "timecreated.systemtime",
 ];
+/// Endings of names that hold a time without saying so. They are tried last.
+const CREATED_KEYS: &[&str] = &["createdat", "created_at", "published"];
 /// Columns that may hold a time of day next to a separate date column.
 const CLOCK_KEYS: &[&str] = &["time", "time utc", "time (utc)", "event time", "event_time"];
 /// Columns that may name the zone of the times beside them.
@@ -405,6 +407,11 @@ pub fn can_set_zone(label: &str) -> bool {
     label == UNKNOWN_LABEL || label.contains(CHOSEN_MARK)
 }
 
+/// The zone an analyst chose, from a label that `in_chosen_zone` wrote.
+pub fn zone_in_label(label: &str) -> Option<Tz> {
+    label.split_once(CHOSEN_MARK)?.0.parse().ok()
+}
+
 pub fn parse_logged(text: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(text, LOGGED_FORMAT).ok()
 }
@@ -547,6 +554,10 @@ impl TimeReader {
                 let name = name.to_lowercase();
                 name.contains("time") || name.contains("date")
             })
+            .chain(filled().filter(|(name, _)| {
+                let name = name.to_lowercase();
+                CREATED_KEYS.iter().any(|key| name.ends_with(key))
+            }))
             .collect();
         [known, other]
     }
@@ -729,6 +740,11 @@ impl TimeReader {
             .any(|(_, value)| is_rounded_number(value));
         self.rounded += usize::from(rounded);
         None
+    }
+
+    /// Reads the time from one column that the analyst chose.
+    pub fn time_in(&mut self, fields: &Fields, column: &str) -> Option<Timed> {
+        self.try_column(fields, column, fields.get(column)?)
     }
 
     pub fn warnings(&self) -> Vec<String> {

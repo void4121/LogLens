@@ -1,6 +1,8 @@
 mod case_store;
 mod cases;
+mod column_match;
 mod evidence;
+mod excel;
 mod filters;
 mod geolocation;
 mod graph;
@@ -32,6 +34,7 @@ use axum::{
 };
 use case_store::*;
 use cases::*;
+use column_match::*;
 use evidence::*;
 use filters::*;
 use graph::*;
@@ -266,6 +269,10 @@ async fn main() {
         )
         .route("/api/cases/:id/export", get(export))
         .route("/api/cases/:id/upload", post(upload))
+        .route(
+            "/api/cases/:id/log-columns",
+            get(list_log_columns).post(match_log_columns),
+        )
         .route(
             "/api/cases/:id/time-zones",
             get(list_time_zones).post(set_time_zone),

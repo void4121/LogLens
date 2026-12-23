@@ -220,6 +220,7 @@ dialog#handoff::backdrop,dialog#response-copilot::backdrop,dialog#facet-picker::
 .config-provider p{margin:10px 0 14px}
 :is(input[type=password],input[type=email],input[type=search],input[type=url],input[type=tel]){width:100%;min-height:40px;background:color-mix(in srgb,var(--pan2) 76%,var(--bg));color:var(--tx);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:9px 11px;font:inherit}
 :focus-visible{outline-offset:3px}
+dialog#match-columns-dialog{width:min(620px,96vw);max-height:92vh;overflow:auto;background:var(--pan);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);padding:20px;box-shadow:var(--shadow-md)}dialog#match-columns-dialog::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}dialog#match-columns-dialog select{width:100%}
 dialog#case-notes-dialog{width:min(760px,96vw);max-height:88vh;overflow:auto;background:var(--pan);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);padding:20px;box-shadow:var(--shadow-md)}
 dialog#case-notes-dialog::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}
 .evidence-warning{color:var(--bad);font-weight:600;font-family:inherit;margin-top:4px}
@@ -502,7 +503,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
   <section class="pane" id="p-logs">
    <aside id="log-sidebar" class="log-sidebar" aria-label="Log import and filters" aria-hidden="false">
     <div class="log-sidebar-heading"><strong>Log data</strong><div class="log-sidebar-actions"><a id="exp" class="btn">Export CSV</a><button type="button" id="log-sidebar-pin" aria-pressed="true" title="Keep log data in the page layout">Unpin</button><button type="button" id="log-sidebar-close" aria-label="Close log data panel" disabled>Close</button></div></div>
-    <input type="file" id="file" accept=".csv,.tsv,.txt,.log,.json,.jsonl,.xml,.evtx" multiple hidden>
+    <input type="file" id="file" accept=".csv,.tsv,.txt,.log,.json,.jsonl,.xml,.evtx,.xlsx" multiple hidden>
     <div class="log-facet-toolbar"><strong>Event fields</strong><div class="log-facet-picker"><input id="log-facet-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="log-facet-choices" autocomplete="off" placeholder="Search or add an event field" aria-label="Search imported event fields to add"><div id="log-facet-choices" class="log-facet-choices" role="listbox" aria-label="Matching imported event fields" hidden></div></div></div>
     <div id="log-sidebar-facets" aria-label="Event field facets"></div>
     <div id="log-sidebar-sections" aria-label="Log filters">
@@ -516,13 +517,14 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
     <section class="log-sidebar-section log-sidebar-data" data-sidebar-section="data">
      <div class="log-sidebar-section-heading"><h2>Data</h2><button type="button" class="log-sidebar-section-toggle" data-sidebar-section-toggle="data" aria-expanded="true">Hide</button></div>
      <div class="log-sidebar-section-content log-sidebar-data-content" data-sidebar-section-content="data">
-      <div class="log-sidebar-upload"><h2>Import log files</h2><div class="drop" id="drop" tabindex="0">Drop log files here or click to browse<br><small>CSV, JSON, JSONL, XML, EVTX, or plain text with one event per line</small></div></div>
+      <div class="log-sidebar-upload"><h2>Import log files</h2><div class="drop" id="drop" tabindex="0">Drop log files here or click to browse<br><small>CSV, Excel, JSON, JSONL, XML, EVTX, or plain text with one event per line</small></div></div>
       <section class="log-sidebar-import" aria-label="Import data"><h2>Import data</h2>
        <select id="ltype" title="Log type"><option value="auto">Log type: detect automatically</option></select>
        <select id="date-order" title="How dates such as 03/04/2026 are read" aria-label="Date order"><option value="auto">Dates like 03/04/2026: work out from the file</option><option value="month">Dates like 03/04/2026: month first</option><option value="day">Dates like 03/04/2026: day first</option></select>
        <select id="log-zone" title="The time zone of times that do not state one" aria-label="Time zone of times that do not state one"><option value="">Times without a time zone: mark as unknown</option></select>
        <input type="text" id="srcname" placeholder="Source label (e.g. Prod tenant)">
        <div id="upmsg" class="sub" style="margin-top:6px"></div>
+       <button type="button" id="match-columns-open" title="Choose which columns hold the time, user, event, IP address and detail">Match the columns of a file</button>
       </section>
       <section id="log-file-zones" class="log-sidebar-import" aria-label="Time zones" hidden></section>
       <div class="log-repo-control"><div class="log-repo-control-row"><div><span class="sub">Log repositories</span><strong id="log-repo-active-name">New log set</strong></div><button type="button" id="log-repo-manage">Manage</button></div><p class="sub">Switch, save, rename, describe, or delete repositories.</p></div>
@@ -617,6 +619,14 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
   <div class="log-column-search-row"><input id="log-column-search" type="search" autocomplete="off" placeholder="Search columns by field name or example" aria-label="Search columns"><span id="log-column-status" role="status" aria-live="polite"></span></div>
   <div id="log-column-choices" class="log-column-choices" aria-label="Available log columns"></div>
  </div>
+</dialog>
+<dialog id="match-columns-dialog" aria-labelledby="match-columns-title">
+ <h2 id="match-columns-title">Match the columns</h2>
+ <p class="sub">Choose which column of the file holds each value. Leave a value on <b>Work it out</b> to let LogLens decide. All original columns are kept, and you can change this at any time.</p>
+ <label class="f" for="match-file">File</label><select id="match-file"></select>
+ <div id="match-choices"></div>
+ <p class="sub" id="match-status" role="status"></p>
+ <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="match-close">Close</button><button type="button" class="pri" id="match-apply">Apply</button></div>
 </dialog>
 <dialog id="log-repositories-dialog" aria-labelledby="log-repositories-title">
  <div class="log-repository-dialog">
@@ -792,7 +802,7 @@ trackTextareaHeights(document.body);
 new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{if(node.nodeType==1)trackTextareaHeights(node)}))).observe(document.body,{childList:true,subtree:true});
 let IOC_LOOKUPS={},IOC_LOOKUP_STATUS={},IOC_LOOKUP_ERRORS={},iocBulkEnrichmentComplete=false,selectedEventIndex=-1;
 const col=t=>colors[t]||(colors[t]=PAL[Object.keys(colors).length%PAL.length]);
-const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","crowdstrike","checkpoint-harmony","unknown"];
+const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","checkpoint-harmony","cloudtrail","crowdstrike","defender","duo","entra-id","proofpoint","unknown"];
 TYPES.forEach(t=>$("ltype").add(new Option("Log type: "+t,t)));
 const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["logs","Logs"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"]];
 
@@ -3509,7 +3519,8 @@ $("clear").onclick=async()=>{if(!confirm("Remove every log event from this repos
 async function up(files){if(!files.length)return;$("upmsg").textContent="Parsing "+files.length+" file(s)…";
  const fd=new FormData();fd.append("log_type",$("ltype").value);fd.append("source",$("srcname").value);fd.append("date_order",$("date-order").value);fd.append("time_zone",$("log-zone").value);[...files].forEach(f=>fd.append("files",f,f.name));
  try{const response=await fetch(base()+"/upload?repo="+encodeURIComponent(activeLogRepoId),{method:"POST",body:fd});if(!response.ok)throw Error(await response.text()||"Request failed.");const r=await response.json();
-  $("upmsg").innerHTML=r.results.map(x=>x.error?`<div style="color:var(--bad)">${esc(x.file)}: ${esc(x.error)}</div>`:`<div>${esc(x.file)}: ${x.events} events as <b>${esc(x.log_type)}</b>${x.undated?` (${x.undated} without a timestamp)`:""}${(x.warnings||[]).map(warning=>`<div role="alert" style="color:var(--bad);margin:4px 0">${esc(warning)}</div>`).join("")}${x.unknown_zone?`<div style="margin:4px 0">Set it below, under <b>Time zones</b>.</div>`:""}</div>`).join("");
+  $("upmsg").innerHTML=r.results.map(x=>x.error?`<div style="color:var(--bad)">${esc(x.file)}: ${esc(x.error)}</div>`:`<div>${esc(x.file)}: ${x.events} events as <b>${esc(x.log_type)}</b>${x.undated?` (${x.undated} without a timestamp)`:""}${(x.warnings||[]).map(warning=>`<div role="alert" style="color:var(--bad);margin:4px 0">${esc(warning)}</div>`).join("")}${x.unknown_zone?`<div style="margin:4px 0">Set it below, under <b>Time zones</b>.</div>`:""}${x.events&&(x.log_type=="unknown"||x.undated)?`<div style="margin:4px 0">${x.log_type=="unknown"?"LogLens doesn't know this format. ":""}If the time, user, event or IP address is missing or wrong, <button type="button" data-match-file="${esc(x.file)}" data-match-source="${esc(x.source)}">match its columns</button></div>`:""}</div>`).join("");
+  $("upmsg").querySelectorAll("[data-match-file]").forEach(button=>button.onclick=()=>openColumnMatch(button.dataset.matchFile,button.dataset.matchSource));
   try{await refreshLogRepositories()}catch(error){toast("Logs were imported, but repository counts could not be refreshed: "+error.message)}}
  catch(e){$("upmsg").textContent="Upload failed: "+e}logLoadSignature="";load()}
 {const here=Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -3547,6 +3558,48 @@ async function setFileZone(file,zone){
  }catch(error){fileZones.status="Could not set the time zone: "+error.message}
  renderFileZones();fileZones.key=`${CID}/${activeLogRepoId}/`;logLoadSignature="";await load()
 }
+/* Which columns of an imported file hold the values that LogLens shows for every event. */
+const MATCH_VALUES=[["time","Time"],["actor","User"],["event","Event"],["ip","IP address"],["summary","Detail"]];
+let columnMatch={files:[],caseId:"",repo:""};
+async function openColumnMatch(file="",source=""){
+ $("match-status").textContent="Reading the columns…";$("match-file").innerHTML="";$("match-choices").innerHTML="";$("match-apply").disabled=true;
+ if(!$("match-columns-dialog").open)$("match-columns-dialog").showModal();
+ columnMatch={files:[],caseId:CID,repo:activeLogRepoId};const current=columnMatch;
+ try{const response=await fetch(`${base()}/log-columns?repo=${encodeURIComponent(current.repo)}`);if(!response.ok)throw Error(await response.text()||"Request failed.");
+  const files=await response.json();if(columnMatch!=current)return;current.files=files;$("match-status").textContent=files.length?"":"There are no imported files in this log set."}
+ catch(error){if(columnMatch==current)$("match-status").textContent="Could not read the columns: "+error.message;return}
+ $("match-file").innerHTML=current.files.map((item,index)=>`<option value="${index}">${esc(item.file)}${item.source!=item.file?` · ${esc(item.source)}`:""}</option>`).join("");
+ const wanted=current.files.findIndex(item=>item.file==file&&item.source==source);if(wanted>0)$("match-file").value=wanted;
+ renderColumnMatch()
+}
+function renderColumnMatch(){
+ const file=columnMatch.files[$("match-file").value];$("match-apply").disabled=!file;if(!file){$("match-choices").innerHTML="";return}
+ $("match-choices").innerHTML=MATCH_VALUES.map(([key,label])=>{
+  const chosen=file.matches[key],missing=file.missing[key]||0,note=missing==file.events?"not found":missing?`missing in ${zoneCount(missing)}`:"found";
+  // A very wide file lists only some of its columns, so the current choice is always added.
+  const columns=chosen&&!file.columns.some(column=>column.name==chosen)?[{name:chosen,example:""},...file.columns]:file.columns;
+  return `<label class="f" for="match-${key}">${label} · <span class="sub"${missing?' style="color:var(--bad)"':""}>${note}</span></label><select id="match-${key}"><option value="">Work it out</option>${columns.map(column=>`<option value="${esc(column.name)}" ${column.name==chosen?"selected":""}>${esc(column.name)}${column.example?` (${esc(column.example)})`:""}</option>`).join("")}</select>`}).join("")
+}
+async function applyColumnMatch(){
+ const current=columnMatch,file=current.files[$("match-file").value];if(!file)return;
+ if(current.caseId!=CID||current.repo!=activeLogRepoId){$("match-status").textContent="Another case or log set is open now. Close this and open it again.";return}
+ const matches=Object.fromEntries(MATCH_VALUES.map(([key])=>[key,$("match-"+key).value]));
+ $("match-apply").disabled=true;$("match-status").textContent="Applying…";let status;
+ try{
+  await flush();
+  const response=await fetch(`${base()}/log-columns`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({repo:current.repo,file:file.file,source:file.source,matches})});
+  if(!response.ok)throw Error(await response.text()||"Request failed.");const done=await response.json();
+  status=[`Applied to ${zoneCount(done.events)}.`,
+   done.undated?`${zoneCount(done.undated)} still ${done.undated==1?"has":"have"} no time.`:"",
+   done.unknown_zone?`The time zone of ${zoneCount(done.unknown_zone)} is unknown. Set it under Time zones.`:"",
+   done.pins?`${done.pins} timeline ${done.pins==1?"entry":"entries"} moved with them.`:""].filter(Boolean).join(" ");
+  if(done.pins)await checkForCaseChanges();
+  fileZones.key=`${CID}/${activeLogRepoId}/`;logLoadSignature="";await load();await openColumnMatch(file.file,file.source)
+ }catch(error){status="Could not match the columns: "+error.message;$("match-apply").disabled=false}
+ $("match-status").textContent=status
+}
+$("match-columns-open").onclick=()=>openColumnMatch();$("match-file").onchange=()=>{$("match-status").textContent="";renderColumnMatch()};
+$("match-apply").onclick=applyColumnMatch;$("match-close").onclick=()=>$("match-columns-dialog").close();
 const dz=$("drop");dz.onclick=()=>$("file").click();dz.onkeydown=e=>{if(e.key=="Enter")$("file").click()};$("file").onchange=e=>{up(e.target.files);e.target.value=""};
 dz.ondragover=e=>{e.preventDefault();dz.classList.add("on")};dz.ondragleave=()=>dz.classList.remove("on");dz.ondrop=e=>{e.preventDefault();dz.classList.remove("on");up(e.dataTransfer.files)};
 function applyTheme(theme,persist=true){

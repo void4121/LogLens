@@ -71,17 +71,22 @@ Choose **Fill in from case details** on the Overview tab to draft the write-up. 
 
 ## Which logs it reads
 
-LogLens reads **CSV, JSON, JSONL, XML, Windows EVTX and plain text** files. It recognizes these exports and knows where their details are:
+LogLens reads **CSV, Excel, JSON, JSONL, XML, Windows EVTX and plain text** files. It recognizes these exports and knows where their details are:
 
 | Product | Are its times clear? |
 |---|---|
-| CrowdStrike | Yes, always UTC |
-| Microsoft Purview (Microsoft 365 audit log) | Yes, always UTC |
-| Windows EVTX files | Yes, always UTC |
-| Google Admin console | Only if the export states a time zone |
+| AWS CloudTrail (JSON) | Yes, always UTC |
 | Check Point Harmony | Only if the export states a time zone |
+| Cisco Duo (JSON) | Yes |
+| CrowdStrike event search | Yes, always UTC |
+| Google Admin console | Only if the export states a time zone |
+| Microsoft Defender advanced hunting | Only if the export states a time zone |
+| Microsoft Entra ID (JSON) | Yes, always UTC |
+| Microsoft Purview (Microsoft 365 audit log) | Yes, always UTC |
+| Proofpoint TAP (JSON) | Yes |
+| Windows EVTX files | Yes, always UTC |
 
-Other logs work too. When a time zone isn't clear, LogLens marks the event instead of guessing, and you can [set the zone yourself](./docs/guide.md#time-zones). [Log formats and time](./docs/log-formats.md) has the details for each source.
+Other logs work too, and you can [match their columns yourself](./docs/log-formats.md#match-the-columns). When a time zone isn't clear, LogLens marks the event instead of guessing, and you can [set the zone yourself](./docs/guide.md#time-zones). [Log formats and time](./docs/log-formats.md) has the details for each source, and lists the products whose format isn't confirmed yet.
 
 EVTX files can only be opened on Windows.
 
