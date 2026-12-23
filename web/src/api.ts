@@ -42,7 +42,19 @@ export interface EventDetails {
   attack_techniques: string[];
 }
 
+export const OPERATORS = {
+  contains: "contains", not_contains: "does not contain", equals: "is", not_equals: "is not",
+} as const;
+/** `field` is an imported field name, a main column such as `@actor`, or empty for any field. */
+export interface Rule {
+  field: string;
+  operator: keyof typeof OPERATORS;
+  value: string;
+}
+
 export type Filters = Record<FacetName, string[]> & {
+  rules: Rule[];
+  match_any: boolean;
   q: string;
   from: number | null;
   to: number | null;
@@ -52,7 +64,7 @@ export type Filters = Record<FacetName, string[]> & {
 export type RowQuery = Filters & { columns: string[] };
 
 export const NO_FILTERS: Filters = {
-  q: "", from: null, to: null, oldest_first: false,
+  q: "", from: null, to: null, oldest_first: false, rules: [], match_any: false,
   types: [], sources: [], events: [], actors: [], ips: [],
 };
 
@@ -93,3 +105,32 @@ export const getFieldNames = (caseId: string, repo: string) =>
 
 export const getCsv = async (caseId: string, repo: string, query: RowQuery) =>
   (await send(`${caseUrl(caseId)}/events/export`, json({ ...query, repo }))).blob();
+
+export const tagEvent = (caseId: string, repo: string, id: number, technique: string, add: boolean) =>
+  request<string[]>(`${caseUrl(caseId)}/events/${id}/attack-techniques?repo=${encodeURIComponent(repo)}`, {
+    ...json({ technique, add }), method: "PATCH",
+  });
+
+/** The types that src/parse.rs detects. */
+export const LOG_TYPES = [
+  "purview", "drive", "login", "admin", "token", "gmail", "saml", "groups", "calendar", "chat", "meet", "rules",
+  "devices", "user-accounts", "windows-evtx", "unknown",
+];
+
+export interface ImportResult {
+  file: string;
+  error?: string;
+  events?: number;
+  log_type?: string;
+  undated?: number;
+  warnings?: string[];
+}
+
+export async function importLogs(caseId: string, repo: string, options: Record<string, string>, files: File[]) {
+  const body = new FormData();
+  // The server reads the form in order, so the options go before the files.
+  for (const [name, value] of Object.entries(options)) body.append(name, value);
+  for (const file of files) body.append("files", file, file.name);
+  const path = `${caseUrl(caseId)}/upload?repo=${encodeURIComponent(repo)}`;
+  return (await request<{ results: ImportResult[] }>(path, { method: "POST", body })).results;
+}
