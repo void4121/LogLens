@@ -1,7 +1,7 @@
 //! DOCX export. Re-uses the customer template package (logo, headers, footers, styles, bullet
 //! definitions) and regenerates only the document body from the case data.
 use crate::{
-    evidence::{self, Integrity},
+    integrity::{self, Integrity},
     Case,
 };
 use std::io::{Cursor, Read, Write};
@@ -262,7 +262,7 @@ fn evidence_table(c: &Case, dir: &Path) -> String {
             .map(|e| {
                 vec![
                     e.name.clone(),
-                    match evidence::check(dir, e) {
+                    match integrity::check(dir, e) {
                         Integrity::Changed => format!(
                             "{}\nWARNING: the stored file no longer matches this hash.",
                             e.sha256
@@ -324,7 +324,7 @@ fn load_images(c: &Case, dir: &Path) -> Vec<Img> {
             continue;
         };
         // A changed image must not appear as the original. The evidence table carries the warning.
-        if !evidence::matches_recorded_hash(e, &bytes) {
+        if !integrity::matches_recorded_hash(e, &bytes) {
             continue;
         }
         let Ok(sz) = imagesize::blob_size(&bytes) else {
