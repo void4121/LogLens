@@ -418,6 +418,8 @@ struct App {
     geolocation: RwLock<geolocation::DatabaseState>,
     /// Held while the Knowledge Base file is compared and replaced.
     knowledge_write: Mutex<()>,
+    /// Held while the playbooks or IOC Registry file is checked and replaced.
+    settings_write: Mutex<()>,
 }
 type Shared = Arc<App>;
 
@@ -2457,6 +2459,14 @@ fn read_case_package(bytes: &[u8]) -> Result<(CasePackage, Vec<Vec<u8>>), String
         }];
         package.version = CASE_PACKAGE_VERSION;
     }
+    if !package
+        .case
+        .links
+        .iter()
+        .all(|link| valid_case_id(&link.id))
+    {
+        return Err("Case package contains an invalid linked case ID.".into());
+    }
     let mut repo_ids = HashSet::new();
     if package.repositories.is_empty() || package.repositories.len() > 100 {
         return Err("Case package has an invalid number of log repositories.".into());
@@ -4202,6 +4212,39 @@ mod log_facet_tests {
     }
 }
 #[cfg(test)]
+mod settings_file_tests {
+    use super::*;
+
+    #[test]
+    fn a_damaged_settings_file_is_reported_and_never_replaced() {
+        let dir =
+            std::env::temp_dir().join(format!("loglens-settings-{}-{}", std::process::id(), now()));
+        fs::create_dir_all(&dir).unwrap();
+        let lock = Mutex::new(());
+        let empty: RegistryPayload = read_settings_file(&dir, IOC_REGISTRY_FILE).unwrap();
+        assert!(empty.records.is_empty());
+
+        let payload = RegistryPayload {
+            records: vec![RegistryRecord {
+                kind: "ip".into(),
+                value: "8.8.8.8".into(),
+                note: "Analyst note".into(),
+                ..RegistryRecord::default()
+            }],
+        };
+        write_settings_file(&dir, &lock, IOC_REGISTRY_FILE, &payload).unwrap();
+        let saved: RegistryPayload = read_settings_file(&dir, IOC_REGISTRY_FILE).unwrap();
+        assert_eq!(saved.records[0].note, "Analyst note");
+
+        let damaged = b"{\"records\": [{\"note\": \"Analyst no";
+        fs::write(dir.join(IOC_REGISTRY_FILE), damaged).unwrap();
+        assert!(read_settings_file::<RegistryPayload>(&dir, IOC_REGISTRY_FILE).is_err());
+        assert!(write_settings_file(&dir, &lock, IOC_REGISTRY_FILE, &payload).is_err());
+        assert_eq!(fs::read(dir.join(IOC_REGISTRY_FILE)).unwrap(), damaged);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
+#[cfg(test)]
 mod log_repository_tests {
     use super::*;
 
@@ -4644,6 +4687,24 @@ mod case_package_tests {
         assert!(
             matches!(read_case_package(&bytes), Err(error) if error.contains("SHA-256 integrity check"))
         );
+    }
+
+    #[test]
+    fn case_package_rejects_linked_case_ids_that_are_not_ids() {
+        let mut package = package_with_evidence(b"", String::new());
+        package.case.evidence.clear();
+        package.case.links = vec![Link {
+            id: "\"><img src=x onerror=alert(1)>".into(),
+            note: String::new(),
+        }];
+
+        assert!(matches!(
+            read_case_package(&package_bytes(&package, &[])),
+            Err(error) if error.contains("linked case ID")
+        ));
+
+        package.case.links[0].id = "c1797999053058-import-0".into();
+        assert!(read_case_package(&package_bytes(&package, &[])).is_ok());
     }
 
     #[test]
@@ -6084,20 +6145,67 @@ async fn ev_patch(
 }
 
 // ---------- playbooks (category definitions edited in the UI) ----------
-async fn get_playbooks(State(app): State<Shared>) -> Response {
-    let v: serde_json::Value = fs::read(app.settings_dir.join("playbooks.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or(json!({}));
-    Json(v).into_response()
+const PLAYBOOKS_FILE: &str = "playbooks.json";
+const IOC_REGISTRY_FILE: &str = "ioc-registry.json";
+
+/// Reads a per-PC settings file. A missing file is empty, but a damaged one is an error, so
+/// nobody mistakes it for an empty list and saves over it.
+fn read_settings_file<T: serde::de::DeserializeOwned + Default>(
+    dir: &std::path::Path,
+    name: &str,
+) -> Result<T, String> {
+    let path = dir.join(name);
+    match fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| {
+            format!(
+                "{} is damaged, so LogLens left it unchanged. Restore a backup of it, or rename it to start again. ({error})",
+                path.display()
+            )
+        }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+        Err(error) => Err(format!("Could not read {}: {error}", path.display())),
+    }
 }
-async fn put_playbooks(State(app): State<Shared>, Json(v): Json<serde_json::Value>) -> StatusCode {
-    match fs::write(
-        app.settings_dir.join("playbooks.json"),
-        serde_json::to_vec_pretty(&v).unwrap_or_default(),
+
+/// Replaces a settings file whole, and refuses if the current one is damaged.
+fn write_settings_file<T>(
+    dir: &std::path::Path,
+    lock: &Mutex<()>,
+    name: &str,
+    value: &T,
+) -> Result<(), String>
+where
+    T: Serialize + serde::de::DeserializeOwned + Default,
+{
+    let _guard = lock.lock().unwrap();
+    read_settings_file::<T>(dir, name)?;
+    let bytes = serde_json::to_vec_pretty(value)
+        .map_err(|error| format!("Could not encode {name}: {error}"))?;
+    sync::write_atomic(&dir.join(name), |writer| writer.write_all(&bytes))
+        .map_err(|error| format!("Could not save {name}: {error}"))
+}
+
+async fn get_playbooks(State(app): State<Shared>) -> Response {
+    match read_settings_file::<serde_json::Map<String, serde_json::Value>>(
+        &app.settings_dir,
+        PLAYBOOKS_FILE,
     ) {
-        Ok(_) => StatusCode::NO_CONTENT,
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        Ok(playbooks) => Json(playbooks).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    }
+}
+async fn put_playbooks(
+    State(app): State<Shared>,
+    Json(playbooks): Json<serde_json::Map<String, serde_json::Value>>,
+) -> Response {
+    match write_settings_file(
+        &app.settings_dir,
+        &app.settings_write,
+        PLAYBOOKS_FILE,
+        &playbooks,
+    ) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     }
 }
 
@@ -6110,10 +6218,11 @@ fn registry_key(kind: &str, value: &str) -> String {
 }
 
 async fn get_ioc_registry(State(app): State<Shared>) -> Response {
-    let mut records: RegistryPayload = fs::read(app.settings_dir.join("ioc-registry.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
+    let mut records: RegistryPayload =
+        match read_settings_file(&app.settings_dir, IOC_REGISTRY_FILE) {
+            Ok(records) => records,
+            Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+        };
     let mut by_key: HashMap<String, RegistryRecord> = HashMap::new();
     for mut record in records.records.drain(..) {
         record.kind = record.kind.trim().to_lowercase();
@@ -6212,20 +6321,14 @@ async fn put_ioc_registry(
         }
         true
     });
-    match serde_json::to_vec_pretty(&payload) {
-        Ok(bytes) => match fs::write(app.settings_dir.join("ioc-registry.json"), bytes) {
-            Ok(_) => StatusCode::NO_CONTENT.into_response(),
-            Err(error) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Could not save IOC Registry: {error}"),
-            )
-                .into_response(),
-        },
-        Err(error) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Could not encode IOC Registry: {error}"),
-        )
-            .into_response(),
+    match write_settings_file(
+        &app.settings_dir,
+        &app.settings_write,
+        IOC_REGISTRY_FILE,
+        &payload,
+    ) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     }
 }
 
@@ -6254,6 +6357,9 @@ struct KnowledgeWordExport {
 
 fn xml_text(value: &str) -> String {
     value
+        .chars()
+        .filter(|c| report::valid_xml_char(*c))
+        .collect::<String>()
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -6945,11 +7051,23 @@ async fn main() {
         intel: RwLock::new(intel_settings),
         geolocation: RwLock::new(geolocation_database),
         knowledge_write: Mutex::new(()),
+        settings_write: Mutex::new(()),
     });
     let router = Router::new()
         .route(
             "/",
-            get(|| async { Html(include_str!("../static/index.html")) }),
+            get(|| async {
+                (
+                    [
+                        (
+                            header::CONTENT_SECURITY_POLICY,
+                            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+                        ),
+                        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                    ],
+                    Html(include_str!("../static/index.html")),
+                )
+            }),
         )
         .route(
             "/favicon.ico",
