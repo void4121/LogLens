@@ -1984,21 +1984,9 @@ function rReport(){
 const KC={ip:"#6fb1ff",net:"#4d9de0",user:"#7ad6a0",entity:"#5fd3d3",domain:"#f2b05e",url:"#e78ac3",hash:"#b79cff",other:"#a0aec0",case:"#ffd166"};
 const GRAPH_VIEW_LABELS={network:"Entity network",focus:"Focused neighborhood",timeline:"Timeline lanes",matrix:"Co-occurrence matrix",flow:"Source to destination",locations:"IP locations"};
 let gAll=false,gGroup=true,gView="network",gFocusId="",gTimeZoom=0,gTimePan=0,gLegendCollapsed=false,graphRender=0,geoZoom=2,geoCenter={lon:-25,lat:25},geoDrag=null;const gPositions=new Map();
-const GEO_TILE_SIZE=256,GEO_MIN_ZOOM=2,GEO_MAX_ZOOM=18,GEO_TILE_CACHE_LIMIT=256,GEO_TILE_URL="https://basemaps.cartocdn.com/light_all";
+const GEO_TILE_CACHE_LIMIT=256,GEO_TILE_URL="https://basemaps.cartocdn.com/light_all";
 const geoTileCache=new Map();let GEO_LOOKUPS={},GEO_STATUS={configured:false,error:null},GEO_MARKERS=[];
-function geoWorldSize(zoom){return GEO_TILE_SIZE*Math.pow(2,zoom)}
-function geoProject(longitude,latitude,zoom){
- const size=geoWorldSize(zoom),lat=Math.max(-85.05112878,Math.min(85.05112878,latitude))*Math.PI/180;
- return{x:(longitude+180)/360*size,y:(.5-Math.log((1+Math.sin(lat))/(1-Math.sin(lat)))/(4*Math.PI))*size}
-}
-function geoUnproject(x,y,zoom){
- const size=geoWorldSize(zoom),longitude=x/size*360-180,mercator=Math.PI*(1-2*y/size),latitude=Math.atan(Math.sinh(mercator))*180/Math.PI;
- return{lon:((longitude+540)%360)-180,lat:Math.max(-85.05112878,Math.min(85.05112878,latitude))}
-}
-function constrainGeoCenter(width,height,zoom=geoZoom){
- const size=geoWorldSize(zoom),point=geoProject(geoCenter.lon,geoCenter.lat,zoom),x=size<=width?size/2:Math.max(width/2,Math.min(size-width/2,point.x)),y=size<=height?size/2:Math.max(height/2,Math.min(size-height/2,point.y));
- geoCenter=geoUnproject(x,y,zoom)
-}
+function constrainGeoCenter(width,height){geoZoom=Math.max(geoMinZoom(width,height),geoZoom);geoCenter=geoConstrain(geoCenter,width,height,geoZoom)}
 function geoTile(key,x,y){
  const tileKey=`${key}:${geoZoom}:${x}:${y}`,cached=geoTileCache.get(tileKey);
  if(cached){geoTileCache.delete(tileKey);geoTileCache.set(tileKey,cached);return cached}
@@ -2023,7 +2011,9 @@ function geoTile(key,x,y){
   const local=GEO_LOOKUPS[ioc.value.trim().toLowerCase()],country=local?.country||fields.Country||local?.country_code||fields["Country code"]||"",code=local?.country_code?.toUpperCase()||fields["Country code"]?.toUpperCase()||(country.length==2?country.toUpperCase():"");
   const localCoordinates=Number.isFinite(local?.latitude)&&Number.isFinite(local?.longitude),providerLatitude=Number(fields.Latitude),providerLongitude=Number(fields.Longitude),providerCoordinates=fields.Latitude!==undefined&&fields.Longitude!==undefined&&Number.isFinite(providerLatitude)&&Number.isFinite(providerLongitude)&&providerLatitude>=-90&&providerLatitude<=90&&providerLongitude>=-180&&providerLongitude<=180;
   const latitude=localCoordinates?local.latitude:providerLatitude,longitude=localCoordinates?local.longitude:providerLongitude,hasCoordinates=localCoordinates||providerCoordinates,city=local?.city||fields.City,region=local?.region||fields.State||fields.Region,place=[city,region,country.length==2?"":country].filter(Boolean).join(", "),radius=local?.accuracy_radius_km;
-  return{ip:ioc.value,code,country:country.length==2?"":country,place,latitude,longitude,hasCoordinates,mapPoint:localCoordinates?"GeoLite2 City estimate"+(radius==null?"":" (±"+radius+" km)"):providerCoordinates?"Provider coordinates (estimate)":"No coordinates supplied",asn:fields.ASN||"",network:fields["Network range"]||"",owner:fields["Network owner"]||fields["ISP / network owner"]||"",abuseConfidence:results.find(result=>result.provider=="AbuseIPDB"&&result.abuse_confidence!=null)?.abuse_confidence,provider:[...results.map(result=>result.provider),...(local?"GeoLite2 City (local)":[])].join(", "),listed:!!(country||city||region||fields.ASN||fields["Network owner"]||fields["ISP / network owner"])}
+  // Without a city or region, databases give the middle of the country, which is not where the address is.
+  const countryOnly=hasCoordinates&&!city&&!region;
+  return{ip:ioc.value,code,country:country.length==2?"":country,place,latitude,longitude,hasCoordinates,countryOnly,radius:localCoordinates?radius:null,mapPoint:countryOnly?"Country only: drawn at the middle of the country, not at the IP's location":localCoordinates?"GeoLite2 City estimate"+(radius==null?"":" (±"+radius+" km)"):providerCoordinates?"Provider coordinates (estimate)":"No coordinates supplied",asn:fields.ASN||"",network:fields["Network range"]||"",owner:fields["Network owner"]||fields["ISP / network owner"]||"",abuseConfidence:results.find(result=>result.provider=="AbuseIPDB"&&result.abuse_confidence!=null)?.abuse_confidence,provider:[...results.map(result=>result.provider),...(local?"GeoLite2 City (local)":[])].join(", "),listed:!!(country||city||region||fields.ASN||fields["Network owner"]||fields["ISP / network owner"])}
  })}
 function drawGeoMap(ctx,W,H,dpr,fg){
  const status=$("map-status"),fit=$("geo-fit"),rows=ipLocationRows(),points=rows.filter(row=>row.hasCoordinates),key=cartoBasemapKey();
@@ -2044,21 +2034,27 @@ function drawGeoMap(ctx,W,H,dpr,fg){
  }
  if(tileFailures)status.textContent="Some CARTO tiles failed to load. Check the API key and internet connection.";
  else if(tilesPending)status.textContent="Loading CARTO map tiles…";
- else status.textContent=points.length?`${points.length} approximate IP location(s) · not device locations`:"";
+ else{const vague=points.filter(point=>point.countryOnly).length;status.textContent=points.length?`${points.length} approximate IP location(s) · not device locations${vague?` · ${vague} known by country only (hollow)`:""}`:""}
 
  const clusters=[];
  points.forEach(point=>{
   const world=geoProject(point.longitude,point.latitude,geoZoom),x=world.x-leftWorld,y=world.y-topWorld;
   if(x<-30||x>W+30||y<-30||y>H+30)return;
-  let cluster=clusters.find(item=>Math.hypot(item.x-x,item.y-y)<34);
-  if(!cluster){cluster={x,y,count:0,points:[]};clusters.push(cluster)}
+  let cluster=clusters.find(item=>item.countryOnly==point.countryOnly&&Math.hypot(item.x-x,item.y-y)<34);
+  if(!cluster){cluster={x,y,count:0,points:[],countryOnly:point.countryOnly};clusters.push(cluster)}
   cluster.x=(cluster.x*cluster.count+x)/(cluster.count+1);cluster.y=(cluster.y*cluster.count+y)/(cluster.count+1);cluster.count++;cluster.points.push(point)
  });
  clusters.forEach(point=>{
   const radius=point.count>1?Math.min(17,10+Math.log2(point.count)):7;
   point.radius=radius;
-  ctx.beginPath();ctx.arc(point.x,point.y,radius,0,Math.PI*2);ctx.fillStyle=point.count>1?"#2786a8":"#176b8d";ctx.fill();ctx.lineWidth=2;ctx.strokeStyle="#fff";ctx.stroke();
-  if(point.count>1){ctx.fillStyle="#fff";ctx.font="600 11px Segoe UI,sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(point.count),point.x,point.y);ctx.textAlign="left";ctx.textBaseline="alphabetic"}
+  const only=point.points[0];
+  if(point.count==1&&only.radius>0&&!only.countryOnly){
+   // The area the database says the address is probably in.
+   const kilometers=40075*Math.cos(only.latitude*Math.PI/180)/geoWorldSize(geoZoom);
+   ctx.beginPath();ctx.arc(point.x,point.y,only.radius/kilometers,0,Math.PI*2);ctx.fillStyle="#176b8d22";ctx.fill();ctx.lineWidth=1;ctx.strokeStyle="#176b8d88";ctx.stroke()
+  }
+  ctx.beginPath();ctx.arc(point.x,point.y,radius,0,Math.PI*2);ctx.fillStyle=point.countryOnly?"#ffffffdd":point.count>1?"#2786a8":"#176b8d";ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=point.countryOnly?"#176b8d":"#fff";if(point.countryOnly)ctx.setLineDash([3,3]);ctx.stroke();ctx.setLineDash([]);
+  if(point.count>1){ctx.fillStyle=point.countryOnly?"#176b8d":"#fff";ctx.font="600 11px Segoe UI,sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(point.count),point.x,point.y);ctx.textAlign="left";ctx.textBaseline="alphabetic"}
  });
  GEO_MARKERS=clusters;
  if(!rows.length)status.textContent="Add IP addresses to this case, then run an Intel Check to look up provider locations.";
@@ -2072,7 +2068,7 @@ function fitGeoLocations(){
 }
 function zoomGeoAt(direction,x,y){
  const canvas=$("gc"),width=canvas.clientWidth,height=canvas.clientHeight,oldCenter=geoProject(geoCenter.lon,geoCenter.lat,geoZoom),focus=geoUnproject(oldCenter.x+x-width/2,oldCenter.y+y-height/2,geoZoom);
- geoZoom=Math.max(GEO_MIN_ZOOM,Math.min(GEO_MAX_ZOOM,geoZoom+Math.sign(direction)));
+ geoZoom=Math.max(geoMinZoom(width,height),Math.min(GEO_MAX_ZOOM,geoZoom+Math.sign(direction)));
  const newFocus=geoProject(focus.lon,focus.lat,geoZoom);geoCenter=geoUnproject(newFocus.x-(x-width/2),newFocus.y-(y-height/2),geoZoom);constrainGeoCenter(width,height);window._drawLocations?.()
 }
 function drawGraphView(mode,graph,events=[],total=0){
@@ -2165,7 +2161,7 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
   mapCanvas.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();geoDrag={x:e.clientX,y:e.clientY,center:geoProject(geoCenter.lon,geoCenter.lat,geoZoom)};mapCanvas.setPointerCapture(e.pointerId);mapCanvas.style.cursor="grabbing"};
   mapCanvas.onpointermove=e=>{const rect=mapCanvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;if(geoDrag){hideTooltip();geoCenter=geoUnproject(geoDrag.center.x-(e.clientX-geoDrag.x),geoDrag.center.y-(e.clientY-geoDrag.y),geoZoom);constrainGeoCenter(mapCanvas.clientWidth,mapCanvas.clientHeight);window._drawLocations();return}
    const marker=[...GEO_MARKERS].reverse().find(item=>Math.hypot(item.x-x,item.y-y)<=item.radius+5);if(!marker){hideTooltip();mapCanvas.style.cursor="grab";return}
-   mapTooltip.textContent=marker.points.map(point=>`${point.ip}\nNetwork owner: ${point.owner||"Not supplied"}`).join("\n\n");mapTooltip.style.display="block";mapTooltip.setAttribute("aria-hidden","false");mapCanvas.style.cursor="pointer";
+   mapTooltip.textContent=marker.points.map(point=>`${point.ip}\n${point.countryOnly?`${point.place||point.code||"Country"} (country only)`:point.place||"Place not supplied"}\nNetwork owner: ${point.owner||"Not supplied"}`).join("\n\n");mapTooltip.style.display="block";mapTooltip.setAttribute("aria-hidden","false");mapCanvas.style.cursor="pointer";
    mapTooltip.style.left=Math.max(8,Math.min(x+12,mapCanvas.clientWidth-mapTooltip.offsetWidth-8))+"px";mapTooltip.style.top=Math.max(8,Math.min(y+12,mapCanvas.clientHeight-mapTooltip.offsetHeight-8))+"px"};
   mapCanvas.onpointerup=e=>{geoDrag=null;hideTooltip();mapCanvas.style.cursor="grab";if(mapCanvas.hasPointerCapture(e.pointerId))mapCanvas.releasePointerCapture(e.pointerId)};
   mapCanvas.onpointerleave=()=>{if(!geoDrag)hideTooltip()};
