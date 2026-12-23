@@ -2671,7 +2671,7 @@ function syncLogSortToggle(){
  const direction=S.desc?"↓":"↑",label=S.desc?"Newest first":"Oldest first";
  $("sort").innerHTML=`<span aria-hidden="true">${direction}</span>`;$("sort").setAttribute("aria-label",label);$("sort").title=`Sort ${label.toLowerCase()}`;
 }
-function qs(extra={}){const p=new URLSearchParams();p.set("repo",activeLogRepoId);if(S.types.size)p.set("types",[...S.types]);if(S.sources.size)p.set("sources",[...S.sources]);
+function qs(extra={}){const p=new URLSearchParams();p.set("repo",activeLogRepoId);if(S.types.size)p.set("types",JSON.stringify([...S.types]));if(S.sources.size)p.set("sources",JSON.stringify([...S.sources]));
  const q=$("q").value.trim();if(q)p.set("q",q);if(S.actors.size)p.set("actor",[...S.actors].join("\n"));if(S.ip.size)p.set("ip",[...S.ip].join("\n"));if(S.event.size)p.set("event",[...S.event].join("\n"));
  const fieldFilters=Object.entries(S.fieldFilters||{}).flatMap(([field,selected])=>(Array.isArray(selected)?selected:[selected]).filter(value=>String(value??"").trim()).map(value=>({field,value})));
  if(fieldFilters.length)p.set("field_filters",JSON.stringify(fieldFilters));
