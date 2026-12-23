@@ -274,6 +274,9 @@ pub struct LogGuide {
     /// Tools the analyst added.
     pub custom: Vec<GuideTool>,
     pub requests: Vec<LogRequest>,
+    /// Suggestions that the analyst marked as not needed. Written and read by `static/log-suggestions.js`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_needed: Vec<String>,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -480,7 +483,7 @@ mod case_metadata_tests {
         assert_eq!(manual.response_mode, "manual");
 
         let archived: Case = serde_json::from_str(
-            r#"{"mode":"investigation","archived":true,"title":"Investigation","response_dismissed_suggestions":{"analysis":["Review authentication logs"]},"report_workflow":{"qa":{"timeline":{"state":"approved","content_hash":"abc","reviewed_at":123,"reviewed_by":"Analyst"}},"finalized_at":456,"finalized_by":"Analyst","finalized_hash":"def"},"log_guide":{"tools":["okta"],"requests":[{"id":"r1","tool":"okta","log":"signins","status":"requested"}]},"kept_duplicates":["tl:a|tl:b"]}"#,
+            r#"{"mode":"investigation","archived":true,"title":"Investigation","response_dismissed_suggestions":{"analysis":["Review authentication logs"]},"report_workflow":{"qa":{"timeline":{"state":"approved","content_hash":"abc","reviewed_at":123,"reviewed_by":"Analyst"}},"finalized_at":456,"finalized_by":"Analyst","finalized_hash":"def"},"log_guide":{"tools":["okta"],"requests":[{"id":"r1","tool":"okta","log":"signins","status":"requested"}],"not_needed":["okta|signins|ip:203.0.113.9"]},"kept_duplicates":["tl:a|tl:b"]}"#,
         )
         .expect("case metadata should deserialize");
         assert!(matches!(archived.mode, CaseMode::Investigation));
@@ -492,6 +495,7 @@ mod case_metadata_tests {
         assert_eq!(archived.report_workflow.finalized_at, Some(456));
         assert_eq!(archived.log_guide.tools, ["okta"]);
         assert_eq!(archived.log_guide.requests[0].status, "requested");
+        assert_eq!(archived.log_guide.not_needed.len(), 1);
         assert_eq!(archived.kept_duplicates, ["tl:a|tl:b"]);
         assert_eq!(
             archived.response_dismissed_suggestions["analysis"],

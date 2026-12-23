@@ -11,6 +11,7 @@ mod integrity;
 mod intel;
 mod library;
 mod lines;
+mod log_coverage;
 mod log_query;
 mod log_sets;
 mod logs;
@@ -39,6 +40,7 @@ use evidence::*;
 use filters::*;
 use graph::*;
 use library::*;
+use log_coverage::*;
 use log_query::*;
 use log_sets::*;
 use logs::*;
@@ -202,6 +204,15 @@ async fn main() {
             }),
         )
         .route(
+            "/log-suggestions.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/log-suggestions.js"),
+                )
+            }),
+        )
+        .route(
             "/duplicates.js",
             get(|| async {
                 (
@@ -304,6 +315,7 @@ async fn main() {
             "/api/cases/:id/time-zones",
             get(list_time_zones).post(set_time_zone),
         )
+        .route("/api/cases/:id/log-coverage", post(log_coverage))
         .route("/api/cases/:id/timeline-marks", get(list_timeline_marks))
         .route("/api/cases/:id/clear", axum::routing::delete(clear))
         .layer(DefaultBodyLimit::max(4 * 1024 * 1024 * 1024))
