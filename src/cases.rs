@@ -8,7 +8,8 @@ pub(crate) async fn list_cases(State(app): State<Shared>) -> Json<serde_json::Va
         let f = |k: &str| d.case.fields.get(k).cloned().unwrap_or_default();
         json!({"id": d.case.id, "title": d.case.title, "mode": d.case.mode, "archived": d.case.archived,
                "status": f("status"), "severity": f("severity"), "district": f("district"), "snow": f("snow"), "reference": f("reference"),
-               "category": d.case.category_label, "owner": f("owner"), "updated": d.case.updated, "events": d.event_count, "has_logs": d.has_logs, "timeline": d.case.timeline.len(), "iocs": d.case.iocs.len(),
+               "category": d.case.category_label, "owner": f("owner"), "updated": d.case.updated, "events": d.event_count, "has_logs": d.has_logs,
+               "log_sets": d.repositories.iter().filter(|repository| repository.has_logs).count(), "timeline": d.case.timeline.len(), "iocs": d.case.iocs.len(),
                "conflict_copies": sync::conflict_copies(&d.folder)})
     }).collect();
     v.sort_by_key(|x| std::cmp::Reverse(x["updated"].as_i64()));

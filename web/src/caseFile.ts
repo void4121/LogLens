@@ -103,6 +103,13 @@ function author(file: CaseFile): string {
 export const addNote = (caseId: string, text: string) =>
   changeCase(caseId, file => ({ notes_log: [...file.notes_log, { id: newId(), ts: Date.now(), by: author(file), text }] }));
 
+/** Any note on the indicator goes with it, so the caller asks first when there is one. */
+export const iocNote = (file: CaseFile | null, kind: string, value: string) =>
+  file?.iocs.find(ioc => ioc.kind === kind && same(ioc.value, value))?.note ?? "";
+
+export const removeIoc = (caseId: string, kind: string, value: string) =>
+  changeCase(caseId, file => ({ iocs: file.iocs.filter(ioc => ioc.kind !== kind || !same(ioc.value, value)) }));
+
 export const hasIoc = (file: CaseFile | null, kind: string, value: string) =>
   file?.iocs.some(ioc => ioc.kind === kind && same(ioc.value, value)) ?? false;
 
