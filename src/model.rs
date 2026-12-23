@@ -358,6 +358,8 @@ pub(crate) struct App {
     pub(crate) geolocation: RwLock<geolocation::DatabaseState>,
     /// Held while the Knowledge Base file is compared and replaced.
     pub(crate) knowledge_write: Mutex<()>,
+    /// Held while the playbooks or IOC Registry file is checked and replaced.
+    pub(crate) settings_write: Mutex<()>,
     pub(crate) event_databases: EventDatabases,
 }
 pub(crate) type Shared = Arc<App>;
