@@ -236,7 +236,7 @@ fn supported(kind: &str, value: &str) -> bool {
         "ip" => value.parse::<IpAddr>().is_ok_and(is_public_ip),
         "domain" => {
             let domain = value.trim_end_matches('.');
-            !domain.is_empty()
+            is_public_host(domain)
                 && domain.len() <= 253
                 && domain.split('.').all(|label| {
                     !label.is_empty()
@@ -250,7 +250,7 @@ fn supported(kind: &str, value: &str) -> bool {
         }
         "url" => reqwest::Url::parse(value).is_ok_and(|url| {
             matches!(url.scheme(), "http" | "https")
-                && !url.host_str().unwrap_or_default().is_empty()
+                && is_public_host(url.host_str().unwrap_or_default())
                 && url.username().is_empty()
                 && url.password().is_none()
         }),
@@ -261,7 +261,45 @@ fn supported(kind: &str, value: &str) -> bool {
     }
 }
 
+/// Internal names must never reach a provider: they reveal the network and return nothing useful.
+/// A private domain under a public suffix (`dc01.corp.example.com`) can't be told apart here.
+fn is_public_host(host: &str) -> bool {
+    const INTERNAL_SUFFIXES: [&str; 13] = [
+        "local",
+        "localhost",
+        "localdomain",
+        "internal",
+        "intranet",
+        "lan",
+        "home",
+        "corp",
+        "private",
+        "home.arpa",
+        "test",
+        "invalid",
+        "example",
+    ];
+    let host = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return is_public_ip(ip);
+    }
+    host.contains('.')
+        && !INTERNAL_SUFFIXES.iter().any(|suffix| {
+            host.strip_suffix(suffix)
+                .is_some_and(|rest| rest.ends_with('.'))
+        })
+}
+
 pub(crate) fn is_public_ip(ip: IpAddr) -> bool {
+    // `::ffff:10.0.0.5` is the same machine as `10.0.0.5`, so it follows the IPv4 rules.
+    let ip = match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, IpAddr::V4),
+        v4 => v4,
+    };
     match ip {
         IpAddr::V4(ip) => {
             let octets = ip.octets();
@@ -276,7 +314,7 @@ pub(crate) fn is_public_ip(ip: IpAddr) -> bool {
                 || (octets[0] == 100 && (64..=127).contains(&octets[1]))
                 || (octets[0] == 192 && octets[1] == 0 && octets[2] == 0)
                 || (octets[0] == 192 && octets[1] == 88 && octets[2] == 99)
-                || (octets[0] == 198 && matches!(octets[1], 18 | 19 | 51))
+                || (octets[0] == 198 && matches!(octets[1], 18 | 19))
                 || (octets[0] == 203 && octets[1] == 0 && octets[2] == 113)
                 || octets[0] >= 240)
         }
@@ -287,10 +325,7 @@ pub(crate) fn is_public_ip(ip: IpAddr) -> bool {
                 || ip.is_multicast()
                 || (s[0] & 0xfe00) == 0xfc00
                 || (s[0] & 0xffc0) == 0xfe80
-                || (s[0] == 0x2001 && s[1] == 0x0db8)
-                || ip
-                    .to_ipv4_mapped()
-                    .is_some_and(|v4| is_public_ip(v4.into())))
+                || (s[0] == 0x2001 && s[1] == 0x0db8))
         }
     }
 }
@@ -726,6 +761,8 @@ pub async fn check(settings: &Settings, indicators: &[(String, String)]) -> Vec<
                     verdict: "Skipped".into(),
                     summary: if kind == "ip" {
                         "IP must be a valid public IPv4 or IPv6 address".into()
+                    } else if matches!(kind.as_str(), "domain" | "url") {
+                        "Not sent: internal or invalid address".into()
                     } else {
                         format!("unsupported or invalid indicator type: {kind}")
                     },
@@ -936,6 +973,41 @@ mod tests {
         assert!(!supported("ip", "10.0.0.1"));
         assert!(!supported("ip", "not-an-ip"));
         assert!(supported("ip", "8.8.8.8"));
+    }
+
+    #[test]
+    fn ipv4_mapped_addresses_follow_the_ipv4_rules() {
+        assert!(!supported("ip", "::ffff:192.168.1.10"));
+        assert!(!supported("ip", "::ffff:10.0.0.5"));
+        assert!(supported("ip", "::ffff:8.8.8.8"));
+        assert!(!supported("ip", "198.51.100.7"));
+        assert!(supported("ip", "198.51.44.7"));
+    }
+
+    #[test]
+    fn internal_names_and_urls_are_never_sent() {
+        for name in [
+            "fileserver01",
+            "dc01.corp.local",
+            "Intranet.LOCAL.",
+            "nas.home.arpa",
+            "10.0.0.5",
+        ] {
+            assert!(!supported("domain", name), "{name}");
+        }
+        for url in [
+            "http://10.0.0.5/admin",
+            "http://[::1]/",
+            "http://[::ffff:10.0.0.5]/",
+            "http://0x0a000005/",
+            "http://fileserver01/share",
+            "https://wiki.corp.local/page",
+        ] {
+            assert!(!supported("url", url), "{url}");
+        }
+        assert!(supported("domain", "notlocal.com"));
+        assert!(supported("url", "http://8.8.8.8/a"));
+        assert!(supported("url", "http://[2606:4700:4700::1111]/"));
     }
 
     #[test]

@@ -145,6 +145,14 @@ pub(crate) fn read_case_package(bytes: &[u8]) -> Result<(CasePackage, Vec<Vec<u8
         }];
         package.version = CASE_PACKAGE_VERSION;
     }
+    if !package
+        .case
+        .links
+        .iter()
+        .all(|link| valid_case_id(&link.id))
+    {
+        return Err("Case package contains an invalid linked case ID.".into());
+    }
     let mut repo_ids = HashSet::new();
     if package.repositories.is_empty() || package.repositories.len() > 100 {
         return Err("Case package has an invalid number of log repositories.".into());
@@ -532,6 +540,24 @@ mod case_package_tests {
         assert!(
             matches!(read_case_package(&bytes), Err(error) if error.contains("SHA-256 integrity check"))
         );
+    }
+
+    #[test]
+    fn case_package_rejects_linked_case_ids_that_are_not_ids() {
+        let mut package = package_with_evidence(b"", String::new());
+        package.case.evidence.clear();
+        package.case.links = vec![Link {
+            id: "\"><img src=x onerror=alert(1)>".into(),
+            note: String::new(),
+        }];
+
+        assert!(matches!(
+            read_case_package(&package_bytes(&package, &[])),
+            Err(error) if error.contains("linked case ID")
+        ));
+
+        package.case.links[0].id = "c1797999053058-import-0".into();
+        assert!(read_case_package(&package_bytes(&package, &[])).is_ok());
     }
 
     #[test]

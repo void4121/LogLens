@@ -52,6 +52,14 @@ use std::{
 use storage::*;
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
+const PAGE_HEADERS: [(header::HeaderName, &str); 2] = [
+    (
+        header::CONTENT_SECURITY_POLICY,
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    ),
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+];
+
 #[tokio::main]
 async fn main() {
     let port: u16 = std::env::var("LOGLENS_PORT")
@@ -97,12 +105,13 @@ async fn main() {
         intel: RwLock::new(intel_settings),
         geolocation: RwLock::new(geolocation_database),
         knowledge_write: Mutex::new(()),
+        settings_write: Mutex::new(()),
         event_databases,
     });
     let router = Router::new()
         .route(
             "/",
-            get(|| async { Html(include_str!("../static/index.html")) }),
+            get(|| async { (PAGE_HEADERS, Html(include_str!("../static/index.html"))) }),
         )
         .route(
             "/favicon.ico",
@@ -124,7 +133,7 @@ async fn main() {
         )
         .route(
             "/next",
-            get(|| async { Html(include_str!("../web/dist/index.html")) }),
+            get(|| async { (PAGE_HEADERS, Html(include_str!("../web/dist/index.html"))) }),
         )
         .route(
             "/next/app.js",
