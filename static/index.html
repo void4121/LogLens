@@ -29,8 +29,8 @@ nav.tabs{display:flex;gap:2px;padding:0 12px;background:var(--pan);border-bottom
 nav.tabs a{padding:11px 14px;color:var(--mut);border-bottom:2px solid transparent;transition:color .12s,border-color .12s}nav.tabs a.on{color:var(--tx);border-color:var(--acc)}
 .case-transfer-nav{margin:5px 0 5px auto;padding:5px 9px;font-size:12px;white-space:nowrap}.overview-case-actions{display:flex;justify-content:flex-end;margin:0 0 10px}.overview-case-actions button{white-space:nowrap}
 #panes{flex:1;min-height:0;overflow:auto;position:relative}#panes.report-scroll-layout{overflow:hidden}#v-cases{flex:1;min-height:0;overflow:auto}.pane{display:none;padding:18px 22px;max-width:1100px}.pane.on{display:block}
-#p-overview.on,#p-tasks.on,#p-timeline.on,#p-guide.on{margin:0 auto}
-body[data-layout="wide"] #p-overview.on,body[data-layout="wide"] #p-tasks.on,body[data-layout="wide"] #p-guide.on,body[data-layout="wide"] #p-timeline.on,body[data-layout="wide"] #p-report.on,body[data-layout="wide"] #p-iocs.on,body[data-layout="wide"] .global-page,body[data-layout="wide"] .settings-content{max-width:none}
+#p-overview.on,#p-tasks.on,#p-timeline.on{margin:0 auto}
+body[data-layout="wide"] #p-overview.on,body[data-layout="wide"] #p-tasks.on,body[data-layout="wide"] #p-timeline.on,body[data-layout="wide"] #p-report.on,body[data-layout="wide"] #p-iocs.on,body[data-layout="wide"] .global-page,body[data-layout="wide"] .settings-content{max-width:none}
 #p-logs.on{display:grid;grid-template-columns:290px minmax(0,1fr);grid-template-rows:minmax(0,1fr);padding:0;max-width:none;position:absolute;inset:0;overflow:clip}
 #p-logs .lmain{height:100%;min-height:0;overflow:hidden}
 #p-logs .tbl{flex:1;min-height:0;overflow:auto}
@@ -380,7 +380,10 @@ header,#v-cases,#v-play,#v-config,#v-case{position:relative;z-index:1}
  #p-logs .page-footer-actions button{padding:5px 7px;font-size:11px}
 }
 #p-evidence.on{max-width:none;width:100%;min-height:100%}
-.guide-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:16px}.guide-heading h2{margin:14px 0 0;font-size:21px}#log-guide-open{margin-left:auto}.guide-heading p{margin:6px 0 0}
+#log-guide-open{margin-left:auto}
+dialog#guide-dialog{width:min(1120px,96vw);height:92vh;max-height:92vh;padding:0;overflow:hidden;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-md)}dialog#guide-dialog[open]{display:flex;flex-direction:column}dialog#guide-dialog::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}
+#guide-content{flex:1;min-height:0;overflow:auto;padding:18px 22px}
+.guide-heading{display:flex;align-items:center;gap:18px;flex:none;padding:16px 22px;background:var(--pan);border-bottom:1px solid var(--line)}.guide-heading>div:first-child{flex:1;min-width:0}.guide-heading p{margin:4px 0 0}
 .guide-counts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 .guide-card{margin:0 0 14px;padding:16px 18px;background:var(--pan);border:1px solid var(--line-soft);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)}.guide-card h3{margin:0 0 4px}.guide-card>p{margin:4px 0 10px}
 .guide-tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px;margin:10px 0}.guide-tools label{display:flex;align-items:center;gap:9px;padding:5px 0;cursor:pointer}
@@ -392,7 +395,7 @@ header,#v-cases,#v-play,#v-config,#v-case{position:relative;z-index:1}
 .guide-request label{display:block;color:var(--mut);font-size:12px;font-weight:600}.guide-request :is(input,select){margin:3px 0 0;padding:7px 9px;font-weight:400}.guide-request>.x{border:0;background:transparent;box-shadow:none;font-size:18px}
 .guide-add{display:grid;gap:9px;max-width:560px;margin-top:10px}.guide-add textarea{min-height:76px}.guide-add button{justify-self:start}
 @media(max-width:980px){.guide-request{grid-template-columns:1fr 1fr}.guide-request>label:first-child{grid-column:1/-1}}
-@media(max-width:600px){.guide-heading,.guide-log-top{display:block}.guide-counts{justify-content:flex-start;margin-top:8px}.guide-log-top button{margin-top:8px}}
+@media(max-width:700px){.guide-heading{padding:12px 14px}.guide-counts,#guide-intro{display:none}#guide-content{padding:12px}.guide-log-top{display:block}.guide-log-top button{margin-top:8px}}
 .evidence-table-wrap{width:100%;min-width:0;overflow-x:auto}
 .evidence-table{width:100%;min-width:900px;table-layout:fixed}
 .evidence-table th,.evidence-table td{overflow-wrap:anywhere;vertical-align:top}
@@ -549,7 +552,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
     <div class="bar"><button type="button" id="log-sidebar-open" aria-controls="log-sidebar" aria-expanded="true">Log data</button>
     <label class="sub" for="time-range">Time range</label><select id="time-range" class="log-range-select" aria-label="Time range">
      <option value="all" selected>All time</option><option value="last1h">Last hour</option><option value="last24h">Last 24 hours</option><option value="last7d">Last 7 days</option><option value="last30d">Last 30 days</option><option value="last90d">Last 90 days</option><option value="last6m">Last 6 months</option><option value="last12m">Last 12 months</option><option value="custom">Custom range</option>
-    </select><div id="custom-time-range" class="log-custom-range" hidden><label class="sub" for="from">From</label><input type="datetime-local" step="1" id="from" title="Start time in the selected display timezone"><label class="sub" for="to">To</label><input type="datetime-local" step="1" id="to" title="End time in the selected display timezone"></div><button type="button" id="chart-toggle" class="log-icon-button" aria-controls="chart" aria-expanded="true" title="Hide timeline chart" aria-label="Hide timeline chart"></button><button type="button" id="log-guide-open" title="See which logs to pull, and track what you asked for">Log guide</button></div>
+    </select><div id="custom-time-range" class="log-custom-range" hidden><label class="sub" for="from">From</label><input type="datetime-local" step="1" id="from" title="Start time in the selected display timezone"><label class="sub" for="to">To</label><input type="datetime-local" step="1" id="to" title="End time in the selected display timezone"></div><button type="button" id="chart-toggle" class="log-icon-button" aria-controls="chart" aria-expanded="true" title="Hide timeline chart" aria-label="Hide timeline chart"></button><button type="button" id="log-guide-open" aria-haspopup="dialog" aria-controls="guide-dialog" title="See which logs to pull, and track what you asked for">Log guide</button></div>
      <div id="chart" role="img" aria-label="Timeline of log events"></div>
     <section class="log-filter-summary" aria-label="Log search controls">
      <div class="log-search-row"><input type="search" id="q" placeholder="Search every field" aria-label="Search every field"><button type="button" id="log-search-button" title="Search logs">Search</button><span class="log-filter-count" id="log-filter-count"></span><button type="button" id="log-clear-all" title="Clear search and filters">Clear filters</button></div>
@@ -573,9 +576,10 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
    </aside>
   </section>
   <section class="pane" id="p-iocs"></section>
-  <section class="pane" id="p-tasks"></section><section class="pane" id="p-guide"></section><section class="pane" id="p-graph"></section><section class="pane" id="p-evidence"></section>
+  <section class="pane" id="p-tasks"></section><section class="pane" id="p-graph"></section><section class="pane" id="p-evidence"></section>
  </div>
 </div>
+<dialog id="guide-dialog" aria-labelledby="guide-title"><div class="guide-heading"><div><h1 id="guide-title">Log guide</h1><p class="sub" id="guide-intro"></p></div><div class="guide-counts" id="guide-counts"></div><button type="button" id="guide-close">Close</button></div><div id="guide-content"></div></dialog>
 <dialog id="case-notes-dialog" aria-labelledby="case-notes-title">
  <div style="display:flex;align-items:center;gap:8px"><h1 id="case-notes-title" style="margin-right:auto">Investigator notes</h1><button type="button" id="case-notes-close">Close</button></div>
  <div id="notes-content"></div>
@@ -902,7 +906,7 @@ function updateHeaderNavigation(hash){
  $("nav-ioc").setAttribute("aria-current",current=="#/ioc-registry"?"page":"false");
 }
 let shownHash=location.hash||"#/";
-async function route(){const hash=location.hash||"#/";updateHeaderNavigation(hash);rememberRepoLogState();
+async function route(){const hash=location.hash||"#/";$("guide-dialog").close();updateHeaderNavigation(hash);rememberRepoLogState();
  try{await flush()}catch(error){
   // Without a way out, a case that can't be saved, such as a deleted one, would trap the analyst here.
   if(!confirm(`Your latest changes to "${C.title||"this case"}" could not be saved: ${error.message}\n\nLeave without them? Choose Cancel to stay here and copy anything you need.`)){
@@ -920,7 +924,7 @@ async function route(){const hash=location.hash||"#/";updateHeaderNavigation(has
  pendingTimelineEventId=hashParams.get("event")||null;
  if(m[1]!==CID){const r=await api("/cases/"+m[1]);if(!r.ok){location.hash="#/";return}adoptCase(await r.json(),revisionOf(r));CID=m[1];S=newS();D=null;logLoadSignature="";logRepos=[];logReposCaseId="";activeLogRepoId="default";colors={};useCaseLookups();selectedEventIndex=-1;timelineQuery="";timelineSourceFilter="all";iocSearch="";iocKindFilter="all";logExclusionsOpen=false;logSidebarOpen=false;$("upmsg").innerHTML="";
   ["q","include-patterns","exclude-patterns","from","to"].forEach(id=>$(id).value="");}
- const legacyNotes=m[2]=="notes";TAB=m[2]=="guide"||TABS.some(t=>t[0]==m[2])?m[2]:"overview";
+ const legacyNotes=m[2]=="notes";TAB=TABS.some(t=>t[0]==m[2])?m[2]:"overview";
  if(["logs","graph","timeline"].includes(TAB))await ensureLogRepositories(CID,hashParams.get("repo"));
  showCase();syncLogPanelResizeHandles();if(legacyNotes)openCaseNotes()}
 function defaultLogTimeWindow(){return{from:null,to:null,timeRange:"all"}}
@@ -1009,11 +1013,11 @@ $("newt").onkeydown=event=>{if(event.key=="Enter")$("mgo").click()};
 document.addEventListener("keydown",event=>{if(event.key=="Escape")$("modal").classList.add("hide")});
 function showCase(){C.iocs=C.iocs||[];C.entities=C.entities||[];C.iocs.forEach(ioc=>{if(!Array.isArray(ioc.source_entities))ioc.source_entities=[]});$("panes").classList.remove("report-scroll-layout");$("p-report").classList.remove("report-full-mode");$("v-cases").classList.add("hide");$("v-play").classList.add("hide");$("v-config").classList.add("hide");$("v-case").classList.remove("hide");if(TAB!="logs"){closeDetail();logExclusionsOpen=false;logSidebarOpen=false}syncLogExclusionDrawer();["ctitle","saved"].forEach(i=>$(i).classList.remove("hide"));
  $("ctitle").value=C.title;
- $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" class="${k==(TAB=="guide"?"logs":TAB)?"on":""}">${l}</a>`).join("")+`<button type="button" id="case-notes-open" class="case-notes-nav" title="Open investigator notes" aria-label="Open investigator notes"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8.5 12h7M8.5 16h7"/></svg></button>`;
+ $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" class="${k==TAB?"on":""}">${l}</a>`).join("")+`<button type="button" id="case-notes-open" class="case-notes-nav" title="Open investigator notes" aria-label="Open investigator notes"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8.5 12h7M8.5 16h7"/></svg></button>`;
  $("case-notes-open").onclick=openCaseNotes;
  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id=="p-"+TAB));
  if(TAB=="logs"&&window._pq){$("q").value=window._pq;window._pq=null}
- ({overview:rOverview,report:rReport,tasks:rTasks,timeline:rTimeline,guide:rGuide,logs:load,iocs:rIocs,graph:rGraph,evidence:rEvidence})[TAB]()}
+ ({overview:rOverview,report:rReport,tasks:rTasks,timeline:rTimeline,logs:load,iocs:rIocs,graph:rGraph,evidence:rEvidence})[TAB]()}
 $("ctitle").oninput=e=>{C.title=e.target.value;dirty();if(TAB=="report")refreshReportEditor()};
 
 /* ---------- working on a case at the same time as someone else ---------- */
@@ -1060,6 +1064,7 @@ function redrawCase(){
  const active=document.activeElement,focus=active?.id?{id:active.id,start:active.selectionStart,end:active.selectionEnd}:null;
  if(!["logs","graph"].includes(TAB))showCase();else $("ctitle").value=C.title;
  if($("case-notes-dialog").open)rNotes();
+ if($("guide-dialog").open)rGuide();
  for(const [id,value] of drafts){const field=$(id);if(field&&!field.value)field.value=value}
  if(focus&&$(focus.id)){const field=$(focus.id);field.focus();try{if(focus.start!=null)field.setSelectionRange(focus.start,focus.end)}catch(error){/* not a text field */}}
 }
@@ -1559,15 +1564,18 @@ function rTasks(){const T=C.checklist,n=T.filter(k=>k.done).length,today=new Dat
  $("tpb").onclick=()=>{const d=CATS[C.category||"phishing"]||CATS.other,have=new Set(T.map(t=>t.text));let a=0;(d.checklist||[]).forEach(t=>{if(!have.has(t.text)){T.push({...t,done:false});a++}});toast(a+" task(s) added");dirty();rTasks()}}
 
 /* ---------- log guide ---------- */
-/* Opened from the Logs tab, which keeps its filters while the guide is showing. */
-$("log-guide-open").onclick=()=>{location.hash=caseHref(CID)+"/guide"};
+function openLogGuide(){rGuide();$("guide-dialog").showModal()}
+$("log-guide-open").onclick=openLogGuide;
+$("guide-close").onclick=()=>$("guide-dialog").close();
 /* Tools the analyst added are kept in the browser too, so that they are offered in other cases. */
 const GUIDE_TOOLS_KEY="ll-log-guide-tools";
 function savedGuideTools(){try{const saved=JSON.parse(localStorage.getItem(GUIDE_TOOLS_KEY)||"[]");return Array.isArray(saved)?saved.filter(tool=>tool&&typeof tool.id=="string"&&typeof tool.name=="string"&&Array.isArray(tool.logs)):[]}catch(error){return[]}}
 function saveGuideTools(change){try{localStorage.setItem(GUIDE_TOOLS_KEY,JSON.stringify(change(savedGuideTools())))}catch(error){toast("Could not keep this tool for other cases: "+error.message)}}
 const openGuideDetails=new Set();
+/* Text for a tool that is not added or saved yet. Requests are saved as they are typed. */
+const guideDrafts=new Map(),guideDraftKey=field=>`${CID}:${field}`;
 function guideRequestMarkup(request){
- const id=esc(request.id),field=(key,label,type)=>`<label>${label}<input type="${type}" autocomplete="off" data-guide-field="${key}" value="${esc(request[key]||"")}"></label>`;
+ const id=esc(request.id),field=(key,label,type)=>`<label>${label}<input type="${type}" autocomplete="off" id="guide-${id}-${key}" data-guide-field="${key}" value="${esc(request[key]||"")}"></label>`;
  return `<div class="guide-request" data-guide-request="${id}" data-status="${esc(request.status)}">${field("targets","Who","text")}${field("from","From","date")}${field("to","To","date")}<label>Status<select data-guide-field="status">${REQUEST_STATES.map(([value,label])=>`<option value="${value}" ${request.status==value?"selected":""}>${label}</option>`).join("")}</select></label>${field("note","Note","text")}<button type="button" class="x" data-guide-remove title="Remove this request" aria-label="Remove this request">×</button></div>`
 }
 const guideLink=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
@@ -1582,43 +1590,50 @@ function guideSectionMarkup({tool,suggested,others,loose},category){
  return `<section class="guide-card"><h3>${esc(tool.name)}</h3>
   ${tool.keeps?`<p class="guide-keeps"><b>How long it is kept:</b> ${esc(tool.keeps)}</p>`:""}${tool.unconfirmed?`<p class="guide-unconfirmed">${esc(tool.unconfirmed)}</p>`:""}
   ${tool.steps?guideDetails(tool.id+":steps","How to export",`<ol>${tool.steps.map(step=>`<li>${esc(step)}</li>`).join("")}</ol><p>${guideLink(tool.docs,"Official documentation")}</p>`):""}
-  ${tool.custom?guideDetails(tool.id+":edit","Edit this tool",`<div class="guide-add"><label class="f">Logs to pull, one per line<textarea data-guide-edit="${esc(tool.id)}">${esc(tool.logs.map(log=>log.title).join("\n"))}</textarea></label><button type="button" data-guide-save="${esc(tool.id)}">Save</button><button type="button" data-guide-delete="${esc(tool.id)}">Remove tool</button></div>`):""}
+  ${tool.custom?guideDetails(tool.id+":edit","Edit this tool",`<div class="guide-add"><label class="f">Logs to pull, one per line<textarea data-guide-draft="${esc(tool.id)}">${esc(tool.logs.map(log=>log.title).join("\n"))}</textarea></label><button type="button" data-guide-save="${esc(tool.id)}">Save</button><button type="button" data-guide-delete="${esc(tool.id)}">Remove tool</button></div>`):""}
   ${logs(suggested)}${logs(asked)}${loose.map(request=>`<div class="guide-log"><b>${esc(request.title)}</b>${guideRequestMarkup(request)}</div>`).join("")}
   ${rest.length?guideDetails(tool.id+":others",suggested.length?`Not usually needed for ${category} (${rest.length})`:`Show its logs (${rest.length})`,logs(rest)):""}</section>`
 }
 function rGuide(){
- const pane=$("p-guide"),guide=C.log_guide=C.log_guide||{};for(const key of ["tools","custom","requests"])guide[key]=guide[key]||[];
- const offered=[...guide.custom,...savedGuideTools().filter(tool=>!guide.custom.some(own=>own.id==tool.id))],category=C.category||"phishing",label=C.category_label||CATS[category]?.label||"this incident type";
- const {first,more}=guideTools(offered),{needed,extra,lost}=guideSections(guide,category);
- const choices=list=>`<div class="guide-tools">${list.map(tool=>`<label><input type="checkbox" data-guide-choose="${esc(tool.id)}" ${guide.tools.includes(tool.id)?"checked":""}> ${esc(tool.name)}</label>`).join("")}</div>`;
- const count=status=>guide.requests.filter(request=>request.status==status).length;
- pane.innerHTML=`<div class="guide-heading"><div><button type="button" id="guide-close">← Back to events</button><h2>Log guide</h2><p class="sub">What to pull, who for and which dates. Suggestions follow the incident type: ${esc(label)}.</p></div><div class="guide-counts">${REQUEST_STATES.map(([status,name])=>`<span class="pill">${count(status)} ${name.toLowerCase()}</span>`).join("")}</div></div>
- <section class="guide-card"><h3>Tools this customer uses</h3><p class="sub">Tick each one to see its logs.</p>${choices(first)}
+ /* Combining a coworker's changes replaces the case, so what is clicked later must look the guide up again. */
+ const pane=$("guide-content"),guide=()=>C.log_guide,scroll=pane.scrollTop;
+ C.log_guide=C.log_guide||{};for(const key of ["tools","custom","requests"])guide()[key]=guide()[key]||[];
+ const offered=[...guide().custom,...savedGuideTools().filter(tool=>!guide().custom.some(own=>own.id==tool.id))],category=C.category||"phishing",label=C.category_label||CATS[category]?.label||"this incident type";
+ const {first,more}=guideTools(offered),{needed,extra,lost}=guideSections(guide(),category);
+ const choices=list=>`<div class="guide-tools">${list.map(tool=>`<label><input type="checkbox" data-guide-choose="${esc(tool.id)}" ${guide().tools.includes(tool.id)?"checked":""}> ${esc(tool.name)}</label>`).join("")}</div>`;
+ $("guide-intro").textContent=`What to pull, who for and which dates. Suggestions follow the incident type: ${label}.`;
+ $("guide-counts").innerHTML=REQUEST_STATES.map(([status,name])=>`<span class="pill">${guide().requests.filter(request=>request.status==status).length} ${name.toLowerCase()}</span>`).join("");
+ pane.innerHTML=`<section class="guide-card"><h3>Tools this customer uses</h3><p class="sub">Tick each one to see its logs.</p>${choices(first)}
   ${more.length?guideDetails("more","More tools",choices(more)):""}
-  ${guideDetails("add","Add another tool",`<div class="guide-add"><label class="f">Name<input type="text" id="guide-new-name" autocomplete="off"></label><label class="f">Logs to pull, one per line<textarea id="guide-new-logs"></textarea></label><button type="button" id="guide-new-add">Add tool</button></div>`)}</section>
+  ${guideDetails("add","Add another tool",`<div class="guide-add"><label class="f">Name<input type="text" id="guide-new-name" data-guide-draft="name" autocomplete="off"></label><label class="f">Logs to pull, one per line<textarea id="guide-new-logs" data-guide-draft="logs"></textarea></label><button type="button" id="guide-new-add">Add tool</button><span class="over" id="guide-new-status" role="status"></span></div>`)}</section>
  ${needed.map(section=>guideSectionMarkup(section,label)).join("")}
  ${extra.length?`<h3>Not usually needed for ${esc(label)}</h3>`+extra.map(section=>guideSectionMarkup(section,label)).join(""):""}
  ${lost.length?`<section class="guide-card"><h3>Other requests</h3>${lost.map(request=>`<div class="guide-log"><b>${esc(request.title)}</b>${guideRequestMarkup(request)}</div>`).join("")}</section>`:""}`;
- $("guide-close").onclick=()=>{location.hash=caseHref(CID)+"/logs"};
  const change=()=>{dirty();rGuide()},each=(selector,action)=>pane.querySelectorAll(selector).forEach(action);
+ each("[data-guide-draft]",field=>{const key=guideDraftKey(field.dataset.guideDraft);if(guideDrafts.has(key))field.value=guideDrafts.get(key);field.oninput=()=>guideDrafts.set(key,field.value)});
+ pane.scrollTop=scroll;
  each("[data-guide-details]",details=>details.ontoggle=()=>{if(details.open)openGuideDetails.add(details.dataset.guideDetails);else openGuideDetails.delete(details.dataset.guideDetails)});
  each("[data-guide-choose]",box=>box.onchange=()=>{const id=box.dataset.guideChoose;
-  if(box.checked){guide.tools.push(id);const own=offered.find(tool=>tool.id==id);if(own&&!guide.custom.includes(own))guide.custom.push(own)}else guide.tools=guide.tools.filter(tool=>tool!=id);
+  if(box.checked){guide().tools.push(id);const own=offered.find(tool=>tool.id==id);if(own&&!guide().custom.some(tool=>tool.id==id))guide().custom.push(own)}else guide().tools=guide().tools.filter(tool=>tool!=id);
   change();pane.querySelector(`[data-guide-choose="${CSS.escape(id)}"]`)?.focus()});
  each("[data-guide-ask]",button=>button.onclick=()=>{
-  const row=button.closest("[data-guide-log]"),tool=guideTools(guide.custom),entry=[...tool.first,...tool.more].find(tool=>tool.id==row.dataset.guideTool),log=entry.logs.find(log=>log.id==row.dataset.guideLog),id=uid();
-  guide.requests.push({id,tool:entry.id,log:log.id,title:`${entry.name}: ${log.title}`,targets:suggestedTargets(log.who,C.fields,C.iocs),...suggestedDates(C.fields,log.days,isoLocal(Date.now()).slice(0,10)),status:"todo",note:""});
-  change();pane.querySelector(`[data-guide-request="${id}"] input`)?.focus()});
- each("[data-guide-request]",row=>{const request=guide.requests.find(request=>request.id==row.dataset.guideRequest);
-  row.querySelectorAll("[data-guide-field]").forEach(field=>field.oninput=()=>{request[field.dataset.guideField]=field.value;if(field.tagName!="SELECT"){dirty();return}change();pane.querySelector(`[data-guide-request="${CSS.escape(request.id)}"] select`)?.focus()});
-  row.querySelector("[data-guide-remove]").onclick=()=>{guide.requests=guide.requests.filter(other=>other!==request);change()}});
- each("[data-guide-save]",button=>button.onclick=()=>{const own=guide.custom.find(tool=>tool.id==button.dataset.guideSave);own.logs=guideLines(pane.querySelector(`[data-guide-edit="${CSS.escape(own.id)}"]`).value);saveGuideTools(saved=>[...saved.filter(tool=>tool.id!=own.id),own]);change();toast("Saved")});
+  const row=button.closest("[data-guide-log]"),tools=guideTools(guide().custom),tool=[...tools.first,...tools.more].find(tool=>tool.id==row.dataset.guideTool),log=tool?.logs.find(log=>log.id==row.dataset.guideLog),id=uid();
+  if(!log){rGuide();return}
+  guide().requests.push({id,tool:tool.id,log:log.id,title:`${tool.name}: ${log.title}`,targets:suggestedTargets(log.who,C.fields,C.iocs),...suggestedDates(C.fields,log.days,isoLocal(Date.now()).slice(0,10)),status:"todo",note:""});
+  change();$(`guide-${id}-targets`).focus()});
+ each("[data-guide-request]",row=>{const id=row.dataset.guideRequest;
+  row.querySelectorAll("[data-guide-field]").forEach(field=>field.oninput=()=>{const request=guide().requests.find(request=>request.id==id);if(!request){rGuide();return}
+   request[field.dataset.guideField]=field.value;if(field.tagName!="SELECT"){dirty();return}change();pane.querySelector(`[data-guide-request="${CSS.escape(id)}"] select`)?.focus()});
+  row.querySelector("[data-guide-remove]").onclick=()=>{guide().requests=guide().requests.filter(request=>request.id!=id);change()}});
+ each("[data-guide-save]",button=>button.onclick=()=>{const id=button.dataset.guideSave,own=guide().custom.find(tool=>tool.id==id);if(!own){rGuide();return}
+  own.logs=guideLines(pane.querySelector(`[data-guide-draft="${CSS.escape(id)}"]`).value);guideDrafts.delete(guideDraftKey(id));openGuideDetails.delete(id+":edit");saveGuideTools(saved=>[...saved.filter(tool=>tool.id!=id),own]);change()});
  each("[data-guide-delete]",button=>button.onclick=()=>{const id=button.dataset.guideDelete;
   if(!confirm("Remove this tool from this case and stop offering it in other cases? Its requests in this case are kept."))return;
-  guide.custom=guide.custom.filter(tool=>tool.id!=id);guide.tools=guide.tools.filter(tool=>tool!=id);saveGuideTools(saved=>saved.filter(tool=>tool.id!=id));change()});
+  guide().custom=guide().custom.filter(tool=>tool.id!=id);guide().tools=guide().tools.filter(tool=>tool!=id);guideDrafts.delete(guideDraftKey(id));saveGuideTools(saved=>saved.filter(tool=>tool.id!=id));change()});
  $("guide-new-add").onclick=()=>{const name=$("guide-new-name").value.trim(),logs=guideLines($("guide-new-logs").value);
-  if(!name||!logs.length){toast(name?"Enter at least one log to pull.":"Enter the tool's name.");return}
-  const tool={id:"custom-"+uid(),name,logs};guide.custom.push(tool);guide.tools.push(tool.id);saveGuideTools(saved=>[...saved,tool]);openGuideDetails.delete("add");change()}
+  if(!name||!logs.length){$("guide-new-status").textContent=name?"Enter at least one log to pull.":"Enter the tool's name.";return}
+  const tool={id:"custom-"+uid(),name,logs};guide().custom.push(tool);guide().tools.push(tool.id);saveGuideTools(saved=>[...saved,tool]);
+  guideDrafts.delete(guideDraftKey("name"));guideDrafts.delete(guideDraftKey("logs"));openGuideDetails.delete("add");change()}
 }
 
 /* ---------- notes ---------- */
@@ -3254,7 +3269,7 @@ function deleteLogColumnLayout(){
 function logTimeWidth(){const pinned=new Set(C.timeline.map(item=>item.ev));return D?.events.some(event=>pinned.has(event.id)||unknownZoneMark(event))?285:190}
 function logColumnWidth(key){if(key=="time")return logTimeWidth();if(key=="type")return 130;if(key=="actor")return 220;if(key=="event")return 300;if(key=="ip")return 170;if(key=="detail")return 320;if(key=="source"||key=="file")return 240;return 240}
 function renderLogTable(){
- if(!D.all){$("tbl").innerHTML=`<div class="empty">No logs in this case yet. Drop log files into the panel on the left.<br>Not sure what to pull? <a href="${esc(caseHref(CID))}/guide">Open the log guide</a>.</div>`;return}
+ if(!D.all){$("tbl").innerHTML=`<div class="empty">No logs in this case yet. Drop log files into the panel on the left.<br>Not sure what to pull? <button type="button" onclick="openLogGuide()">Open the log guide</button></div>`;return}
  if(!D.total){$("tbl").innerHTML='<div class="empty">No events match these filters.</div>';return}
  const widths=logColumns.map(logColumnWidth),columnsWidth=widths.reduce((sum,width)=>sum+width,0),table=$("tbl"),styles=getComputedStyle(table);
  const availableWidth=Math.max(0,table.clientWidth-(parseFloat(styles.paddingLeft)||0)-(parseFloat(styles.paddingRight)||0)),tableWidth=Math.max(availableWidth,columnsWidth);
