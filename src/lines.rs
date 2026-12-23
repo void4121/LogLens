@@ -103,6 +103,125 @@ fn first_ip(text: &str) -> Option<String> {
         })
 }
 
+fn is_name(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
+/// Splits `name=value name="two words"` into pairs. Words without a name belong to the value before them.
+/// Returns `None` when the line does not start with a pair.
+fn split_pairs(line: &str) -> Option<BTreeMap<String, String>> {
+    let mut pairs: Vec<(String, String)> = vec![];
+    let mut rest = line.trim();
+    // Syslog may start with a priority: <189>date=2026-11-05
+    if let Some((priority, after)) = rest.strip_prefix('<').and_then(|t| t.split_once('>')) {
+        if !priority.is_empty() && priority.bytes().all(|b| b.is_ascii_digit()) {
+            rest = after.trim_start();
+        }
+    }
+    /// The text up to the closing quote, and what follows it. Quotes inside are doubled or escaped.
+    fn quoted(text: &str) -> (String, &str) {
+        let mut value = String::new();
+        let mut chars = text.char_indices().peekable();
+        while let Some((at, c)) = chars.next() {
+            let next = chars.peek().map(|(_, next)| *next);
+            match c {
+                '\\' if matches!(next, Some('"' | '\\')) => {
+                    value.extend(chars.next().map(|(_, c)| c))
+                }
+                '"' if next == Some('"') => value.extend(chars.next().map(|(_, c)| c)),
+                '"' => return (value, &text[at + 1..]),
+                _ => value.push(c),
+            }
+        }
+        (value, "")
+    }
+    loop {
+        rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == ',');
+        if rest.is_empty() {
+            break;
+        }
+        // Some exports put each pair in quotes: "date=2026-11-05","time=09:15:00"
+        if let Some(inside) = rest.strip_prefix('"') {
+            let (text, after) = quoted(inside);
+            if let Some((name, value)) = text.split_once('=').filter(|(name, _)| is_name(name)) {
+                pairs.push((name.into(), value.trim_matches('"').into()));
+                rest = after;
+                continue;
+            }
+        }
+        let word_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        match rest[..word_end].split_once('=') {
+            Some((name, _)) if is_name(name) => {
+                let after = &rest[name.len() + 1..];
+                let (value, after) = match after.strip_prefix('"') {
+                    // An empty value is two quotes, which are not a doubled quote here.
+                    Some(inside) if inside.starts_with('"') && !inside.starts_with("\"\"") => {
+                        (String::new(), &inside[1..])
+                    }
+                    Some(inside) => quoted(inside),
+                    None => {
+                        let word = &after[..after.find(char::is_whitespace).unwrap_or(after.len())];
+                        // A comma ends the value only when another pair follows it.
+                        let end = word
+                            .match_indices(',')
+                            .find(|(at, _)| {
+                                word[at + 1..]
+                                    .split_once('=')
+                                    .is_some_and(|(name, _)| is_name(name))
+                            })
+                            .map_or(word.len(), |(at, _)| at);
+                        (word[..end].to_string(), &after[end..])
+                    }
+                };
+                pairs.push((name.into(), value));
+                rest = after;
+            }
+            _ => {
+                let (_, value) = pairs.last_mut()?;
+                value.push(' ');
+                value.push_str(&rest[..word_end]);
+                rest = &rest[word_end..];
+            }
+        }
+    }
+    let mut row = BTreeMap::new();
+    for (name, value) in pairs.into_iter().filter(|(_, value)| !value.is_empty()) {
+        let mut key = name.clone();
+        let mut copy = 2;
+        while row.contains_key(&key) {
+            key = format!("{name} ({copy})");
+            copy += 1;
+        }
+        row.insert(key, value);
+    }
+    (!row.is_empty()).then_some(row)
+}
+
+/// Reads a log whose lines are made of `name=value` pairs, as many firewalls write them, or returns `None`
+/// when the first line is something else.
+pub fn read_pairs(text: &str) -> Option<Vec<BTreeMap<String, String>>> {
+    let mut lines = text.lines().filter(|line| !line.trim().is_empty());
+    let first = split_pairs(lines.next()?).filter(|row| row.len() >= 3)?;
+    let mut rows = vec![first];
+    for line in lines {
+        match split_pairs(line) {
+            Some(row) => rows.push(row),
+            // The rest of a message that was split over lines.
+            None => {
+                let message = rows.last_mut()?.entry("message".into()).or_default();
+                if !message.is_empty() {
+                    message.push('\n');
+                }
+                message.push_str(line.trim_end());
+            }
+        }
+    }
+    Some(rows)
+}
+
 /// Reads a log whose first line starts with a time, or returns `None` when it is another format.
 pub fn read(text: &str) -> Option<Lines> {
     let first = text.lines().find(|line| !line.trim().is_empty())?;
@@ -217,5 +336,26 @@ mod tests {
         let parsed = import("a.csv", "timestamp,user\n2026-11-05T14:00:01Z,test\n");
         assert_eq!(parsed.events.len(), 1);
         assert_eq!(parsed.events[0].actor, "test");
+    }
+
+    #[test]
+    fn pairs_keep_quotes_spaces_and_repeated_names() {
+        let rows = super::read_pairs(
+            "<189>a=1 b=\"two words\" c=\"\" d=three more e=\"say \\\"hi\\\"\" a=4 url=\"/x?y=1,z=2\"\n\
+             \"a=1,5\",\"b=x\"\nrest of the message\n\
+             a=1,b=2\n",
+        )
+        .unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0]["b"], "two words");
+        assert_eq!(rows[0]["d"], "three more");
+        assert_eq!(rows[0]["e"], "say \"hi\"");
+        assert_eq!(rows[0]["a (2)"], "4");
+        assert_eq!(rows[0]["url"], "/x?y=1,z=2");
+        assert!(!rows[0].contains_key("c"));
+        assert_eq!(rows[1]["a"], "1,5");
+        assert_eq!(rows[1]["message"], "rest of the message");
+        assert_eq!(rows[2]["b"], "2");
+        assert!(super::read_pairs("Time,User\na=1 b=2 c=3\n").is_none());
     }
 }

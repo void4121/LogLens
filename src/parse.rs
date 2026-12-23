@@ -1,6 +1,6 @@
-//! Log ingestion: CSV / JSON / JSONL -> normalized events.
+//! Log ingestion: CSV / Excel / JSON / JSONL / XML / text -> normalized events.
 use crate::{
-    sources::{profile, recognise, Profile},
+    sources::{describe, profile, recognise},
     times::{counted, DateOrder, TimeReader},
 };
 use quick_xml::{events::Event as XmlEvent, Reader};
@@ -64,6 +64,9 @@ pub fn intern_event_strings(events: &mut [Event]) {
     }
 }
 
+/// Which list of the file an event was in, for exports that hold several.
+pub const LIST_FIELD: &str = "LogLens list";
+
 const ACTOR_KEYS: &[&str] = &[
     "actor.email",
     "actor",
@@ -92,6 +95,8 @@ const WINDOWS_SIGN_IN_EVENTS: &[&str] = &[
 const EVENT_KEYS: &[&str] = &[
     "event name",
     "event_name",
+    // Before the ID, or AWS events would be named by a random one.
+    "eventname",
     "event id",
     "event_id",
     "eventid",
@@ -151,7 +156,7 @@ pub fn detect_type(file: &str, columns: &[String]) -> String {
             )
         })
         .collect();
-    let hay = format!("{} {}", file.to_lowercase(), telling.join(" "));
+    let hay = telling.join(" ");
     let table: &[(&str, &[&str])] = &[
         ("crowdstrike", &["crowdstrike"]),
         (
@@ -214,32 +219,33 @@ pub fn detect_type(file: &str, columns: &[String]) -> String {
             "user-accounts",
             &["user accounts", "user account", "recovery"],
         ),
-        (
-            "windows-evtx",
-            &[
-                "evtx",
-                "eventlog",
-                "eventid",
-                "event id",
-                "channel",
-                "computer",
-                "provider",
-                "systemtime",
-            ],
-        ),
+        ("windows-evtx", &["evtx", "eventlog"]),
     ];
-    // file name has priority, so check it alone first
-    let f = file.to_lowercase();
-    for (t, keys) in table {
-        if keys.iter().any(|k| f.contains(k)) {
-            return t.to_string();
-        }
-    }
     let has = |names: &[&str]| {
         columns
             .iter()
             .any(|column| names.contains(&column.to_lowercase().as_str()))
     };
+    // Words such as "device", "rule" and "login" are in many products' logs, so a log is only called a
+    // Google one when it also has the columns that Google writes.
+    let google = has(&["id.applicationname"])
+        || has(&["date", "id.time"])
+            && has(&[
+                "event",
+                "event name",
+                "actor",
+                "actor.email",
+                "actor organizational unit",
+                "actor group name",
+            ]);
+    let possible = |log_type: &str| google || profile(log_type).vendor != "Google";
+    // file name has priority, so check it alone first
+    let f = file.to_lowercase();
+    for (t, keys) in table {
+        if possible(t) && keys.iter().any(|k| f.contains(k)) {
+            return t.to_string();
+        }
+    }
     if has(&["eventid", "event id", "event_id"])
         && has(&[
             "channel",
@@ -249,12 +255,14 @@ pub fn detect_type(file: &str, columns: &[String]) -> String {
             "logname",
             "subjectusername",
             "targetusername",
+            "task category",
         ])
+        || has(&["systemtime", "timecreated", "timecreated.systemtime"])
     {
         return "windows-evtx".into();
     }
     for (t, keys) in table {
-        if keys.iter().any(|k| hay.contains(k)) {
+        if *t != "windows-evtx" && possible(t) && keys.iter().any(|k| hay.contains(k)) {
             return t.to_string();
         }
     }
@@ -392,7 +400,7 @@ fn flatten(prefix: &str, v: &Value, out: &mut BTreeMap<String, String>) {
 }
 
 /// "1.2.3.4:5678" -> "1.2.3.4", "[2600::1]:443" -> "2600::1"
-fn clean_ip(s: &str) -> String {
+pub fn clean_ip(s: &str) -> String {
     let s = s.trim();
     if let Some(r) = s.strip_prefix('[') {
         if let Some((ip, _)) = r.split_once(']') {
@@ -436,10 +444,11 @@ fn pick(fields: &BTreeMap<String, String>, keys: &[&str]) -> String {
         .unwrap_or_default()
 }
 
-/// "name" must follow a dot, or "ComputerName" and "File Name" would count as the event's name.
+/// These must follow a dot, or "ComputerName" would count as the event's name and "Last activity", which
+/// is a time, as the event.
 fn ends_with_key(name: &str, key: &str) -> bool {
     match name.strip_suffix(key) {
-        Some(before) => key != "name" || before.ends_with('.'),
+        Some(before) => !matches!(key, "name" | "activity") || before.ends_with('.'),
         None => false,
     }
 }
@@ -471,10 +480,21 @@ fn pick_ip(fields: &BTreeMap<String, String>) -> String {
     if let Some((_, _, value)) = columns().find(|(key, name, _)| name == *key) {
         return clean_ip(value);
     }
-    columns()
+    // The source is where the event came from, so a destination is only used when there is nothing else.
+    let is_destination = |name: &str| {
+        name.split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|word| word.starts_with("dst") || word.starts_with("dest"))
+    };
+    let mut found: Vec<_> = columns()
         .filter(|(key, name, _)| name.ends_with(*key))
-        .map(|(_, _, value)| clean_ip(value))
-        .find(|value| is_address(value))
+        .map(|(_, name, value)| (is_destination(&name), clean_ip(value)))
+        .filter(|(_, value)| is_address(value))
+        .collect();
+    found.sort_by_key(|(destination, _)| *destination);
+    found
+        .into_iter()
+        .next()
+        .map(|(_, value)| value)
         .unwrap_or_default()
 }
 
@@ -647,33 +667,35 @@ fn parse_xml_events(text: &str) -> Result<Vec<BTreeMap<String, String>>, String>
     Ok(out)
 }
 
-fn build(
-    id: u64,
-    file: &str,
-    source: &str,
-    ltype: &str,
-    fields: BTreeMap<String, String>,
-    known: &Profile,
-    times: &mut TimeReader,
-) -> Event {
-    let timed = times.event_time(&fields);
+/// The values LogLens shows for every event, whatever product it came from.
+pub struct Common {
+    pub actor: String,
+    pub event: String,
+    pub ip: String,
+    pub summary: String,
+}
+
+/// Works out who did what, from where, from a record's own columns.
+pub fn common_values(fields: &BTreeMap<String, String>, log_type: &str) -> Common {
+    let known = profile(log_type);
     // In Windows sign-in events the subject is the PC that reported it, and the target is who signed in.
-    let windows_event = pick_named(&fields, &["eventid", "event id", "event_id"]);
+    let windows_event = pick_named(fields, &["eventid", "event id", "event_id"]);
     let mut actor = String::new();
     if windows_event.is_some_and(|id| WINDOWS_SIGN_IN_EVENTS.contains(&id.trim())) {
-        actor = pick(&fields, &["targetusername"]);
+        actor = pick(fields, &["targetusername"]);
     }
     if actor.is_empty() {
-        actor = pick_for(&fields, known.actor, ACTOR_KEYS);
+        actor = pick_for(fields, known.actor, ACTOR_KEYS);
     }
-    let event = pick_for(&fields, known.event, EVENT_KEYS);
+    let event =
+        describe(log_type, fields).unwrap_or_else(|| pick_for(fields, known.event, EVENT_KEYS));
     let ip = known
         .ip
         .iter()
-        .filter_map(|key| pick_named(&fields, &[*key]))
+        .filter_map(|key| pick_named(fields, &[*key]))
         .map(|value| clean_ip(value))
         .find(|value| is_address(value))
-        .unwrap_or_else(|| pick_ip(&fields));
+        .unwrap_or_else(|| pick_ip(fields));
     let summary = {
         let cands = [
             "document title",
@@ -709,16 +731,34 @@ fn build(
             })
             .unwrap_or_default()
     };
+    Common {
+        actor,
+        event,
+        ip,
+        summary,
+    }
+}
+
+fn build(
+    id: u64,
+    file: &str,
+    source: &str,
+    ltype: &str,
+    fields: BTreeMap<String, String>,
+    times: &mut TimeReader,
+) -> Event {
+    let timed = times.event_time(&fields);
+    let common = common_values(&fields, ltype);
     Event {
         id,
         file: Arc::from(file),
         source: Arc::from(source),
         log_type: Arc::from(ltype),
         ts: timed.as_ref().map(|timed| timed.ts),
-        actor,
-        event,
-        ip,
-        summary,
+        actor: common.actor,
+        event: common.event,
+        ip: common.ip,
+        summary: common.summary,
         fields: fields
             .into_iter()
             .map(|(key, value)| (Arc::from(key), value))
@@ -770,9 +810,9 @@ fn delimiter(text: &str) -> u8 {
 }
 
 /// Names for CSV columns. Blank and repeated headers get their own name, so that no cell is lost.
-fn column_names(headers: &csv::StringRecord) -> Vec<String> {
+fn column_names<'a>(headers: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let mut names: Vec<String> = vec![];
-    for (index, header) in headers.iter().enumerate() {
+    for (index, header) in headers.into_iter().enumerate() {
         let base = match header.trim() {
             "" => format!("column {}", index + 1),
             name => name.to_string(),
@@ -788,6 +828,107 @@ fn column_names(headers: &csv::StringRecord) -> Vec<String> {
     names
 }
 
+/// Turns the cells of one row into fields. Empty cells are left out.
+fn table_row<'a>(
+    headers: &[String],
+    cells: impl IntoIterator<Item = &'a str>,
+) -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    for (index, v) in cells.into_iter().enumerate() {
+        if v.is_empty() {
+            continue;
+        }
+        let extra;
+        let h = match headers.get(index) {
+            Some(header) => header,
+            None => {
+                extra = format!("extra column {}", index + 1);
+                &extra
+            }
+        };
+        let t = v.trim();
+        // JSON in a cell (Purview "AuditData") is expanded into one field per key instead of a wall of text
+        if t.starts_with('{') && t.ends_with('}') {
+            if let Ok(j) = serde_json::from_str::<Value>(t) {
+                flatten(
+                    if h.eq_ignore_ascii_case("auditdata") {
+                        ""
+                    } else {
+                        h
+                    },
+                    &j,
+                    &mut m,
+                );
+                continue;
+            }
+        }
+        m.entry(h.clone()).or_insert_with(|| v.to_string());
+    }
+    m
+}
+
+/// The lists in a Proofpoint TAP response.
+const PROOFPOINT_LISTS: [&str; 4] = [
+    "messagesDelivered",
+    "messagesBlocked",
+    "clicksPermitted",
+    "clicksBlocked",
+];
+
+/// Takes the events out of an object that wraps them in a list, or returns the object as one event.
+/// `whole` is true when the object is the whole file, so that it can be judged by looser signs.
+fn unwrap_events(mut object: serde_json::Map<String, Value>, whole: bool) -> Vec<Value> {
+    if PROOFPOINT_LISTS
+        .iter()
+        .any(|name| object.get(*name).is_some_and(Value::is_array))
+    {
+        let mut events = vec![];
+        for name in PROOFPOINT_LISTS {
+            let Some(Value::Array(list)) = object.remove(name) else {
+                continue;
+            };
+            events.extend(list.into_iter().map(|mut event| {
+                if let Some(event) = event.as_object_mut() {
+                    event.insert(LIST_FIELD.into(), name.into());
+                }
+                event
+            }));
+        }
+        return events;
+    }
+    let is_list = |key: &str| {
+        object
+            .get(key)
+            .and_then(Value::as_array)
+            .is_some_and(|list| list.iter().all(Value::is_object))
+    };
+    // "Records" is AWS CloudTrail and "value" is Microsoft Graph. One Google event also has "events", next
+    // to who did them.
+    let sure: &[&str] = if whole {
+        &["items", "events", "records", "Records", "value"]
+    } else {
+        &["Records"]
+    };
+    // These may also be details of a single event, which has its own time.
+    let has_time = object.iter().any(|(key, value)| {
+        let key = key.to_lowercase();
+        !value.is_object() && !value.is_array() && (key.contains("time") || key.contains("date"))
+    });
+    let likely: &[&str] = if whole && !has_time {
+        &["data", "results", "logs", "alerts", "incidents", "entries"]
+    } else {
+        &[]
+    };
+    let wrapper = sure
+        .iter()
+        .chain(likely)
+        .find(|key| is_list(key) && !(**key == "events" && object.contains_key("actor")));
+    match wrapper.and_then(|key| object.remove(*key)) {
+        Some(Value::Array(list)) => list,
+        _ => vec![Value::Object(object)],
+    }
+}
+
 /// Parses an uploaded file.
 pub fn parse_file(
     name: &str,
@@ -796,7 +937,13 @@ pub fn parse_file(
     source: &str,
     next_id: &mut u64,
 ) -> Result<ParsedFile, String> {
-    let text = if is_evtx_file(name, data) {
+    let is_workbook = crate::excel::is_workbook(data);
+    if !is_workbook {
+        crate::excel::refuse_packed(data)?;
+    }
+    let text = if is_workbook {
+        String::new()
+    } else if is_evtx_file(name, data) {
         convert_evtx_to_xml(data)?
     } else {
         decode_text(data)?
@@ -807,7 +954,24 @@ pub fn parse_file(
     let mut rows: Vec<BTreeMap<String, String>> = vec![];
     let ltype;
 
-    if trimmed.starts_with('<') && trimmed.contains("<Event") {
+    if is_workbook {
+        let sheet = crate::excel::read(data)?;
+        let mut cells = sheet.rows.iter();
+        let headers = column_names(cells.next().into_iter().flatten().map(String::as_str));
+        ltype = options
+            .log_type
+            .clone()
+            .unwrap_or_else(|| detect_type(name, &headers));
+        rows = cells
+            .map(|row| table_row(&headers, row.iter().map(String::as_str)))
+            .collect();
+        if !sheet.unread.is_empty() {
+            warnings.push(format!(
+                "Only the first sheet with data was read. Not read: {}. Save those as their own files to import them.",
+                sheet.unread.join(", ")
+            ));
+        }
+    } else if trimmed.starts_with('<') && trimmed.contains("<Event") {
         let records = parse_xml_events(trimmed)?;
         ltype = options
             .log_type
@@ -860,26 +1024,31 @@ pub fn parse_file(
         let mut records: Vec<Value> = vec![];
         match serde_json::from_str::<Value>(trimmed) {
             Ok(Value::Array(a)) => records = a,
-            // Exports often wrap their events: "Records" is AWS CloudTrail and "value" is Microsoft Graph.
-            Ok(Value::Object(mut m)) => {
-                let wrapper = ["items", "events", "records", "Records", "value"]
-                    .into_iter()
-                    .find(|key| {
-                        m.get(*key)
-                            .and_then(Value::as_array)
-                            .is_some_and(|list| list.iter().all(Value::is_object))
-                    });
-                match wrapper.and_then(|key| m.remove(key)) {
-                    Some(Value::Array(list)) => records = list,
-                    _ => records.push(Value::Object(m)),
+            Ok(Value::Object(m)) => {
+                records = unwrap_events(m, true);
+                let list = match &records[..] {
+                    [Value::Object(only)] => only.iter().find_map(|(key, value)| {
+                        let list = value.as_array()?;
+                        let pair = |x: &Value| x.get("name").or_else(|| x.get("Name")).is_some();
+                        (list.len() > 1 && list.iter().all(|x| x.is_object() && !pair(x)))
+                            .then_some((key, list.len()))
+                    }),
+                    _ => None,
+                };
+                if let Some((key, count)) = list {
+                    warnings.push(format!(
+                        "This file was read as 1 event, but it holds a list of {count} items called \"{key}\". If those are the events, save only that list to a file and import it again."
+                    ));
                 }
             }
             _ => {
                 for line in trimmed.lines().filter(|l| !l.trim().is_empty()) {
-                    records.push(
-                        serde_json::from_str(line)
-                            .map_err(|e| format!("{name}: bad JSON line: {e}"))?,
-                    );
+                    match serde_json::from_str(line)
+                        .map_err(|e| format!("{name}: bad JSON line: {e}"))?
+                    {
+                        Value::Object(m) => records.extend(unwrap_events(m, false)),
+                        other => records.push(other),
+                    }
                 }
             }
         }
@@ -901,6 +1070,12 @@ pub fn parse_file(
             }
             rows.push(m);
         }
+    } else if let Some(pairs) = crate::lines::read_pairs(trimmed) {
+        ltype = options.log_type.clone().unwrap_or_else(|| {
+            let columns: Vec<String> = pairs[0].keys().cloned().collect();
+            detect_type(name, &columns)
+        });
+        rows = pairs;
     } else if let Some(lines) = crate::lines::read(trimmed) {
         ltype = options
             .log_type
@@ -934,38 +1109,7 @@ pub fn parse_file(
             {
                 uneven += 1;
             }
-            let mut m = BTreeMap::new();
-            for (index, v) in rec.iter().enumerate() {
-                if v.is_empty() {
-                    continue;
-                }
-                let extra;
-                let h = match headers.get(index) {
-                    Some(header) => header,
-                    None => {
-                        extra = format!("extra column {}", index + 1);
-                        &extra
-                    }
-                };
-                let t = v.trim();
-                // JSON in a cell (Purview "AuditData") is expanded into one field per key instead of a wall of text
-                if t.starts_with('{') && t.ends_with('}') {
-                    if let Ok(j) = serde_json::from_str::<Value>(t) {
-                        flatten(
-                            if h.eq_ignore_ascii_case("auditdata") {
-                                ""
-                            } else {
-                                h
-                            },
-                            &j,
-                            &mut m,
-                        );
-                        continue;
-                    }
-                }
-                m.entry(h.clone()).or_insert_with(|| v.to_string());
-            }
-            rows.push(m);
+            rows.push(table_row(&headers, &rec));
         }
         if unreadable > 0 {
             warnings.push(format!(
@@ -990,9 +1134,7 @@ pub fn parse_file(
     let mut events = Vec::with_capacity(rows.len());
     for fields in rows {
         *next_id += 1;
-        events.push(build(
-            *next_id, name, source, &ltype, fields, known, &mut times,
-        ));
+        events.push(build(*next_id, name, source, &ltype, fields, &mut times));
     }
     warnings.extend(times.warnings());
     if events.is_empty() {
@@ -1355,5 +1497,139 @@ mod tests {
         assert_eq!(parsed.unknown_zone, 1);
         assert!(parsed.warnings[0].contains("for 1 event."));
         assert!(parsed.warnings[0].contains("Google Admin console"));
+    }
+
+    /// Made-up events in the layouts that these products document, plus the general fixes for others.
+    #[test]
+    fn products_with_nested_or_wrapped_events_are_read_in_full() {
+        // name, text, log type, number of events, then the first event's actor, event, IP address, summary
+        let cases = [
+            (
+                "a.json",
+                r#"[{"createdDateTime":"2026-11-05T14:15:00Z","userDisplayName":"Ana","userPrincipalName":"ana@example.org","userId":"u1","appDisplayName":"Mail","ipAddress":"203.0.113.9","status":{"errorCode":50126,"failureReason":"Wrong password"},"deviceDetail":{"browser":"x"}}]"#,
+                "entra-id",
+                1,
+                ["ana@example.org", "Sign-in error 50126: Wrong password", "203.0.113.9", "Mail"],
+            ),
+            (
+                "b.json",
+                r#"{"value":[{"activityDateTime":"2026-11-05T14:15:00Z","activityDisplayName":"Add member to role","initiatedBy":{"user":{"userPrincipalName":"admin@example.org","ipAddress":"203.0.113.9"}},"targetResources":[{"userPrincipalName":"ana@example.org"}]}]}"#,
+                "entra-id",
+                1,
+                ["admin@example.org", "Add member to role", "203.0.113.9", "ana@example.org"],
+            ),
+            (
+                "c.csv",
+                "Timestamp,DeviceId,DeviceName,ActionType,LocalIP,RemoteIP,RemoteUrl,InitiatingProcessAccountUpn,ReportId\n2026-11-05T14:15:00Z,d,pc,ConnectionSuccess,192.0.2.5,203.0.113.9,example.com,ana@example.org,1\n",
+                "defender",
+                1,
+                ["ana@example.org", "ConnectionSuccess", "203.0.113.9", "example.com"],
+            ),
+            (
+                "d.csv",
+                "Timestamp,NetworkMessageId,SenderFromAddress,SenderIPv4,RecipientEmailAddress,Subject,DeliveryAction\n2026-11-05T14:15:00Z,n,x@example.com,203.0.113.9,ana@example.org,Invoice,Delivered\n",
+                "defender",
+                1,
+                ["ana@example.org", "Delivered", "203.0.113.9", "Invoice"],
+            ),
+            (
+                "e.json",
+                r#"[{"access_device":{"ip":"203.0.113.9"},"application":{"name":"VPN"},"auth_device":{"ip":"198.51.100.7"},"email":"ana@example.org","event_type":"authentication","factor":"duo_push","isotimestamp":"2026-11-05T14:15:00+00:00","result":"fraud","user":{"name":"ana"}}]"#,
+                "duo",
+                1,
+                ["ana@example.org", "authentication: fraud", "203.0.113.9", "VPN"],
+            ),
+            (
+                "f.json",
+                r#"{"Records":[{"eventTime":"2026-11-05T14:15:00Z","eventSource":"s3.amazonaws.com","eventName":"GetObject","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.9","eventID":"0a1b","userIdentity":{"type":"AssumedRole","arn":"arn:aws:sts::111122223333:assumed-role/Admin/ana","sessionContext":{"sessionIssuer":{"userName":"Admin"}}}}]}"#,
+                "cloudtrail",
+                1,
+                [
+                    "arn:aws:sts::111122223333:assumed-role/Admin/ana",
+                    "GetObject",
+                    "203.0.113.9",
+                    "s3.amazonaws.com",
+                ],
+            ),
+            (
+                "g.json",
+                r#"{"queryEndTime":"2026-11-05T15:00:00Z","messagesDelivered":[],"clicksPermitted":[{"clickTime":"2026-11-05T14:15:00Z","clickIP":"203.0.113.9","senderIP":"198.51.100.4","recipient":"ana@example.org","url":"http://example.com"}],"messagesBlocked":[{"messageTime":"2026-11-05T14:16:00Z","recipient":["ana@example.org"],"subject":"Hi"}]}"#,
+                "proofpoint",
+                2,
+                ["ana@example.org", "Message blocked", "", "Hi"],
+            ),
+            (
+                "h.csv",
+                "Date & Time,State,Severity,SaaS,Threat Type,Details,User,Action Taken\n2026-11-05T14:15:00Z,New,High,Mail,Phishing,Bad link,ana@example.org,Quarantined\n",
+                "checkpoint-harmony",
+                1,
+                ["ana@example.org", "Phishing", "", "Bad link"],
+            ),
+            (
+                "i.log",
+                "date=2026-11-05 time=09:15:00 tz=\"-0500\" action=\"tunnel-up\" dstip=198.51.100.4 srcip=203.0.113.9 user=\"ana\" msg=\"two words\"\ndate=2026-11-05 time=09:16:00 action=deny user=sam\n",
+                "unknown",
+                2,
+                ["ana", "tunnel-up", "203.0.113.9", ""],
+            ),
+            (
+                "j.json",
+                r#"{"data":[{"createdAt":"2026-11-05T14:15:00Z","user":"ana"},{"createdAt":"2026-11-05T14:16:00Z","user":"sam"}],"pagination":{}}"#,
+                "unknown",
+                2,
+                ["ana", "", "", ""],
+            ),
+        ];
+        for (name, text, log_type, count, [actor, event, ip, summary]) in cases {
+            let options = ImportOptions::default();
+            let parsed = parse_file(name, text.as_bytes(), &options, "src", &mut 0).unwrap();
+            assert_eq!(parsed.events.len(), count, "{name}");
+            assert!(parsed.events[0].ts.is_some(), "{name}");
+            let found = &parsed.events[0];
+            assert_eq!(found.log_type.as_ref(), log_type, "{name}");
+            assert_eq!(found.actor, actor, "{name}");
+            assert_eq!(found.event, event, "{name}");
+            assert_eq!(found.ip, ip, "{name}");
+            assert_eq!(found.summary, summary, "{name}");
+        }
+    }
+
+    #[test]
+    fn one_event_with_a_list_inside_is_not_split_and_an_unknown_wrapper_is_reported() {
+        let read = |text: &str| {
+            parse_file(
+                "e.json",
+                text.as_bytes(),
+                &ImportOptions::default(),
+                "src",
+                &mut 0,
+            )
+            .unwrap()
+        };
+        let google = read(
+            r#"{"id":{"time":"2026-11-05T14:15:00Z"},"actor":{"email":"ana@example.org"},"events":[{"name":"login_success"}]}"#,
+        );
+        assert_eq!(google.events[0].actor, "ana@example.org");
+        assert!(google.events[0].ts.is_some());
+        let timed = read(r#"{"time":"2026-11-05T14:15:00Z","data":[{"a":1},{"a":2}]}"#);
+        assert_eq!(timed.events.len(), 1);
+        let unknown = read(r#"{"things":[{"a":1},{"a":2}]}"#);
+        assert_eq!(unknown.events.len(), 1);
+        assert!(unknown.warnings.iter().any(|w| w.contains("\"things\"")));
+    }
+
+    #[test]
+    fn other_products_are_not_called_google_logs() {
+        for columns in [
+            ["Receive Time", "Rule", "Action"],
+            ["Start Time", "Device ID", "Sign-in error code"],
+        ] {
+            assert_eq!(
+                detect_type("export.csv", &columns.map(String::from)),
+                "unknown"
+            );
+        }
+        let google = ["Date", "Event", "Device ID"].map(String::from);
+        assert_eq!(detect_type("export.csv", &google), "devices");
     }
 }
