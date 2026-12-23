@@ -24,19 +24,23 @@ export interface EventRow {
   fields?: Record<string, string>;
 }
 
-export const FACETS = ["types", "sources", "events", "actors", "ips"] as const;
-export type FacetName = (typeof FACETS)[number];
-
 export interface Facet {
   values: { value: string; count: number }[];
   distinct: number;
 }
 
+/** An imported field, with how many events have a value for it. */
+export interface FieldName {
+  name: string;
+  count: number;
+  example: string;
+}
+
 export interface EventSummary {
   total: number;
   undated: number;
-  facets: Record<FacetName, Facet>;
-  bars: { t: number; count: number }[];
+  /** Events by log type in each stretch of time. */
+  bars: { t: number; counts: Record<string, number> }[];
   bar_ms: number;
 }
 
@@ -53,13 +57,14 @@ export const OPERATORS = {
 export interface Rule {
   field: string;
   operator: keyof typeof OPERATORS;
-  value: string;
+  /** Any of these counts as a match. */
+  values: string[];
 }
 
-export type Filters = Record<FacetName, string[]> & {
+export interface Filters {
   rules: Rule[];
   match_any: boolean;
-  /** Ticked values of imported fields. */
+  /** Ticked values, by field. The field is named as in a rule. */
   lists: { field: string; values: string[] }[];
   /** Only these events, or null for all. */
   ids: number[] | null;
@@ -67,13 +72,12 @@ export type Filters = Record<FacetName, string[]> & {
   from: number | null;
   to: number | null;
   oldest_first: boolean;
-};
+}
 
 export type RowQuery = Filters & { columns: string[]; with_fields?: boolean };
 
 export const NO_FILTERS: Filters = {
   q: "", from: null, to: null, oldest_first: false, rules: [], match_any: false, lists: [], ids: null,
-  types: [], sources: [], events: [], actors: [], ips: [],
 };
 
 async function send(path: string, init?: RequestInit): Promise<Response> {
@@ -119,8 +123,8 @@ export async function clearLogs(caseId: string, repo: string, source: string) {
 }
 
 /** The most common values of an imported field, or of a main column such as `@source`. */
-export const getValues = (caseId: string, repo: string, filters: Filters, field: string, limit: number, signal?: AbortSignal) =>
-  post<Facet>(`${caseUrl(caseId)}/events/values`, { ...filters, repo, field, limit }, signal);
+export const getValues = (caseId: string, repo: string, filters: Filters, field: string, options: { limit: number; find?: string }, signal?: AbortSignal) =>
+  post<Facet>(`${caseUrl(caseId)}/events/values`, { ...filters, repo, field, ...options }, signal);
 
 export const getSummary = (caseId: string, repo: string, filters: Filters, signal: AbortSignal) =>
   post<EventSummary>(`${caseUrl(caseId)}/events/summary`, { ...filters, repo }, signal);
@@ -132,7 +136,7 @@ export const getEvent = (caseId: string, repo: string, id: number) =>
   request<EventDetails | null>(`${caseUrl(caseId)}/events/${id}?repo=${encodeURIComponent(repo)}`);
 
 export const getFieldNames = (caseId: string, repo: string) =>
-  request<{ value: string; count: number }[]>(`${caseUrl(caseId)}/events/fields?repo=${encodeURIComponent(repo)}`);
+  request<FieldName[]>(`${caseUrl(caseId)}/events/fields?repo=${encodeURIComponent(repo)}`);
 
 export const getCsv = async (caseId: string, repo: string, query: RowQuery) =>
   (await send(`${caseUrl(caseId)}/events/export`, json({ ...query, repo }))).blob();
@@ -145,7 +149,7 @@ export const tagEvent = (caseId: string, repo: string, id: number, technique: st
 /** The types that src/parse.rs detects. */
 export const LOG_TYPES = [
   "purview", "drive", "login", "admin", "token", "gmail", "saml", "groups", "calendar", "chat", "meet", "rules",
-  "devices", "user-accounts", "windows-evtx", "unknown",
+  "devices", "user-accounts", "windows-evtx", "crowdstrike", "checkpoint-harmony", "unknown",
 ];
 
 export interface ImportResult {
@@ -156,6 +160,26 @@ export interface ImportResult {
   undated?: number;
   warnings?: string[];
 }
+
+/** An imported file and how the time zones of its events are known. */
+export interface FileZones {
+  file: string;
+  source: string;
+  log_type: string;
+  zones: Record<string, number>;
+  unknown: number;
+  /** Events whose time zone can be set. */
+  settable: number;
+}
+
+const zonesUrl = (caseId: string) => `${caseUrl(caseId)}/time-zones`;
+
+export const getTimeZones = (caseId: string, repo: string) =>
+  request<FileZones[]>(`${zonesUrl(caseId)}?repo=${encodeURIComponent(repo)}`);
+
+/** Sets the zone of one file's times that do not state one. An empty zone means unknown. */
+export const setTimeZone = (caseId: string, repo: string, { file, source }: FileZones, zone: string) =>
+  post<{ events: number; pins: number; clock_changes: number }>(zonesUrl(caseId), { repo, file, source, zone });
 
 export async function importLogs(caseId: string, repo: string, options: Record<string, string>, files: File[]) {
   const body = new FormData();

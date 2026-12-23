@@ -8,7 +8,8 @@ pub(crate) async fn list_cases(State(app): State<Shared>) -> Json<serde_json::Va
         let f = |k: &str| d.case.fields.get(k).cloned().unwrap_or_default();
         json!({"id": d.case.id, "title": d.case.title, "mode": d.case.mode, "archived": d.case.archived,
                "status": f("status"), "severity": f("severity"), "district": f("district"), "snow": f("snow"), "reference": f("reference"),
-               "category": d.case.category_label, "owner": f("owner"), "updated": d.case.updated, "events": d.event_count, "has_logs": d.has_logs, "timeline": d.case.timeline.len(), "iocs": d.case.iocs.len(),
+               "category": d.case.category_label, "owner": f("owner"), "updated": d.case.updated, "events": d.event_count, "has_logs": d.has_logs,
+               "log_sets": d.repositories.iter().filter(|repository| repository.has_logs).count(), "timeline": d.case.timeline.len(), "iocs": d.case.iocs.len(),
                "conflict_copies": sync::conflict_copies(&d.folder)})
     }).collect();
     v.sort_by_key(|x| std::cmp::Reverse(x["updated"].as_i64()));
@@ -240,15 +241,20 @@ pub(crate) async fn report_docx(State(app): State<Shared>, Path(id): Path<String
         let cases = app.cases.read().unwrap();
         cases
             .get(&id)
-            .map(|data| (data.case.clone(), data.folder.join("evidence")))
+            .map(|data| (data.case.clone(), data.folder.clone()))
     };
-    let Some((case, evidence_dir)) = found else {
+    let Some((case, folder)) = found else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let tpl = fs::read(app.settings_dir.join("ir_template.docx"))
         .unwrap_or_else(|_| include_bytes!("../assets/ir_template.docx").to_vec());
     let built = tokio::task::spawn_blocking(move || {
-        let built = report::build(&case, &tpl, &evidence_dir);
+        let built = report::build(
+            &case,
+            &tpl,
+            &folder.join("evidence"),
+            &timeline_marks(&case, &folder),
+        );
         (case, built)
     })
     .await;

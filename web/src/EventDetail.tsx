@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { getEvent, tagEvent, type EventDetails, type EventRow, type Rule } from "./api";
-import { addEntity, addIoc, hasEntity, hasIoc, type CaseFile } from "./caseFile";
+import { addEntity, addIoc, hasEntity, hasIoc, iocNote, removeIoc, type CaseFile } from "./caseFile";
+import { labelOf, mainValues } from "./fields";
+import SidePanel from "./SidePanel";
 import { formatTime, zone } from "./time";
 
 const TECHNIQUE = /^T\d{4}(\.\d{3})?$/i;
@@ -11,6 +13,8 @@ function windowsEventId(event: EventRow, fields: Record<string, string>): string
   return /^\d+$/.test(id) ? id : null;
 }
 
+const ENTITY_NAMES: Record<string, string> = { "@type": "Type", "@ip": "IP" };
+
 const action = "rounded border border-line bg-raised px-2 py-1 hover:border-accent disabled:opacity-40";
 
 interface Props {
@@ -18,6 +22,10 @@ interface Props {
   repo: string;
   event: EventRow;
   caseFile: CaseFile | null;
+  /** Where the event is in the list, or null when it was opened from a link or the filters changed. */
+  index: number | null;
+  total: number;
+  onMove: (step: number) => void;
   pinned: boolean;
   busy: boolean;
   onPin: () => void;
@@ -27,7 +35,7 @@ interface Props {
 }
 
 /** Every original field of the chosen event, with what can be done with it. */
-export default function EventDetail({ caseId, repo, event, caseFile, pinned, busy, onPin, onCase, onRule, onClose }: Props) {
+export default function EventDetail({ caseId, repo, event, index, total, onMove, caseFile, pinned, busy, onPin, onCase, onRule, onClose }: Props) {
   const [details, setDetails] = useState<EventDetails | null>(null);
   const [error, setError] = useState("");
 
@@ -50,15 +58,31 @@ export default function EventDetail({ caseId, repo, event, caseFile, pinned, bus
     }
   };
   const windowsId = details?.id === event.id ? windowsEventId(event, details.fields) : null;
+  const toggleIoc = (kind: string, value: string, listed: boolean) => {
+    if (!listed) onCase(addIoc(caseId, kind, value));
+    else if (!iocNote(caseFile, kind, value) || confirm(`Remove ${value} and its note from the IOCs?`)) onCase(removeIoc(caseId, kind, value));
+  };
+  // Entities from main columns are saved under the names that the current interface uses.
+  const rows = [
+    ...mainValues(event).filter(([, value]) => value.trim()).map(([field, value]) => ({ field, name: ENTITY_NAMES[field] ?? labelOf(field), value })),
+    ...Object.entries(details?.fields ?? {}).map(([name, value]) => ({ field: name, name, value })),
+  ];
   const indicators = [["ip", event.ip, "IP"], ["user", event.actor, "actor"]] as const;
 
   return (
-    <aside aria-label="Event details" className="w-[380px] shrink-0 overflow-y-auto border-l border-line bg-panel p-4">
+    <SidePanel label="Event details" side="right" defaultWidth={400}>
+      {index !== null && (
+        <div className="mb-2 flex items-center gap-2 text-muted">
+          <button type="button" disabled={index === 0} onClick={() => onMove(-1)} title="Previous event (left arrow key)" className={action}>← Previous</button>
+          <span className="flex-1 text-center tabular-nums">{(index + 1).toLocaleString()} of {total.toLocaleString()}</span>
+          <button type="button" disabled={index + 1 >= total} onClick={() => onMove(1)} title="Next event (right arrow key)" className={action}>Next →</button>
+        </div>
+      )}
       <div className="flex items-start gap-3">
         <h2 className="min-w-0 flex-1 text-[15px] font-semibold wrap-anywhere">{event.event || event.log_type}</h2>
         <button type="button" onClick={onClose} aria-label="Close details" className="rounded px-2 text-lg leading-none text-muted hover:text-ink">×</button>
       </div>
-      <p className="mt-1 tabular-nums text-muted">{formatTime(event.ts)} {zone}</p>
+      <p className="mt-1 tabular-nums text-muted">{formatTime(event.ts)} {zone()}</p>
       <p className="text-muted wrap-anywhere">{event.source}{event.file !== event.source && ` · ${event.file}`}</p>
       {windowsId && (
         <a href={`https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-${windowsId}`} target="_blank" rel="noopener" className="text-accent hover:underline">
@@ -70,8 +94,8 @@ export default function EventDetail({ caseId, repo, event, caseFile, pinned, bus
         {indicators.filter(([, value]) => value.trim()).map(([kind, value, name]) => {
           const listed = hasIoc(caseFile, kind, value);
           return (
-            <button key={kind} type="button" disabled={busy || listed} onClick={() => onCase(addIoc(caseId, kind, value))} className={action}>
-              {listed ? `${name === "IP" ? "IP" : "Actor"} is in IOCs` : `Add ${name} to IOCs`}
+            <button key={kind} type="button" disabled={busy} onClick={() => toggleIoc(kind, value, listed)} className={action}>
+              {listed ? `Remove ${name} from IOCs` : `Add ${name} to IOCs`}
             </button>
           );
         })}
@@ -81,14 +105,14 @@ export default function EventDetail({ caseId, repo, event, caseFile, pinned, bus
         <>
           <Techniques key={event.id} tags={details.attack_techniques} onTag={tag} />
           <dl className="mt-4 space-y-1">
-            {Object.entries(details.fields).map(([name, value]) => (
-              <div key={name} className="group rounded px-1 py-0.5 hover:bg-raised focus-within:bg-raised">
+            {rows.map(({ field, name, value }) => (
+              <div key={field} className="group rounded px-1 py-0.5 hover:bg-raised focus-within:bg-raised">
                 <dt className="flex items-center gap-2 text-xs text-muted">
                   <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
                   {value.trim() && (
                     <span className="flex shrink-0 gap-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
-                      <button type="button" onClick={() => onRule({ field: name, operator: "equals", value })} className="text-accent hover:underline">Only this</button>
-                      <button type="button" onClick={() => onRule({ field: name, operator: "not_equals", value })} className="text-accent hover:underline">Hide</button>
+                      <button type="button" onClick={() => onRule({ field, operator: "equals", values: [value] })} className="text-accent hover:underline">Only this</button>
+                      <button type="button" onClick={() => onRule({ field, operator: "not_equals", values: [value] })} className="text-accent hover:underline">Hide</button>
                       {hasEntity(caseFile, name, value, event.id)
                         ? <span>Entity saved</span>
                         : <button type="button" disabled={busy} onClick={() => onCase(addEntity(caseId, name, value, event.id))} className="text-accent hover:underline">Save as entity</button>}
@@ -101,7 +125,7 @@ export default function EventDetail({ caseId, repo, event, caseFile, pinned, bus
           </dl>
         </>
       )}
-    </aside>
+    </SidePanel>
   );
 }
 
@@ -128,6 +152,7 @@ function Techniques({ tags, onTag }: { tags: string[]; onTag: (technique: string
       <form className="mt-2 flex gap-2" onSubmit={event => { event.preventDefault(); void change(text.trim().toUpperCase(), true); }}>
         <input value={text} onChange={event => setText(event.target.value)} maxLength={9} placeholder="T1059.001" aria-label="ATT&CK technique ID" className="w-32 rounded border border-line bg-raised px-2 py-1" />
         <button type="submit" disabled={saving || !TECHNIQUE.test(text.trim())} className={action}>{saving ? "Saving…" : "Tag"}</button>
+        <a href="https://attack.mitre.org/techniques/" target="_blank" rel="noopener" className="self-center text-accent hover:underline">Browse</a>
       </form>
     </section>
   );
