@@ -3,6 +3,7 @@
 The [README](../README.md) shows how to get started. This guide covers the details.
 
 - [Cases, tasks and playbooks](#cases-tasks-and-playbooks)
+- [Know which logs to pull](#know-which-logs-to-pull)
 - [Work with logs](#work-with-logs)
 - [Time zones](#time-zones)
 - [Import other kinds of logs](#import-other-kinds-of-logs)
@@ -27,6 +28,19 @@ On the **Overview** tab, **Fill in from case details** drafts the response write
 - **Copilot** prepares a prompt that you copy into Microsoft Copilot yourself. You can then import its draft and review it. LogLens sends nothing.
 
 The notes icon at the end of the tabs opens a journal that you can use from any tab.
+
+## Know which logs to pull
+
+The **Log guide** tab lists what to pull from each tool, how to export it and how long it is kept.
+
+1. Tick the tools that the customer uses.
+2. Read the suggested logs. They follow the incident type, so payment fraud doesn't suggest endpoint logs. The others are still there, under **Not usually needed**.
+3. Choose **Add request** on a log you want. LogLens fills in the affected accounts or computers from the case, and dates around the reported date. Change them as needed.
+4. Set the request to **Requested** or **Received** as you go. If you need more people or a longer period later, choose **Ask for more**.
+
+Missing a tool? Choose **Add another tool** and enter its logs, one per line. Your browser remembers it for other cases.
+
+The guide sends nothing. The steps come from each vendor's public documentation, checked in December 2026. A note on the tool says when part of it could not be checked, and menus can change.
 
 ## Work with logs
 
@@ -142,7 +156,7 @@ To use your organization's header, logo and footer, save a Word file as `ir_temp
 | Cases, logs and evidence | `%APPDATA%\LogLens\Cases`, or the folder you choose |
 | API keys, GeoLite2 database, report template | `%APPDATA%\LogLens`, the settings folder |
 | Playbooks | The settings folder, or a shared folder you choose |
-| Theme, layout, columns and map key | Your browser |
+| Theme, layout, columns, map key and tools added to the log guide | Your browser |
 
 On Linux, LogLens uses a folder named `data` inside the folder you start it from.
 

@@ -258,6 +258,42 @@ pub struct Case {
     pub links: Vec<Link>,
     #[serde(default)]
     pub edges: Vec<Edge>,
+    #[serde(default)]
+    pub log_guide: LogGuide,
+}
+/// Which tools the customer uses, and the logs asked for in this case. The guide itself is in `static/log-guide.js`.
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct LogGuide {
+    /// Ids of the tools that are ticked.
+    pub tools: Vec<String>,
+    /// Tools the analyst added.
+    pub custom: Vec<GuideTool>,
+    pub requests: Vec<LogRequest>,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct GuideTool {
+    pub id: String,
+    pub name: String,
+    pub logs: Vec<String>,
+}
+/// One request for one log. Asking again for more people or dates makes another.
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct LogRequest {
+    pub id: String,
+    pub tool: String,
+    pub log: String,
+    /// The tool and log by name, for when the guide no longer has them.
+    pub title: String,
+    pub targets: String,
+    /// The first and last day, such as "2026-11-05".
+    pub from: String,
+    pub to: String,
+    /// "todo", "requested" or "received".
+    pub status: String,
+    pub note: String,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct ReportWorkflow {
@@ -433,13 +469,14 @@ mod case_metadata_tests {
         assert!(legacy.short_reports.is_empty());
         assert!(legacy.response_dismissed_suggestions.is_empty());
         assert_eq!(legacy.response_mode, "manual");
+        assert!(legacy.log_guide.tools.is_empty());
 
         let manual: Case = serde_json::from_str(r#"{"response_mode":"manual"}"#)
             .expect("explicit manual mode should load");
         assert_eq!(manual.response_mode, "manual");
 
         let archived: Case = serde_json::from_str(
-            r#"{"mode":"investigation","archived":true,"title":"Investigation","response_dismissed_suggestions":{"analysis":["Review authentication logs"]},"report_workflow":{"qa":{"timeline":{"state":"approved","content_hash":"abc","reviewed_at":123,"reviewed_by":"Analyst"}},"finalized_at":456,"finalized_by":"Analyst","finalized_hash":"def"}}"#,
+            r#"{"mode":"investigation","archived":true,"title":"Investigation","response_dismissed_suggestions":{"analysis":["Review authentication logs"]},"report_workflow":{"qa":{"timeline":{"state":"approved","content_hash":"abc","reviewed_at":123,"reviewed_by":"Analyst"}},"finalized_at":456,"finalized_by":"Analyst","finalized_hash":"def"},"log_guide":{"tools":["okta"],"requests":[{"id":"r1","tool":"okta","log":"signins","status":"requested"}]}}"#,
         )
         .expect("case metadata should deserialize");
         assert!(matches!(archived.mode, CaseMode::Investigation));
@@ -449,6 +486,8 @@ mod case_metadata_tests {
             serde_json::from_slice(&encoded).expect("case metadata should round-trip");
         assert_eq!(archived.report_workflow.qa["timeline"].content_hash, "abc");
         assert_eq!(archived.report_workflow.finalized_at, Some(456));
+        assert_eq!(archived.log_guide.tools, ["okta"]);
+        assert_eq!(archived.log_guide.requests[0].status, "requested");
         assert_eq!(
             archived.response_dismissed_suggestions["analysis"],
             ["Review authentication logs"]
