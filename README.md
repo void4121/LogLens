@@ -85,6 +85,8 @@ LogLens/
 │   ├── main.rs              HTTP server and route list; see ARCHITECTURE.md for the other modules
 │   ├── event_db.rs          Local DuckDB copy of each log set, for fast log queries
 │   ├── parse.rs             CSV/JSON/XML/EVTX ingestion and event normalization
+│   ├── sources.rs           Columns and time zone rules of each vendor's export
+│   ├── times.rs             Reading times and working out their time zone
 │   ├── report.rs            Word/DOCX report generation from case data and template
 │   └── intel.rs             Manual threat-intelligence lookups and key protection
 ├── static/index.html        Current browser UI
@@ -128,9 +130,24 @@ LogLens accepts CSV, JSON, JSONL, XML, and Windows EVTX. For arbitrary sources, 
 }
 ```
 
-The timestamp should include a timezone whenever possible: ISO 8601/RFC 3339 values such as `2026-03-08T14:30:00-05:00` or `2026-03-08T19:30:00Z` are converted to UTC. Unix epoch values in seconds, milliseconds, microseconds, or nanoseconds are also normalized to UTC milliseconds. A timestamp with no timezone is interpreted as UTC; convert source-local timestamps or attach their actual offset before importing, especially around daylight-saving changes. Dates such as `03/04/2026` are read in one order for the whole file. LogLens works out the order from the file, or you can choose it during import. If the file does not show which order it uses, LogLens reads the month first and warns you. Windows EVTX timestamps normally include an explicit UTC marker and are handled by the EVTX importer.
+**Time zones.** LogLens shows every time in UTC and records where each event's time zone came from in the field `LogLens time zone`, which you can filter by or show as a column:
 
-The importer preserves the original fields and also extracts common timestamp, user, event, and IP field names into normalized columns. In a log event’s details, any imported or normalized attribute can be saved as an entity with its field name and linked event IDs; matching entity values reuse existing user, IP, or IOC graph nodes while retaining their field provenance. Entities can be explicitly promoted to IOCs. If automatic log-type detection does not fit an arbitrary source, choose a type manually during import; the source label identifies the file/export it came from. LogLens does not infer a timezone from a filename or source label.
+| Source | When the export leaves the zone out |
+|---|---|
+| CrowdStrike | `@timestamp` is UTC, as CrowdStrike documents. |
+| Microsoft Purview | `CreationTime` and `CreationDate` are UTC, as Microsoft documents. |
+| Google Admin console | Unknown. Google shows times in the zone of the browser that made the export, or the one chosen in the investigation settings. |
+| Check Point Harmony | Unknown. Check Point does not document it for this export. |
+| Windows EVTX | Always UTC. Exports made with Event Viewer or PowerShell use the PC's local time, so they are unknown. |
+| Anything else | Unknown, unless a column name such as `Date (UTC)`, a time zone column, or a second time column in the same file settles it. |
+
+A time that states its zone or offset, or is a Unix or Windows file time, is always exact. When the zone is unknown, the time is shown as if it were UTC, the event is marked `UNKNOWN`, and `LogLens time as logged` keeps what the log said. If you know the zone, choose it during import, or set it afterwards for each file under **Import and time zones** in the new log view. That also works for logs imported before this version, follows daylight saving time, and moves the file's timeline entries. A zone you choose never overrides one that the log states.
+
+To find an unknown zone, look for an event whose real time you know, such as your own sign-in. Do not open a CrowdStrike export in Excel before importing it: Excel rounds its times, and they cannot be recovered.
+
+Dates such as `03/04/2026` are read in one order for the whole file. LogLens works out the order from the file, or you can choose it during import. If the file does not show which order it uses, LogLens reads the month first and warns you.
+
+The importer preserves the original fields and also extracts common timestamp, user, event, and IP field names into normalized columns. In a log event’s details, any imported or normalized attribute can be saved as an entity with its field name and linked event IDs; matching entity values reuse existing user, IP, or IOC graph nodes while retaining their field provenance. Entities can be explicitly promoted to IOCs. If automatic log-type detection does not fit an arbitrary source, choose a type manually during import; the source label identifies the file/export it came from.
 
 ### Offline IP city estimates
 

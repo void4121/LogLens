@@ -9,7 +9,9 @@ replacing `static/index.html` one screen at a time.
 ## Where do I put X?
 | I want to... | Put it in |
 |---|---|
-| read a new log format | `src/parse.rs` |
+| read a new file format | `src/parse.rs` |
+| support a new product's export | a profile in `src/sources.rs`, with a link to what the vendor says about time zones |
+| read a new way of writing times | `src/times.rs` |
 | change how logs are searched or counted | `src/event_db.rs` (new log view), `src/filters.rs` (current one) |
 | add an API route | the module for that area, then list it in `src/main.rs` |
 | change what a case stores | `src/model.rs`. Older case files must still open, so give new fields a default |
@@ -26,8 +28,9 @@ replacing `static/index.html` one screen at a time.
 3. Write case files through `sync::write_atomic`, and check the revision first. Other people may be saving the same case.
 4. Listen on `127.0.0.1` only until logins exist, and keep `src/guard.rs` in front of every route.
 5. Never build SQL from user input. Bind values.
-6. API keys are never logged or returned by the API.
-7. No real logs, names, companies or internal addresses in code, samples, tests, screenshots or commits.
+6. Never treat a time without a zone as certain. Label it, and keep what the log said (docs/adr/0004).
+7. API keys are never logged or returned by the API.
+8. No real logs, names, companies or internal addresses in code, samples, tests, screenshots or commits.
    Use `example.com` and the documentation IP ranges.
 
 ## Commands
