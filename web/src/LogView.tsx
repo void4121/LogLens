@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { NO_FILTERS, getCsv, getFieldNames, getPage, getSummary, type EventRow, type EventSummary, type FacetName, type Filters } from "./api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { NO_FILTERS, clearLogs, getCsv, getFieldNames, getPage, getSummary, type EventRow, type EventSummary, type FieldName, type Filters } from "./api";
 import { pinEvents, pinsOf, readCase, unpinEvent, type CaseFile } from "./caseFile";
+import { DEFAULT_COLUMNS, importedField, matchingPresets, readColumns, saveColumns } from "./columnSets";
 import ColumnPicker from "./ColumnPicker";
 import CopilotDialog from "./CopilotDialog";
 import EventDetail from "./EventDetail";
@@ -9,22 +10,23 @@ import FacetPanel from "./FacetPanel";
 import FilterChips from "./FilterChips";
 import ImportPanel from "./ImportPanel";
 import RulePicker from "./RulePicker";
+import { readSaved, save } from "./saved";
+import SidePanel from "./SidePanel";
 import TimeChart from "./TimeChart";
+import TimeRange from "./TimeRange";
 
-/** Larger sets are better narrowed first: a timeline is meant to be read. */
-const PIN_ALL_LIMIT = 200;
-const COLUMNS_KEY = "ll-next-columns";
+/** The most events that one click can pin. */
+const PIN_ALL_LIMIT = 2000;
 
 const flip = (values: string[], value: string) =>
   (values.includes(value) ? values.filter(item => item !== value) : [...values, value]);
 
-function savedColumns(): string[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? "[]");
-    return Array.isArray(saved) ? saved.filter(name => typeof name === "string") : [];
-  } catch {
-    return [];
-  }
+const filtersKey = (caseId: string, repo: string) => `ll-next-filters/${caseId}/${repo}`;
+
+/** The filters last used for this log set in this browser tab. */
+function savedFilters(caseId: string, repo: string): Filters {
+  const saved = readSaved(filtersKey(caseId, repo), () => sessionStorage);
+  return typeof saved === "object" ? { ...NO_FILTERS, ...saved } : NO_FILTERS;
 }
 
 interface Props {
@@ -33,30 +35,42 @@ interface Props {
   repo: string;
   /** The event to open first, from a link to a pinned event. */
   eventId: number | null;
+  /** Logs were imported or removed here. */
+  onLogsChanged: () => void;
 }
 
 /** Searches and browses one log set. */
-export default function LogView({ caseId, caseTitle, repo, eventId }: Props) {
-  const [chosen, setFilters] = useState(NO_FILTERS);
+export default function LogView({ caseId, caseTitle, repo, eventId, onLogsChanged }: Props) {
+  const [chosen, setFilters] = useState(() => savedFilters(caseId, repo));
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(chosen.q);
   const [summary, setSummary] = useState<EventSummary | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
-  const [selected, setSelected] = useState<EventRow | null>(null);
-  const [columns, setColumns] = useState(savedColumns);
+  const [selected, setSelected] = useState<{ event: EventRow; index: number | null } | null>(null);
+  const [chosenColumns, setColumns] = useState(readColumns);
+  const [panel, setPanel] = useState(true);
+  const [chart, setChart] = useState(true);
   const [caseFile, setCaseFile] = useState<CaseFile | null>(null);
-  const [fields, setFields] = useState<{ value: string; count: number }[]>([]);
+  const [fields, setFields] = useState<FieldName[]>([]);
   const [imports, setImports] = useState(0);
   const pins = useMemo(() => pinsOf(caseFile), [caseFile]);
   const pinnedHere = useMemo(() => JSON.stringify([...pinsOf(caseFile, repo).keys()]), [caseFile, repo]);
   const pinnedIds = pinnedOnly ? pinnedHere : "null";
   const filters = useMemo<Filters>(() => ({ ...chosen, ids: JSON.parse(pinnedIds) as number[] | null }), [chosen, pinnedIds]);
   const [working, setWorking] = useState(false);
-  const query = useMemo(() => ({ ...filters, columns }), [filters, columns, imports]);
+  // Until columns are chosen, the preset that fits these logs best is shown.
+  const columns = useMemo(
+    () => chosenColumns ?? matchingPresets(fields.map(field => field.name))[0]?.columns ?? DEFAULT_COLUMNS, [chosenColumns, fields]);
+  const fieldList = JSON.stringify(columns.map(importedField).filter(name => name !== null));
+  const query = useMemo(() => ({ ...filters, columns: JSON.parse(fieldList) as string[] }), [filters, fieldList, imports]);
 
   const change = (part: Partial<Filters>) => setFilters(current => ({ ...current, ...part }));
+
+  useEffect(() => save(filtersKey(caseId, repo), chosen, () => sessionStorage), [caseId, repo, chosen]);
+  // The event keeps its place in the list only while the list stays the same.
+  useEffect(() => setSelected(current => current && { ...current, index: null }), [filters, imports]);
 
   useEffect(() => {
     const timer = setTimeout(() => setFilters(current => (current.q === text ? current : { ...current, q: text })), 250);
@@ -95,7 +109,7 @@ export default function LogView({ caseId, caseTitle, repo, eventId }: Props) {
     if (eventId === null) return;
     const controller = new AbortController();
     getPage(caseId, repo, { ...NO_FILTERS, ids: [eventId], columns: [] }, 0, 1, controller.signal)
-      .then(([event]) => { if (event) setSelected(event); else setError("The linked event is no longer in this log set."); })
+      .then(([event]) => { if (event) setSelected({ event, index: null }); else setError("The linked event is no longer in this log set."); })
       .catch((reason: Error) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
   }, [caseId, repo, eventId]);
@@ -129,19 +143,47 @@ export default function LogView({ caseId, caseTitle, repo, eventId }: Props) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   });
-  const changeColumns = (names: string[]) => {
-    setColumns(names);
-    try {
-      localStorage.setItem(COLUMNS_KEY, JSON.stringify(names));
-    } catch {
-      // Storage is blocked: the choice lasts until the page closes.
-    }
+  const changeColumns = (names: string[]) => { setColumns(names); saveColumns(names); };
+  const reload = () => { setImports(count => count + 1); onLogsChanged(); };
+  const clearSource = (source: string) => {
+    if (!confirm(`Remove all events from "${source}" in this log set? This cannot be undone.`)) return;
+    void run(async () => {
+      await clearLogs(caseId, repo, source);
+      change({ lists: filters.lists.filter(list => list.field !== "@source") });
+      setSelected(null);
+      reload();
+    });
   };
 
-  const toggle = (name: FacetName, value: string) => {
-    change({ [name]: flip(filters[name], value) });
+  // Holding an arrow key asks for many events in a row. Only the last one is shown.
+  const moving = useRef<AbortController | null>(null);
+  const position = useRef<number | null>(null);
+  useEffect(() => { position.current = selected?.index ?? null; }, [selected]);
+  const move = (step: number) => {
+    if (position.current === null || !summary) return;
+    const index = position.current + step;
+    if (index < 0 || index >= summary.total) return;
+    position.current = index;
+    moving.current?.abort();
+    const controller = new AbortController();
+    moving.current = controller;
+    getPage(caseId, repo, query, index, 1, controller.signal)
+      .then(([event]) => { if (event && !controller.signal.aborted) setSelected({ event, index }); })
+      .catch((reason: Error) => { if (!controller.signal.aborted) setError(reason.message); });
   };
-  const toggleField = (field: string, value: string) => {
+  const latestMove = useRef(move);
+  useEffect(() => { latestMove.current = move; });
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      if (!step || (event.target as Element).closest?.("input, textarea, select, dialog, [role=separator]")) return;
+      latestMove.current(step);
+    };
+    addEventListener("keydown", press);
+    return () => removeEventListener("keydown", press);
+  }, []);
+
+  const toggle = (field: string, value: string) => {
     const others = filters.lists.filter(list => list.field !== field);
     const values = flip(filters.lists.find(list => list.field === field)?.values ?? [], value);
     change({ lists: values.length ? [...others, { field, values }] : others });
@@ -152,18 +194,25 @@ export default function LogView({ caseId, caseTitle, repo, eventId }: Props) {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <FacetPanel
-        caseId={caseId} repo={repo} facets={summary?.facets} filters={filters} fieldNames={fields.map(field => field.value)}
-        onToggle={toggle} onToggleField={toggleField}
-        onRemoveField={field => change({ lists: filters.lists.filter(list => list.field !== field) })}
-      />
+      {panel && (
+        <SidePanel label="Filters" side="left" defaultWidth={250}>
+          <FacetPanel
+            caseId={caseId} repo={repo} filters={filters} fields={fields} version={imports}
+            onToggle={toggle} onClearSource={clearSource}
+            onRemove={field => change({ lists: filters.lists.filter(list => list.field !== field) })}
+          />
+        </SidePanel>
+      )}
       <main className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-4 py-2.5">
+          <button type="button" aria-pressed={panel} onClick={() => setPanel(!panel)} className={button}>{panel ? "Hide lists" : "Show lists"}</button>
           <input
             type="search" value={text} onChange={event => setText(event.target.value)}
             placeholder="Search every field" aria-label="Search every field"
             className="min-w-56 flex-1 rounded-md border border-line bg-raised px-3 py-1.5"
           />
+          <TimeRange filters={filters} onChange={change} />
+          <button type="button" aria-pressed={chart} onClick={() => setChart(!chart)} className={button}>{chart ? "Hide chart" : "Show chart"}</button>
           <button type="button" onClick={() => change({ oldest_first: !filters.oldest_first })} className={button}>
             {filters.oldest_first ? "Oldest first" : "Newest first"}
           </button>
@@ -173,12 +222,12 @@ export default function LogView({ caseId, caseTitle, repo, eventId }: Props) {
           <button type="button" aria-pressed={pinnedOnly} disabled={!pinnedOnly && pinnedHere === "[]"} onClick={() => setPinnedOnly(!pinnedOnly)} className={`${button} aria-pressed:border-accent aria-pressed:text-accent`}>
             Pinned only
           </button>
-          <RulePicker filters={filters} fieldNames={fields.map(field => field.value)} onOpen={loadFields} onChange={change} />
+          <RulePicker caseId={caseId} repo={repo} filters={filters} fields={fields} onOpen={loadFields} onChange={change} />
           <ColumnPicker fields={fields} columns={columns} onOpen={loadFields} onChange={changeColumns} />
           <button type="button" disabled={working || !summary?.total} onClick={exportCsv} className={button}>Export CSV</button>
           <button type="button" disabled={busy || !summary?.total} onClick={() => setAsking(true)} className={button}>Copilot</button>
-          <ImportPanel caseId={caseId} repo={repo} onImported={() => setImports(count => count + 1)} />
-          {filtered && !busy && summary !== null && summary.total > 0 && summary.total <= PIN_ALL_LIMIT && (
+          <ImportPanel caseId={caseId} repo={repo} onImported={reload} />
+          {!busy && summary !== null && summary.total > 0 && summary.total <= PIN_ALL_LIMIT && (
             <button type="button" disabled={working} onClick={pinAll} className={button}>Pin all {summary.total}</button>
           )}
           <span role="status" className="w-full text-muted sm:w-auto">
@@ -187,18 +236,22 @@ export default function LogView({ caseId, caseTitle, repo, eventId }: Props) {
           </span>
         </div>
         {error && <p role="alert" className="border-b border-line px-4 py-2 text-danger">{error}</p>}
-        <FilterChips filters={filters} onChange={change} onToggle={toggle} onToggleField={toggleField} />
-        {summary && summary.bars.length > 1 && (
+        <FilterChips filters={filters} onChange={change} onToggle={toggle} />
+        {chart && summary && summary.bars.length > 1 && (
           <TimeChart bars={summary.bars} width={summary.bar_ms} onSelect={(from, to) => change({ from, to })} />
         )}
         {summary && (
-          <EventTable caseId={caseId} repo={repo} query={query} pins={pins} total={summary.total} selectedId={selected?.id ?? null} onSelect={setSelected} onError={setError} />
+          <EventTable caseId={caseId} repo={repo} query={query} columns={columns} onColumns={changeColumns} pins={pins} total={summary.total}
+            selectedId={selected?.event.id ?? null} selectedIndex={selected?.index ?? null}
+            onSelect={(event, index) => setSelected({ event, index })} onMove={move} onError={setError}
+          />
         )}
       </main>
       {selected && (
         <EventDetail
-          caseId={caseId} repo={repo} event={selected} caseFile={caseFile} pinned={pins.has(selected.id)} busy={working}
-          onPin={() => togglePin(selected)}
+          caseId={caseId} repo={repo} event={selected.event} index={selected.index} total={summary?.total ?? 0} onMove={move}
+          caseFile={caseFile} pinned={pins.has(selected.event.id)} busy={working}
+          onPin={() => togglePin(selected.event)}
           onCase={saving => void run(async () => setCaseFile(await saving))}
           onRule={rule => change({ rules: [...filters.rules, rule] })}
           onClose={() => setSelected(null)}

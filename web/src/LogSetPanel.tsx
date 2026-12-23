@@ -53,7 +53,7 @@ function Form({ caseId, logSet, onRefresh, onChanged }: Props) {
     return `Saved ${events(saved.event_count)} as "${saved.name}". The new log set is empty and ready for the next import.`;
   });
   const loadSources = () => {
-    getValues(caseId, logSet.id, NO_FILTERS, "@source", 200).then(setSources).catch((reason: Error) => setStatus(reason.message));
+    getValues(caseId, logSet.id, NO_FILTERS, "@source", { limit: 1000 }).then(setSources).catch((reason: Error) => setStatus(reason.message));
   };
   const clear = () => {
     const what = source ? `all events from "${source}"` : "every event";

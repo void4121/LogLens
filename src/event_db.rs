@@ -7,14 +7,15 @@ use duckdb::{params, params_from_iter, types::Value, Connection};
 use std::path::Path as FsPath;
 
 /// Bump when the table layout changes, so that older copies are rebuilt.
-const LAYOUT: i64 = 2;
+const LAYOUT: i64 = 3;
 const FACET_LIMIT: usize = 12;
 const CHART_BARS: i64 = 80;
 /// Log sets kept open at once. Reopening a copy is quick, and each open one uses memory.
 const OPEN_COPIES: usize = 4;
-const MAX_COLUMNS: usize = 40;
+const MAX_COLUMNS: usize = 200;
 const MAX_RULES: usize = 25;
-const MAX_LISTED_VALUES: usize = 200;
+const MAX_LISTED_VALUES: usize = 1000;
+const MAX_RULE_VALUES: usize = 500;
 
 const SCHEMA: &str = "
 CREATE TABLE source (layout BIGINT, stamp VARCHAR);
@@ -25,7 +26,7 @@ CREATE TABLE events (
   techniques VARCHAR,  -- analyst tags, as a JSON list
   search VARCHAR       -- lowercase text that the search box looks through
 );
-CREATE TABLE field_names (name VARCHAR, uses UBIGINT);";
+CREATE TABLE field_names (name VARCHAR, uses UBIGINT, example VARCHAR);";
 
 /// Open copies, by case and log set. Each has its own lock, so one slow import does not block other cases.
 #[derive(Default)]
@@ -48,23 +49,13 @@ pub(crate) struct EventQuery {
     pub(crate) from: Option<i64>,
     pub(crate) to: Option<i64>,
     #[serde(default)]
-    pub(crate) types: Vec<String>,
-    #[serde(default)]
-    pub(crate) sources: Vec<String>,
-    #[serde(default)]
-    pub(crate) actors: Vec<String>,
-    #[serde(default)]
-    pub(crate) ips: Vec<String>,
-    #[serde(default)]
-    pub(crate) events: Vec<String>,
-    #[serde(default)]
     pub(crate) oldest_first: bool,
     #[serde(default)]
     pub(crate) rules: Vec<EventRule>,
     /// Keep events that match any rule, instead of all of them.
     #[serde(default)]
     pub(crate) match_any: bool,
-    /// Ticked values of other fields. An event must match one value from every list.
+    /// Ticked values of main columns or imported fields. An event must match one value from every list.
     #[serde(default)]
     pub(crate) lists: Vec<FieldList>,
     /// Only these events, for example the pinned ones.
@@ -90,6 +81,9 @@ pub(crate) struct FieldList {
 pub(crate) struct ValuesQuery {
     /// An imported field name, or a main column such as `@source`.
     field: String,
+    /// Only values that contain this text.
+    #[serde(default)]
+    find: String,
     #[serde(flatten)]
     query: EventQuery,
 }
@@ -99,7 +93,8 @@ pub(crate) struct EventRule {
     /// An imported field name, a main column such as `@actor`, or empty for any field.
     pub(crate) field: String,
     pub(crate) operator: RuleOperator,
-    pub(crate) value: String,
+    /// Any of these counts as a match.
+    pub(crate) values: Vec<String>,
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]
@@ -143,16 +138,24 @@ pub(crate) struct FacetCounts {
 }
 
 #[derive(Serialize)]
+pub(crate) struct FieldName {
+    pub(crate) name: String,
+    /// How many events have a value for this field.
+    pub(crate) count: u64,
+    pub(crate) example: String,
+}
+
+#[derive(Serialize)]
 pub(crate) struct Bar {
     pub(crate) t: i64,
-    pub(crate) count: u64,
+    /// Events by log type.
+    pub(crate) counts: BTreeMap<String, u64>,
 }
 
 #[derive(Serialize)]
 pub(crate) struct EventSummary {
     pub(crate) total: u64,
     pub(crate) undated: u64,
-    pub(crate) facets: BTreeMap<&'static str, FacetCounts>,
     pub(crate) bars: Vec<Bar>,
     pub(crate) bar_ms: i64,
 }
@@ -347,7 +350,7 @@ impl EventDatabases {
         } else {
             "fields"
         };
-        let (condition, values) = conditions(query, None);
+        let (condition, values) = conditions(query);
         let direction = if query.oldest_first { "ASC" } else { "DESC" };
         let sql = format!(
             "SELECT id, ts, log_type, source, file, actor, event, ip, summary, {fields} FROM events
@@ -430,14 +433,15 @@ impl EventDatabases {
         case_id: &str,
         case_folder: &FsPath,
         repo_id: &str,
-    ) -> Result<Vec<FacetValue>, String> {
+    ) -> Result<Vec<FieldName>, String> {
         self.with_copy(case_id, repo_id, case_folder, |connection| {
             let mut statement = connection
-                .prepare("SELECT name, uses FROM field_names ORDER BY uses DESC, name")?;
+                .prepare("SELECT name, uses, example FROM field_names ORDER BY uses DESC, name")?;
             let rows = statement.query_map([], |row| {
-                Ok(FacetValue {
-                    value: row.get(0)?,
+                Ok(FieldName {
+                    name: row.get(0)?,
                     count: row.get(1)?,
+                    example: row.get(2)?,
                 })
             })?;
             rows.collect()
@@ -474,9 +478,17 @@ impl EventDatabases {
         self.with_copy(case_id, repo(&query), case_folder, |connection| {
             let mut bound = vec![];
             let subject = field_text(&wanted.field, &mut bound);
-            let (condition, values) = conditions(&query, None);
+            let (condition, values) = conditions(&query);
             bound.extend(values);
-            count_values(connection, &subject, &condition, bound, &own, limit)
+            count_values(
+                connection,
+                &subject,
+                &condition,
+                bound,
+                &wanted.find,
+                &own,
+                limit,
+            )
         })
     }
 
@@ -579,13 +591,20 @@ fn fill(connection: &mut Connection, events: &[Event], stamp: &str) -> duckdb::R
         rows.flush()?;
     }
     {
-        let mut uses: BTreeMap<&str, u64> = BTreeMap::new();
-        for name in events.iter().flat_map(|event| event.fields.keys()) {
-            *uses.entry(name.as_ref()).or_default() += 1;
+        let mut uses: BTreeMap<&str, (u64, &str)> = BTreeMap::new();
+        for (name, value) in events.iter().flat_map(|event| &event.fields) {
+            let (count, example) = uses.entry(name.as_ref()).or_default();
+            if !value.trim().is_empty() {
+                *count += 1;
+                if example.is_empty() {
+                    *example = value;
+                }
+            }
         }
         let mut names = transaction.appender("field_names")?;
-        for (name, count) in uses {
-            names.append_row(params![name, count])?;
+        for (name, (count, example)) in uses {
+            let example: String = example.chars().take(120).collect();
+            names.append_row(params![name, count, example])?;
         }
         names.flush()?;
     }
@@ -594,9 +613,8 @@ fn fill(connection: &mut Connection, events: &[Event], stamp: &str) -> duckdb::R
     transaction.commit()
 }
 
-/// The WHERE clause for a query. `without` leaves one column's own filter out, so that a facet keeps
-/// listing the values that could be added to it. User input only ever travels as bound values.
-fn conditions(query: &EventQuery, without: Option<&str>) -> (String, Vec<Value>) {
+/// The WHERE clause for a query. User input only ever travels as bound values.
+fn conditions(query: &EventQuery) -> (String, Vec<Value>) {
     let mut parts = vec!["true".to_string()];
     let mut values = vec![];
     let text = query.q.trim().to_lowercase();
@@ -608,15 +626,6 @@ fn conditions(query: &EventQuery, without: Option<&str>) -> (String, Vec<Value>)
         if let Some(bound) = bound {
             parts.push(format!("ts {operator} ?"));
             values.push(Value::BigInt(bound));
-        }
-    }
-    for (_, column, chosen) in facet_columns(query) {
-        if !chosen.is_empty() && without != Some(column) {
-            parts.push(format!(
-                "{column} IN ({})",
-                vec!["?"; chosen.len()].join(", ")
-            ));
-            values.extend(chosen.iter().cloned().map(Value::Text));
         }
     }
     for list in query.lists.iter().filter(|list| !list.values.is_empty()) {
@@ -669,29 +678,44 @@ fn field_text(field: &str, values: &mut Vec<Value>) -> String {
 /// One rule as SQL. An event without the field counts as having an empty value there.
 fn rule_condition(rule: &EventRule, values: &mut Vec<Value>) -> String {
     let any_field = rule.field.is_empty();
-    let subject = if any_field {
-        // Each value sits on its own line in `search`.
-        "concat(chr(10), search, chr(10))".to_string()
-    } else {
-        format!("lower({})", field_text(&rule.field, values))
+    let subject = |values: &mut Vec<Value>| {
+        if any_field {
+            // Each value sits on its own line in `search`.
+            "concat(chr(10), search, chr(10))".to_string()
+        } else {
+            format!("lower({})", field_text(&rule.field, values))
+        }
     };
-    let text = rule.value.trim().to_lowercase();
     let exact = matches!(
         rule.operator,
         RuleOperator::Equals | RuleOperator::NotEquals
     );
-    let test = if exact && !any_field {
-        values.push(Value::Text(text));
-        format!("trim({subject}) = ?")
-    } else if exact {
-        values.push(Value::Text(format!("\n{text}\n")));
-        format!("contains({subject}, ?)")
-    } else if text.contains('*') {
-        values.push(Value::Text(wildcard_pattern(&text)));
-        format!("regexp_matches({subject}, ?)")
+    let wanted = rule.values.iter().map(|value| value.trim().to_lowercase());
+    let tests: Vec<String> = wanted
+        .filter(|text| !text.is_empty())
+        .take(MAX_RULE_VALUES)
+        .map(|text| {
+            let subject = subject(values);
+            let (test, value) = if exact && !any_field {
+                (format!("trim({subject}) = ?"), text)
+            } else if exact {
+                (format!("contains({subject}, ?)"), format!("\n{text}\n"))
+            } else if text.contains('*') {
+                (
+                    format!("regexp_matches({subject}, ?)"),
+                    wildcard_pattern(&text),
+                )
+            } else {
+                (format!("contains({subject}, ?)"), text)
+            };
+            values.push(Value::Text(value));
+            test
+        })
+        .collect();
+    let test = if tests.is_empty() {
+        "true".to_string()
     } else {
-        values.push(Value::Text(text));
-        format!("contains({subject}, ?)")
+        format!("({})", tests.join(" OR "))
     };
     if matches!(
         rule.operator,
@@ -714,16 +738,6 @@ fn wildcard_pattern(text: &str) -> String {
         .collect()
 }
 
-fn facet_columns(query: &EventQuery) -> [(&'static str, &'static str, &[String]); 5] {
-    [
-        ("types", "log_type", &query.types),
-        ("sources", "source", &query.sources),
-        ("events", "event", &query.events),
-        ("actors", "actor", &query.actors),
-        ("ips", "ip", &query.ips),
-    ]
-}
-
 /// Counts the values of `subject`, most common first. `bound` holds the values for `subject` and
 /// then for `condition`.
 fn count_values(
@@ -731,9 +745,11 @@ fn count_values(
     subject: &str,
     condition: &str,
     mut bound: Vec<Value>,
+    find: &str,
     chosen: &[String],
     limit: usize,
 ) -> duckdb::Result<FacetCounts> {
+    bound.push(Value::Text(find.trim().to_lowercase()));
     // Chosen values come first, so they stay visible and can be unticked.
     let chosen_first = if chosen.is_empty() {
         String::new()
@@ -743,7 +759,8 @@ fn count_values(
     };
     let mut statement = connection.prepare(&format!(
         "WITH found AS (SELECT {subject} AS value FROM events WHERE {condition}),
-              counted AS (SELECT value, count(*) AS n FROM found WHERE value <> '' GROUP BY 1)
+              counted AS (SELECT value, count(*) AS n FROM found
+                          WHERE value <> '' AND contains(lower(value), ?) GROUP BY 1)
          SELECT value, n::UBIGINT, (SELECT count(*) FROM counted)::UBIGINT FROM counted
          ORDER BY {chosen_first}n DESC, value LIMIT {}",
         limit.max(chosen.len())
@@ -764,7 +781,7 @@ fn count_values(
 }
 
 fn summarize(connection: &Connection, query: &EventQuery) -> duckdb::Result<EventSummary> {
-    let (condition, values) = conditions(query, None);
+    let (condition, values) = conditions(query);
     let (total, undated, first, last): (u64, u64, Option<i64>, Option<i64>) = connection
         .query_row(
             &format!(
@@ -775,32 +792,30 @@ fn summarize(connection: &Connection, query: &EventQuery) -> duckdb::Result<Even
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )?;
 
-    let mut facets = BTreeMap::new();
-    for (name, column, chosen) in facet_columns(query) {
-        let (condition, values) = conditions(query, Some(column));
-        let facet = count_values(connection, column, &condition, values, chosen, FACET_LIMIT)?;
-        facets.insert(name, facet);
-    }
-
     let (mut bars, mut bar_ms) = (vec![], 0);
     if let (Some(first), Some(last)) = (first, last) {
         bar_ms = ((last - first) / CHART_BARS).max(1000);
         let mut statement = connection.prepare(&format!(
-            "SELECT {first} + (ts - {first}) // {bar_ms} * {bar_ms} AS t, count(*)::UBIGINT
-             FROM events WHERE {condition} AND ts IS NOT NULL GROUP BY 1 ORDER BY 1"
+            "SELECT {first} + (ts - {first}) // {bar_ms} * {bar_ms} AS t, log_type, count(*)::UBIGINT
+             FROM events WHERE {condition} AND ts IS NOT NULL GROUP BY 1, 2 ORDER BY 1"
         ))?;
-        let rows = statement.query_map(params_from_iter(values), |row| {
-            Ok(Bar {
-                t: row.get(0)?,
-                count: row.get(1)?,
-            })
-        })?;
-        bars = rows.collect::<duckdb::Result<_>>()?;
+        let mut rows = statement.query(params_from_iter(values))?;
+        while let Some(row) = rows.next()? {
+            let (t, log_type, count) = (row.get(0)?, row.get(1)?, row.get(2)?);
+            if bars.last().map(|bar: &Bar| bar.t) != Some(t) {
+                bars.push(Bar {
+                    t,
+                    counts: BTreeMap::new(),
+                });
+            }
+            if let Some(bar) = bars.last_mut() {
+                bar.counts.insert(log_type, count);
+            }
+        }
     }
     Ok(EventSummary {
         total,
         undated,
-        facets,
         bars,
         bar_ms,
     })
@@ -958,6 +973,13 @@ mod tests {
         }
     }
 
+    fn list(field: &str, value: &str) -> FieldList {
+        FieldList {
+            field: field.into(),
+            values: vec![value.into()],
+        }
+    }
+
     fn fixture(label: &str, events: &[Event]) -> Fixture {
         let root = std::env::temp_dir().join(format!(
             "loglens-event-db-{label}-{}-{}",
@@ -1014,36 +1036,30 @@ mod tests {
         let ranged = EventQuery {
             from: Some(500),
             to: Some(2_000),
-            actors: vec!["ana".into()],
+            lists: vec![list("@actor", "ana")],
             ..Default::default()
         };
         assert_eq!(ids(ranged), [1]);
     }
 
     #[test]
-    fn summary_counts_facets_and_time() {
+    fn summary_counts_events_and_time() {
         let f = fixture("summary", &sample());
         let query = EventQuery {
-            actors: vec!["sam".into()],
+            lists: vec![list("@actor", "sam")],
             ..Default::default()
         };
         let summary = f.databases.summary("c1", &f.root, &query).unwrap();
         assert_eq!((summary.total, summary.undated), (1, 0));
-        // The filtered column still offers its other values, with the chosen one first.
-        let actors: Vec<_> = summary.facets["actors"]
-            .values
-            .iter()
-            .map(|value| (value.value.as_str(), value.count))
-            .collect();
-        assert_eq!(actors, [("sam", 1), ("ana", 2)]);
-        assert_eq!(summary.facets["types"].values[0].count, 1);
-
         let all = f
             .databases
             .summary("c1", &f.root, &EventQuery::default())
             .unwrap();
         assert_eq!((all.total, all.undated), (3, 1));
-        assert_eq!(all.bars.iter().map(|bar| bar.count).sum::<u64>(), 2);
+        assert_eq!(
+            all.bars.iter().map(|bar| bar.counts["login"]).sum::<u64>(),
+            2
+        );
         assert_eq!(all.bars[0].t, 1_000);
     }
 
@@ -1055,10 +1071,7 @@ mod tests {
         }
         let f = fixture("lists", &events);
         let south = EventQuery {
-            lists: vec![FieldList {
-                field: "a/b~c".into(),
-                values: vec!["South".into()],
-            }],
+            lists: vec![list("a/b~c", "South")],
             with_fields: true,
             ..Default::default()
         };
@@ -1066,9 +1079,10 @@ mod tests {
         assert_eq!(rows.iter().map(|row| row.id).collect::<Vec<_>>(), [2, 3]);
         assert_eq!(rows[0].fields.as_ref().unwrap()["a/b~c"], "South");
 
-        let count = |field: &str, query: &EventQuery| {
+        let count = |field: &str, find: &str, query: &EventQuery| {
             let wanted = ValuesQuery {
                 field: field.into(),
+                find: find.into(),
                 query: query.clone(),
             };
             let found = f.databases.field_values("c1", &f.root, &wanted).unwrap();
@@ -1079,10 +1093,26 @@ mod tests {
         };
         // A field's own list keeps offering its other values. Other fields are narrowed by it.
         assert_eq!(
-            count("a/b~c", &south),
+            count("a/b~c", "", &south),
             [("South".into(), 2), ("North/1".into(), 1)]
         );
-        assert_eq!(count("@source", &south), [("identity".into(), 2)]);
+        assert_eq!(count("@source", "", &south), [("identity".into(), 2)]);
+        assert_eq!(count("a/b~c", "NORTH", &south), [("North/1".into(), 1)]);
+        let everything = EventQuery::default();
+        assert_eq!(count("a/b~c", "o_t", &everything), []);
+
+        let names = f.databases.field_names("c1", &f.root, "default").unwrap();
+        let office = names.iter().find(|field| field.name == "a/b~c").unwrap();
+        assert_eq!((office.count, office.example.as_str()), (3, "North/1"));
+
+        let several = |operator| EventQuery {
+            rules: vec![EventRule {
+                field: "a/b~c".into(),
+                operator,
+                values: vec![" north* ".into(), String::new(), "nowhere".into()],
+            }],
+            ..Default::default()
+        };
 
         let only = |ids: &[u64]| EventQuery {
             ids: Some(ids.to_vec()),
@@ -1090,6 +1120,9 @@ mod tests {
         };
         let total = |query| f.databases.summary("c1", &f.root, &query).unwrap().total;
         assert_eq!((total(only(&[1, 3, 99])), total(only(&[]))), (2, 0));
+        // Several values match any of them, or hide all of them.
+        assert_eq!(total(several(RuleOperator::Contains)), 1);
+        assert_eq!(total(several(RuleOperator::NotContains)), 2);
     }
 
     #[test]
@@ -1159,7 +1192,7 @@ mod tests {
     fn extra_columns_appear_in_pages_and_exports() {
         let f = fixture("columns", &sample());
         let names = f.databases.field_names("c1", &f.root, "default").unwrap();
-        assert_eq!((names[0].value.as_str(), names[0].count), ("detail", 3));
+        assert_eq!((names[0].name.as_str(), names[0].count), ("detail", 3));
         let query = EventQuery {
             q: "it's".into(),
             columns: vec!["missing".into(), "detail".into()],
@@ -1199,7 +1232,7 @@ mod tests {
                     .map(|(field, operator, value)| EventRule {
                         field: field.to_string(),
                         operator: *operator,
-                        value: value.to_string(),
+                        values: vec![value.to_string()],
                     })
                     .collect(),
                 ..Default::default()

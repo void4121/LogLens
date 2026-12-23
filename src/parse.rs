@@ -1,5 +1,8 @@
 //! Log ingestion: CSV / JSON / JSONL -> normalized events.
-use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime};
+use crate::{
+    sources::{profile, recognise, Profile},
+    times::{counted, DateOrder, TimeReader},
+};
 use quick_xml::{events::Event as XmlEvent, Reader};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -61,27 +64,6 @@ pub fn intern_event_strings(events: &mut [Event]) {
     }
 }
 
-const TS_KEYS: &[&str] = &[
-    "id.time",
-    "creationtime",
-    "creationdate",
-    "timestamp",
-    "date",
-    "time",
-    "event time",
-    "event_time",
-    "datetime",
-    "_time",
-    "@timestamp",
-    "created",
-    "creationtime",
-    "timecreated",
-    "time created",
-    "systemtime",
-    "timecreated.systemtime",
-];
-/// Columns that may hold a time of day next to a separate date column.
-const CLOCK_KEYS: &[&str] = &["time", "time utc", "time (utc)", "event time", "event_time"];
 const ACTOR_KEYS: &[&str] = &[
     "actor.email",
     "actor",
@@ -145,7 +127,7 @@ const IP_KEYS: &[&str] = &[
     "ipv6address",
 ];
 
-/// Guess the Workspace log type from file name, then from the column names.
+/// Works out the log type from columns that only one product writes, then the file name, then other columns.
 pub fn detect_type(file: &str, columns: &[String]) -> String {
     if Path::new(file)
         .extension()
@@ -154,13 +136,28 @@ pub fn detect_type(file: &str, columns: &[String]) -> String {
     {
         return "windows-evtx".into();
     }
+    if let Some(known) = recognise(columns) {
+        return known.into();
+    }
 
-    let hay = format!(
-        "{} {}",
-        file.to_lowercase(),
-        columns.join(" ").to_lowercase()
-    );
+    // Google adds these to every log, so they say nothing about which one it is.
+    let telling: Vec<String> = columns
+        .iter()
+        .map(|column| column.to_lowercase())
+        .filter(|column| {
+            !matches!(
+                column.as_str(),
+                "actor organizational unit" | "actor group name"
+            )
+        })
+        .collect();
+    let hay = format!("{} {}", file.to_lowercase(), telling.join(" "));
     let table: &[(&str, &[&str])] = &[
+        ("crowdstrike", &["crowdstrike"]),
+        (
+            "checkpoint-harmony",
+            &["checkpoint", "check point", "harmony"],
+        ),
         ("purview", &["purview", "auditdata", "recordtype"]),
         (
             "drive",
@@ -394,253 +391,6 @@ fn flatten(prefix: &str, v: &Value, out: &mut BTreeMap<String, String>) {
     }
 }
 
-/// 1990-01-01, in milliseconds.
-const EARLIEST_NUMERIC_TIME: f64 = 631_152_000_000.0;
-
-pub fn parse_ts(s: &str) -> Option<i64> {
-    let s = s.trim().trim_end_matches(" UTC").trim_end_matches(" GMT");
-    if s.is_empty() {
-        return None;
-    }
-    if let Ok(n) = s.parse::<f64>() {
-        if !n.is_finite() || n.abs() > i64::MAX as f64 {
-            return None;
-        }
-        let magnitude = n.abs();
-        let millis = if magnitude < 1e11 {
-            n * 1_000.0
-        } else if magnitude < 1e14 {
-            n
-        } else if magnitude < 1e17 {
-            n / 1_000.0
-        } else {
-            n / 1_000_000.0
-        };
-        // Small numbers are durations or counters, such as ResponseTimeMs=532, not dates in 1970.
-        return (millis >= EARLIEST_NUMERIC_TIME).then_some(millis as i64);
-    }
-    if let Ok(d) = DateTime::parse_from_rfc3339(s) {
-        return Some(d.timestamp_millis());
-    }
-    for format in ["%Y-%m-%d %H:%M:%S%.f %z", "%Y-%m-%dT%H:%M:%S%.f%z"] {
-        if let Ok(d) = DateTime::parse_from_str(s, format) {
-            return Some(d.timestamp_millis());
-        }
-    }
-    if let Ok(d) = NaiveDateTime::parse_from_str(s, "%b %d, %Y, %I:%M:%S %p") {
-        return Some(d.and_utc().timestamp_millis());
-    }
-    let (date, time) = s.split_once([' ', 'T']).unwrap_or((s, ""));
-    let date = ["%Y-%m-%d", "%Y/%m/%d"]
-        .iter()
-        .find_map(|format| NaiveDate::parse_from_str(date, format).ok())?;
-    at_clock(date, time)
-}
-
-/// Combines a date with a time of day. A date alone means midnight.
-fn at_clock(date: NaiveDate, time: &str) -> Option<i64> {
-    let time = if time.is_empty() {
-        NaiveTime::MIN
-    } else {
-        parse_clock(time)?
-    };
-    Some(date.and_time(time).and_utc().timestamp_millis())
-}
-
-fn parse_clock(time: &str) -> Option<NaiveTime> {
-    let time = time.trim();
-    [
-        "%H:%M:%S%.f",
-        "%I:%M:%S %p",
-        "%I:%M:%S%.f %p",
-        "%H:%M",
-        "%I:%M %p",
-    ]
-    .iter()
-    .find_map(|format| NaiveTime::parse_from_str(time, format).ok())
-}
-
-/// Which number comes first in dates such as 03/04/2026.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DateOrder {
-    MonthFirst,
-    DayFirst,
-}
-
-/// Splits "3/4/2026 14:30" into its two leading numbers, year and time.
-fn slash_date(text: &str) -> Option<(u32, u32, i32, &str)> {
-    let text = text
-        .trim()
-        .trim_end_matches(" UTC")
-        .trim_end_matches(" GMT");
-    let (date, time) = text.split_once([' ', ',']).unwrap_or((text, ""));
-    let mut parts = date.split('/');
-    let (first, second, year) = (parts.next()?, parts.next()?, parts.next()?);
-    if parts.next().is_some() || year.len() != 4 {
-        return None;
-    }
-    Some((
-        first.parse().ok()?,
-        second.parse().ok()?,
-        year.parse().ok()?,
-        time.trim(),
-    ))
-}
-
-/// The order a date proves by itself: only days go above 12.
-fn proven_order(first: u32, second: u32) -> Option<DateOrder> {
-    match (first > 12, second > 12) {
-        (true, false) => Some(DateOrder::DayFirst),
-        (false, true) => Some(DateOrder::MonthFirst),
-        _ => None,
-    }
-}
-
-fn parse_slash_date(text: &str, order: DateOrder) -> Option<i64> {
-    let (first, second, year, time) = slash_date(text)?;
-    // A date that only works one way is read that way, whatever the rest of the file uses.
-    let (month, day) = match proven_order(first, second).unwrap_or(order) {
-        DateOrder::MonthFirst => (first, second),
-        DateOrder::DayFirst => (second, first),
-    };
-    at_clock(NaiveDate::from_ymd_opt(year, month, day)?, time)
-}
-
-/// True for values that hold a date without a time of day.
-fn is_date_only(value: &str) -> bool {
-    let value = value.trim();
-    !value.contains([':', ' ', 'T'])
-        && value.contains(['-', '/'])
-        && value.len() <= 10
-        && value.starts_with(|first: char| first.is_ascii_digit())
-}
-
-/// Decides how to read slash dates for one file, so that rows of the same log never use different orders.
-struct DateReader {
-    chosen: Option<DateOrder>,
-    /// What each field's own dates prove: (month first, day first).
-    fields: BTreeMap<String, (bool, bool)>,
-    /// Events whose date could be read either way.
-    unclear: usize,
-    example: String,
-    /// Events that have a date but no time of day.
-    date_only: usize,
-}
-
-impl DateReader {
-    fn new(chosen: Option<DateOrder>, records: &[BTreeMap<String, String>]) -> Self {
-        let mut fields: BTreeMap<String, (bool, bool)> = BTreeMap::new();
-        for (name, value) in records.iter().flatten() {
-            let Some((first, second, _, _)) = slash_date(value) else {
-                continue;
-            };
-            let proof = match proven_order(first, second) {
-                Some(DateOrder::MonthFirst) => (true, false),
-                Some(DateOrder::DayFirst) => (false, true),
-                None => continue,
-            };
-            let seen = fields.entry(name.clone()).or_default();
-            *seen = (seen.0 || proof.0, seen.1 || proof.1);
-        }
-        Self {
-            chosen,
-            fields,
-            unclear: 0,
-            example: String::new(),
-            date_only: 0,
-        }
-    }
-
-    /// The order for a field: the analyst's choice, else what the field proves, else what the file proves.
-    fn order(&self, field: &str) -> Option<DateOrder> {
-        let decide = |seen: (bool, bool)| match seen {
-            (true, false) => Some(DateOrder::MonthFirst),
-            (false, true) => Some(DateOrder::DayFirst),
-            _ => None,
-        };
-        self.chosen.or_else(|| match self.fields.get(field) {
-            Some(&seen) => decide(seen),
-            None => decide(
-                self.fields
-                    .values()
-                    .fold((false, false), |all, one| (all.0 || one.0, all.1 || one.1)),
-            ),
-        })
-    }
-
-    fn read(&mut self, field: &str, value: &str) -> Option<i64> {
-        if let Some(ts) = parse_ts(value) {
-            return Some(ts);
-        }
-        let (first, second, _, _) = slash_date(value)?;
-        let order = self.order(field);
-        let ts = parse_slash_date(value, order.unwrap_or(DateOrder::MonthFirst))?;
-        if order.is_none() && first != second && proven_order(first, second).is_none() {
-            if self.unclear == 0 {
-                self.example = value.to_string();
-            }
-            self.unclear += 1;
-        }
-        Some(ts)
-    }
-
-    /// Finds when an event happened. A full time wins over a date alone, and a date in one column is
-    /// combined with a time of day in another.
-    fn event_time(&mut self, fields: &BTreeMap<String, String>) -> Option<i64> {
-        let named = |wanted: &str| {
-            fields
-                .iter()
-                .find(|(name, value)| !value.is_empty() && name.to_lowercase() == wanted)
-        };
-        let known: Vec<_> = TS_KEYS.iter().filter_map(|key| named(key)).collect();
-        let other: Vec<_> = fields
-            .iter()
-            .filter(|(name, _)| {
-                let name = name.to_lowercase();
-                name.contains("time") || name.contains("date")
-            })
-            .collect();
-        let clock = CLOCK_KEYS
-            .iter()
-            .filter_map(|key| named(key))
-            .map(|(_, value)| value.trim().trim_end_matches(" UTC"))
-            .find(|value| parse_clock(value).is_some());
-        for columns in [&known, &other] {
-            for (name, value) in columns.iter().filter(|(_, value)| !is_date_only(value)) {
-                if let Some(ts) = self.read(name, value) {
-                    return Some(ts);
-                }
-            }
-            for (name, value) in columns.iter().filter(|(_, value)| is_date_only(value)) {
-                let joined = clock.map(|clock| format!("{} {clock}", value.trim()));
-                if let Some(ts) = self.read(name, joined.as_deref().unwrap_or(value)) {
-                    self.date_only += usize::from(clock.is_none());
-                    return Some(ts);
-                }
-            }
-        }
-        None
-    }
-
-    fn warnings(&self) -> Vec<String> {
-        let mut warnings = vec![];
-        if self.unclear > 0 {
-            warnings.push(format!(
-                "Dates such as {} could be day first or month first, and this file does not show which. Read as month first for {}. If that is wrong, remove this import, choose the date order, and import the file again.",
-                self.example,
-                counted(self.unclear, "event")
-            ));
-        }
-        if self.date_only > 0 {
-            warnings.push(format!(
-                "No time of day was found for {}, so 00:00:00 is shown.",
-                counted(self.date_only, "event")
-            ));
-        }
-        warnings
-    }
-}
-
 /// "1.2.3.4:5678" -> "1.2.3.4", "[2600::1]:443" -> "2600::1"
 fn clean_ip(s: &str) -> String {
     let s = s.trim();
@@ -676,12 +426,35 @@ fn pick(fields: &BTreeMap<String, String>, keys: &[&str]) -> String {
             keys.iter().find_map(|key| {
                 fields
                     .iter()
-                    .find(|(name, value)| is_filled(value) && name.to_lowercase().ends_with(key))
+                    .find(|(name, value)| {
+                        is_filled(value) && ends_with_key(&name.to_lowercase(), key)
+                    })
                     .map(|(_, value)| value)
             })
         })
         .cloned()
         .unwrap_or_default()
+}
+
+/// "name" must follow a dot, or "ComputerName" and "File Name" would count as the event's name.
+fn ends_with_key(name: &str, key: &str) -> bool {
+    match name.strip_suffix(key) {
+        Some(before) => key != "name" || before.ends_with('.'),
+        None => false,
+    }
+}
+
+/// Finds a common value: the source's own column first, then the usual names.
+fn pick_for(fields: &BTreeMap<String, String>, own: &[&str], usual: &[&str]) -> String {
+    pick_named(fields, own)
+        .cloned()
+        .unwrap_or_else(|| pick(fields, usual))
+}
+
+fn is_address(value: &str) -> bool {
+    let first = clean_ip(value.split(',').next().unwrap_or_default());
+    let address = first.split('%').next().unwrap_or_default();
+    address.parse::<std::net::IpAddr>().is_ok()
 }
 
 /// Finds the event's IP address. A column named exactly like an IP column is trusted as it is.
@@ -701,11 +474,7 @@ fn pick_ip(fields: &BTreeMap<String, String>) -> String {
     columns()
         .filter(|(key, name, _)| name.ends_with(*key))
         .map(|(_, _, value)| clean_ip(value))
-        .find(|value| {
-            let first = clean_ip(value.split(',').next().unwrap_or_default());
-            let address = first.split('%').next().unwrap_or_default();
-            address.parse::<std::net::IpAddr>().is_ok()
-        })
+        .find(|value| is_address(value))
         .unwrap_or_default()
 }
 
@@ -884,9 +653,10 @@ fn build(
     source: &str,
     ltype: &str,
     fields: BTreeMap<String, String>,
-    dates: &mut DateReader,
+    known: &Profile,
+    times: &mut TimeReader,
 ) -> Event {
-    let ts = dates.event_time(&fields);
+    let timed = times.event_time(&fields);
     // In Windows sign-in events the subject is the PC that reported it, and the target is who signed in.
     let windows_event = pick_named(&fields, &["eventid", "event id", "event_id"]);
     let mut actor = String::new();
@@ -894,10 +664,16 @@ fn build(
         actor = pick(&fields, &["targetusername"]);
     }
     if actor.is_empty() {
-        actor = pick(&fields, ACTOR_KEYS);
+        actor = pick_for(&fields, known.actor, ACTOR_KEYS);
     }
-    let event = pick(&fields, EVENT_KEYS);
-    let ip = pick_ip(&fields);
+    let event = pick_for(&fields, known.event, EVENT_KEYS);
+    let ip = known
+        .ip
+        .iter()
+        .filter_map(|key| pick_named(&fields, &[*key]))
+        .map(|value| clean_ip(value))
+        .find(|value| is_address(value))
+        .unwrap_or_else(|| pick_ip(&fields));
     let summary = {
         let cands = [
             "document title",
@@ -915,8 +691,10 @@ fn build(
             "sitefullurl",
             "path",
         ];
-        cands
+        known
+            .summary
             .iter()
+            .chain(&cands)
             .find_map(|k| {
                 fields
                     .iter()
@@ -935,7 +713,7 @@ fn build(
         file: Arc::from(file),
         source: Arc::from(source),
         log_type: Arc::from(ltype),
-        ts,
+        ts: timed.as_ref().map(|timed| timed.ts),
         actor,
         event,
         ip,
@@ -943,6 +721,12 @@ fn build(
         fields: fields
             .into_iter()
             .map(|(key, value)| (Arc::from(key), value))
+            .chain(
+                timed
+                    .iter()
+                    .flat_map(|timed| timed.fields())
+                    .map(|(key, value)| (Arc::from(key), value)),
+            )
             .collect(),
         attack_techniques: Vec::new(),
     }
@@ -952,6 +736,18 @@ fn build(
 pub struct ParsedFile {
     pub events: Vec<Event>,
     pub warnings: Vec<String>,
+    /// Events whose time zone the log does not state.
+    pub unknown_zone: usize,
+}
+
+/// What the analyst chose for an import.
+#[derive(Clone, Default)]
+pub struct ImportOptions {
+    /// A fixed log type, or `None` to work it out.
+    pub log_type: Option<String>,
+    pub date_order: Option<DateOrder>,
+    /// The zone of times that do not state one.
+    pub zone: Option<chrono_tz::Tz>,
 }
 
 /// The separator used most in the header row, outside quotes.
@@ -970,10 +766,6 @@ fn delimiter(text: &str) -> u8 {
         .rev()
         .max_by_key(|(_, count)| *count)
         .map_or(b',', |(byte, _)| byte)
-}
-
-fn counted(count: usize, noun: &str) -> String {
-    format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
 }
 
 /// Names for CSV columns. Blank and repeated headers get their own name, so that no cell is lost.
@@ -995,13 +787,12 @@ fn column_names(headers: &csv::StringRecord) -> Vec<String> {
     names
 }
 
-/// Parse an uploaded file. `type_override` = "auto" or a fixed type.
+/// Parses an uploaded file.
 pub fn parse_file(
     name: &str,
     data: &[u8],
-    type_override: &str,
+    options: &ImportOptions,
     source: &str,
-    date_order: Option<DateOrder>,
     next_id: &mut u64,
 ) -> Result<ParsedFile, String> {
     let text = if is_evtx_file(name, data) {
@@ -1017,11 +808,10 @@ pub fn parse_file(
 
     if trimmed.starts_with('<') && trimmed.contains("<Event") {
         let records = parse_xml_events(trimmed)?;
-        ltype = if type_override == "auto" {
-            "windows-evtx".to_string()
-        } else {
-            type_override.to_string()
-        };
+        ltype = options
+            .log_type
+            .clone()
+            .unwrap_or_else(|| "windows-evtx".to_string());
         for mut m in records {
             if let Some(n) = m
                 .iter()
@@ -1100,11 +890,7 @@ pub fn parse_file(
                 detect_type(name, &m.keys().cloned().collect::<Vec<_>>())
             })
             .unwrap_or_else(|| "unknown".into());
-        ltype = if type_override == "auto" {
-            ltype_auto
-        } else {
-            type_override.to_string()
-        };
+        ltype = options.log_type.clone().unwrap_or_else(|| ltype_auto);
         for r in records {
             let mut m = BTreeMap::new();
             flatten("", &r, &mut m);
@@ -1120,11 +906,10 @@ pub fn parse_file(
             .delimiter(delimiter(trimmed))
             .from_reader(trimmed.as_bytes());
         let headers = column_names(rdr.headers().map_err(|e| format!("{name}: {e}"))?);
-        ltype = if type_override == "auto" {
-            detect_type(name, &headers)
-        } else {
-            type_override.to_string()
-        };
+        ltype = options
+            .log_type
+            .clone()
+            .unwrap_or_else(|| detect_type(name, &headers));
         let (mut unreadable, mut uneven) = (0, 0);
         for rec in rdr.records() {
             let Ok(rec) = rec else {
@@ -1187,18 +972,25 @@ pub fn parse_file(
             );
         }
     }
-    let mut dates = DateReader::new(date_order, &rows);
+    let known = profile(&ltype);
+    let mut times = TimeReader::new(known, options.date_order, options.zone, &rows);
     let mut events = Vec::with_capacity(rows.len());
     for fields in rows {
         *next_id += 1;
-        events.push(build(*next_id, name, source, &ltype, fields, &mut dates));
+        events.push(build(
+            *next_id, name, source, &ltype, fields, known, &mut times,
+        ));
     }
-    warnings.extend(dates.warnings());
+    warnings.extend(times.warnings());
     if events.is_empty() {
         warnings.push("No events were found in this file.".into());
     }
     intern_event_strings(&mut events);
-    Ok(ParsedFile { events, warnings })
+    Ok(ParsedFile {
+        events,
+        warnings,
+        unknown_zone: times.unknown,
+    })
 }
 
 #[cfg(test)]
@@ -1225,29 +1017,32 @@ mod tests {
         assert_eq!(ip(&[("ClientIP", "unknown host")]), "unknown host");
     }
 
-    #[test]
-    fn normalizes_timestamp_units_and_timezones_to_utc_millis() {
-        let expected = 1_704_164_645_000;
-        for value in [
-            "1704164645",
-            "1704164645000",
-            "1704164645000000",
-            "1704164645000000000",
-            "2024-01-02T03:04:05Z",
-            "2024-01-02 03:04:05 UTC",
-        ] {
-            assert_eq!(parse_ts(value), Some(expected), "{value}");
-        }
-        assert_eq!(
-            parse_ts("2024-01-02T03:04:05-05:00"),
-            Some(1_704_182_645_000)
-        );
-        assert_eq!(parse_ts("2024-01-02"), Some(1_704_153_600_000));
-        assert_eq!(parse_ts("not a timestamp"), None);
+    /// The moment of a time written as UTC, or as a wall clock that is shown as if it were UTC.
+    fn at(text: &str) -> Option<i64> {
+        let text = if text.contains(':') {
+            text.replace(' ', "T")
+        } else {
+            format!("{text}T00:00:00")
+        };
+        let time = chrono::NaiveDateTime::parse_from_str(&text, "%Y-%m-%dT%H:%M:%S").unwrap();
+        Some(time.and_utc().timestamp_millis())
+    }
+
+    /// The warnings that are not about an unknown time zone.
+    fn other_warnings(parsed: &ParsedFile) -> Vec<&String> {
+        parsed
+            .warnings
+            .iter()
+            .filter(|warning| !warning.starts_with("Time zone unknown"))
+            .collect()
     }
 
     fn import(text: &str, order: Option<DateOrder>) -> ParsedFile {
-        parse_file("log.csv", text.as_bytes(), "auto", "src", order, &mut 0).unwrap()
+        let options = ImportOptions {
+            date_order: order,
+            ..ImportOptions::default()
+        };
+        parse_file("log.csv", text.as_bytes(), &options, "src", &mut 0).unwrap()
     }
 
     fn times(parsed: &ParsedFile) -> Vec<Option<i64>> {
@@ -1256,7 +1051,6 @@ mod tests {
 
     #[test]
     fn one_file_uses_one_date_order() {
-        let at = |text| parse_ts(text);
         // The second row proves day first, so the first row must not be read as March 4.
         let day_first = import(
             "Date,User\n03/04/2026 10:00:00,ana\n25/04/2026 10:00:00,sam\n",
@@ -1266,7 +1060,7 @@ mod tests {
             times(&day_first),
             [at("2026-04-03 10:00:00"), at("2026-04-25 10:00:00")]
         );
-        assert!(day_first.warnings.is_empty());
+        assert!(other_warnings(&day_first).is_empty());
 
         let month_first = import(
             "Date,User\n3/4/2026 2:05:00 PM,ana\n3/25/2026 14:05,sam\n",
@@ -1276,19 +1070,19 @@ mod tests {
             times(&month_first),
             [at("2026-03-04 14:05:00"), at("2026-03-25 14:05:00")]
         );
-        assert!(month_first.warnings.is_empty());
+        assert!(other_warnings(&month_first).is_empty());
     }
 
     #[test]
     fn unclear_date_order_is_reported_and_can_be_chosen() {
         let text = "Date,User\n03/04/2026 10:00:00,ana\n05/05/2026 10:00:00,sam\n";
         let guessed = import(text, None);
-        assert_eq!(times(&guessed)[0], parse_ts("2026-03-04 10:00:00"));
-        assert_eq!(guessed.warnings.len(), 1);
-        assert!(guessed.warnings[0].contains("for 1 event."));
+        assert_eq!(times(&guessed)[0], at("2026-03-04 10:00:00"));
+        assert_eq!(other_warnings(&guessed).len(), 1);
+        assert!(other_warnings(&guessed)[0].contains("for 1 event."));
         let chosen = import(text, Some(DateOrder::DayFirst));
-        assert_eq!(times(&chosen)[0], parse_ts("2026-04-03 10:00:00"));
-        assert!(chosen.warnings.is_empty());
+        assert_eq!(times(&chosen)[0], at("2026-04-03 10:00:00"));
+        assert!(other_warnings(&chosen).is_empty());
 
         // One column holding both orders cannot be settled, so its unclear dates are reported.
         let mixed = import(
@@ -1296,7 +1090,7 @@ mod tests {
             None,
         );
         assert_eq!(times(&mixed)[0], times(&mixed)[1]);
-        assert_eq!(mixed.warnings.len(), 1);
+        assert_eq!(other_warnings(&mixed).len(), 1);
     }
 
     #[test]
@@ -1309,15 +1103,14 @@ mod tests {
         assert_eq!(parsed.events[0].fields["column 3"], "x");
         assert_eq!(parsed.events[0].fields["User (2)"], "second");
         assert_eq!(parsed.events[1].fields["extra column 5"], "overflow");
-        assert_eq!(parsed.warnings.len(), 1);
-        assert!(parsed.warnings[0].contains("in 2 rows."));
+        assert_eq!(other_warnings(&parsed).len(), 1);
+        assert!(other_warnings(&parsed)[0].contains("in 2 rows."));
 
         let unclosed = import("Time,Note\n2026-01-01,\"open\n2026-01-02,lost\n", None);
         assert_eq!(unclosed.events.len(), 1);
         assert!(unclosed.warnings.iter().any(|w| w.contains("never closed")));
-        assert!(import("Time,Note\n2026-01-01 10:00,\"a\nb\"\n", None)
-            .warnings
-            .is_empty());
+        let quoted = import("Time,Note\n2026-01-01 10:00,\"a\nb\"\n", None);
+        assert!(other_warnings(&quoted).is_empty());
     }
 
     #[test]
@@ -1328,29 +1121,18 @@ mod tests {
         );
         assert_eq!(
             times(&parsed),
-            [
-                parse_ts("2026-01-02 10:30:00"),
-                parse_ts("2026-01-25 14:05:00")
-            ]
+            [at("2026-01-02 10:30:00"), at("2026-01-25 14:05:00")]
         );
-        assert!(parsed.warnings.is_empty());
+        assert!(other_warnings(&parsed).is_empty());
         let date_only = import("Date,User\n2026-01-02,ana\n", None);
-        assert_eq!(times(&date_only), [parse_ts("2026-01-02")]);
-        assert_eq!(date_only.warnings.len(), 1);
+        assert_eq!(times(&date_only), [at("2026-01-02")]);
+        assert_eq!(other_warnings(&date_only).len(), 1);
     }
 
     #[test]
-    fn durations_are_not_timestamps_and_offsets_need_no_colon() {
+    fn durations_are_not_timestamps() {
         let parsed = import("ResponseTimeMs,User\n532,ana\n", None);
         assert_eq!(times(&parsed), [None]);
-        assert_eq!(
-            parse_ts("2026-03-08T14:30:00+0100"),
-            parse_ts("2026-03-08T13:30:00Z")
-        );
-        assert_eq!(
-            parse_ts("2026-03-08 14:30"),
-            parse_ts("2026-03-08 14:30:00")
-        );
     }
 
     #[test]
@@ -1364,7 +1146,8 @@ mod tests {
         let utf16: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
         let marked = [&[0xFF, 0xFE][..], &utf16].concat();
         for bytes in [utf16, marked] {
-            let parsed = parse_file("log.csv", &bytes, "auto", "src", None, &mut 0).unwrap();
+            let parsed =
+                parse_file("log.csv", &bytes, &ImportOptions::default(), "src", &mut 0).unwrap();
             assert_eq!(parsed.events[0].actor, "zoë");
         }
     }
@@ -1375,8 +1158,14 @@ mod tests {
             let text = format!(
                 r#"{{"next":"x","{wrapper}":[{{"time":"2026-01-02"}},{{"time":"2026-01-03"}}]}}"#
             );
-            let parsed =
-                parse_file("e.json", text.as_bytes(), "auto", "src", None, &mut 0).unwrap();
+            let parsed = parse_file(
+                "e.json",
+                text.as_bytes(),
+                &ImportOptions::default(),
+                "src",
+                &mut 0,
+            )
+            .unwrap();
             assert_eq!(parsed.events.len(), 2, "{wrapper}");
         }
     }
@@ -1386,7 +1175,14 @@ mod tests {
         let xml = r#"<Events><Event><System><EventID>4625</EventID></System><EventData>
             <Data Name="SubjectUserName">PC$</Data><Data Name="TargetUserName">ana</Data>
             <Data>first</Data><Data>second</Data></EventData></Event></Events>"#;
-        let parsed = parse_file("e.xml", xml.as_bytes(), "auto", "src", None, &mut 0).unwrap();
+        let parsed = parse_file(
+            "e.xml",
+            xml.as_bytes(),
+            &ImportOptions::default(),
+            "src",
+            &mut 0,
+        )
+        .unwrap();
         assert_eq!(parsed.events.len(), 1);
         assert_eq!(parsed.events[0].actor, "ana");
         let values: Vec<_> = parsed.events[0].fields.values().collect();
@@ -1426,9 +1222,8 @@ mod tests {
         let events = parse_file(
             "windows.xml",
             xml.as_bytes(),
-            "auto",
+            &ImportOptions::default(),
             "EVTX",
-            None,
             &mut next,
         )
         .unwrap()
@@ -1456,12 +1251,96 @@ mod tests {
     fn json_windows_event_keeps_event_id() {
         let mut next = 0u64;
         let js = r#"[{"EventID":4624,"Channel":"Security","Computer":"DC01","TimeCreated":"2024-05-08T12:34:56Z","EventData":[{"Name":"TargetUserName","Value":"bob"},{"Name":"IpAddress","Value":"10.9.8.7"}]}]"#;
-        let events = parse_file("events.json", js.as_bytes(), "auto", "src", None, &mut next)
-            .unwrap()
-            .events;
+        let events = parse_file(
+            "events.json",
+            js.as_bytes(),
+            &ImportOptions::default(),
+            "src",
+            &mut next,
+        )
+        .unwrap()
+        .events;
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].event, "4624");
         assert_eq!(events[0].actor, "bob");
         assert_eq!(events[0].ip, "10.9.8.7");
+    }
+
+    /// Made-up exports of the same minute from each source, with the layout each vendor documents.
+    #[test]
+    fn exports_from_different_vendors_line_up() {
+        let moment = |text: &str| {
+            Some(
+                chrono::DateTime::parse_from_rfc3339(text)
+                    .unwrap()
+                    .timestamp_millis(),
+            )
+        };
+        let google = "Actor organizational unit,Actor group name";
+        // name, text, log type, time, actor, event, IP address, summary
+        let cases = [
+            (
+                "a.csv",
+                "@timestamp,_time,#event_simpleName,ComputerName,UserName,aid,aip,LocalAddressIP4,RemoteAddressIP4,FileName,CommandLine\n1791554591123,2026-10-09 10:03:11.123,ProcessRollup2,LAB-PC-01,alice,0a1b,203.0.113.7,192.0.2.15,198.51.100.44,powershell.exe,powershell.exe -nop\n".to_string(),
+                ["crowdstrike", "2026-10-09T14:03:11.123Z", "alice", "ProcessRollup2", "198.51.100.44", "powershell.exe -nop"],
+            ),
+            (
+                "b.csv",
+                "Time,Account,Product Family,Blade/Practice Type,Action,Severity,User,Machine Name,Source,Destination,Protection Name,Rule Name\n\"Oct 9, 2026 10:03:12 AM\",Example,Harmony,Anti-Malware,Detect,High,alice,LAB-PC-01,192.0.2.15,198.51.100.44,Trojan.Sample,Default\n".into(),
+                ["checkpoint-harmony", "2026-10-09T14:03:12Z", "alice", "Detect", "192.0.2.15", "Trojan.Sample"],
+            ),
+            (
+                "c.csv",
+                "RecordId,CreationDate,RecordType,Operation,UserId,AuditData\n1,10/9/2026 2:03:13 PM,ExchangeItem,MailItemsAccessed,alice@example.com,\"{\"\"CreationTime\"\":\"\"2026-10-09T14:03:13\"\",\"\"ClientIP\"\":\"\"192.0.2.15:443\"\"}\"\n".into(),
+                ["purview", "2026-10-09T14:03:13Z", "alice@example.com", "MailItemsAccessed", "192.0.2.15", ""],
+            ),
+            (
+                "d.csv",
+                format!("Date,Event,Description,User,{google},IP address,Application name,Scope,Client type\n2026-10-09T10:03:14-04:00,Authorize,x,alice@example.com,/Staff,g,192.0.2.15,Sample App,mail,WEB\n"),
+                ["token", "2026-10-09T14:03:14Z", "alice@example.com", "Authorize", "192.0.2.15", "Sample App"],
+            ),
+            (
+                "e.csv",
+                format!("Date,Event,Description,User,{google},IP address,Login type,Is suspicious\n2026-10-09 10:03:15,Failed login,x,alice@example.com,/Staff,g,192.0.2.15,Google password,FALSE\n"),
+                ["login", "2026-10-09T14:03:15Z", "alice@example.com", "Failed login", "192.0.2.15", "x"],
+            ),
+            (
+                "f.csv",
+                format!("Date,Event,Subject,Message ID,From (Header address),Owner,{google},IP address\n\"Oct 9, 2026, 10:03:16 AM EDT\",Receive,Invoice,<1@example.net>,mallory@example.net,alice@example.com,/Staff,g,192.0.2.15\n"),
+                ["gmail", "2026-10-09T14:03:16Z", "alice@example.com", "Receive", "192.0.2.15", "Invoice"],
+            ),
+            (
+                "g.csv",
+                format!("Date,Document ID,Document type,Title,Visibility,Event,Actor,{google},IP address\n2026-10-09 10:03:17,1a,Google Doc,Budget,Private,Download,alice@example.com,/Staff,g,192.0.2.15\n"),
+                ["drive", "2026-10-09T14:03:17Z", "alice@example.com", "Download", "192.0.2.15", "Budget"],
+            ),
+        ];
+        let options = ImportOptions {
+            zone: Some(chrono_tz::America::New_York),
+            ..ImportOptions::default()
+        };
+        for (name, text, [log_type, time, actor, event, ip, summary]) in cases {
+            let parsed = parse_file(name, text.as_bytes(), &options, "src", &mut 0).unwrap();
+            let found = &parsed.events[0];
+            assert_eq!(found.log_type.as_ref(), log_type, "{name}");
+            assert_eq!(found.ts, moment(time), "{log_type}");
+            assert_eq!(found.actor, actor, "{log_type}");
+            assert_eq!(found.event, event, "{log_type}");
+            assert_eq!(found.ip, ip, "{log_type}");
+            assert_eq!(found.summary, summary, "{log_type}");
+            assert_eq!(parsed.unknown_zone, 0, "{log_type}");
+            assert!(found.fields.contains_key(crate::times::ZONE_FIELD));
+        }
+    }
+
+    #[test]
+    fn unknown_zones_are_counted_and_explained_for_the_source() {
+        let parsed = import(
+            "Date,Event,User,Login type\n2026-10-09 10:03:15,Login,ana,x\n2026-10-09T10:03:15Z,Login,ana,x\n",
+            None,
+        );
+        assert_eq!(parsed.unknown_zone, 1);
+        assert!(parsed.warnings[0].contains("for 1 event."));
+        assert!(parsed.warnings[0].contains("Google Admin console"));
     }
 }

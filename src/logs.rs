@@ -225,8 +225,8 @@ pub(crate) async fn upload(
     mut mp: Multipart,
 ) -> Response {
     let repo_id = repository.repo.as_deref().unwrap_or("default");
-    let (mut ltype, mut source) = ("auto".to_string(), String::new());
-    let mut date_order = None;
+    let mut options = parse::ImportOptions::default();
+    let mut source = String::new();
     let mut results = vec![];
     loop {
         let field = match mp.next_field().await {
@@ -253,9 +253,10 @@ pub(crate) async fn upload(
                 source.clone()
             };
             let mut parsed_next_id = 0;
-            match parse::parse_file(&fname, &data, &ltype, &src, date_order, &mut parsed_next_id) {
+            match parse::parse_file(&fname, &data, &options, &src, &mut parsed_next_id) {
                 Ok(parsed) => {
                     let (mut evs, warnings) = (parsed.events, parsed.warnings);
+                    let unknown_zone = parsed.unknown_zone;
                     let n = evs.len();
                     let kind = evs.first().map(|e| e.log_type.clone()).unwrap_or_default();
                     let undated = evs.iter().filter(|e| e.ts.is_none()).count();
@@ -317,7 +318,8 @@ pub(crate) async fn upload(
                         continue;
                     }
                     results.push(
-                        json!({"file": fname, "events": n, "log_type": kind, "undated": undated, "warnings": warnings}),
+                        json!({"file": fname, "events": n, "log_type": kind, "undated": undated, "warnings": warnings,
+                        "source": src, "unknown_zone": unknown_zone}),
                     );
                 }
                 Err(e) => results.push(json!({"file": fname, "error": e})),
@@ -325,15 +327,19 @@ pub(crate) async fn upload(
         } else {
             let v = field.text().await.unwrap_or_default();
             match name.as_str() {
-                "log_type" => ltype = v,
+                "log_type" => options.log_type = (v != "auto").then_some(v),
                 "source" => source = v.trim().to_string(),
                 "date_order" => {
-                    date_order = match v.as_str() {
-                        "month" => Some(parse::DateOrder::MonthFirst),
-                        "day" => Some(parse::DateOrder::DayFirst),
+                    options.date_order = match v.as_str() {
+                        "month" => Some(times::DateOrder::MonthFirst),
+                        "day" => Some(times::DateOrder::DayFirst),
                         _ => None,
                     }
                 }
+                "time_zone" => match times::chosen_zone(&v) {
+                    Ok(zone) => options.zone = zone,
+                    Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
+                },
                 _ => {}
             }
         }
@@ -459,7 +465,15 @@ pub(crate) async fn export(
     f.parsed_field_filter_groups = group_field_filters(&f.parsed_field_filters);
     let mut w = csv::Writer::from_writer(vec![]);
     let _ = w.write_record([
-        "time_utc", "log_type", "source", "file", "actor", "event", "ip", "summary",
+        "time_utc",
+        "log_type",
+        "source",
+        "file",
+        "actor",
+        "event",
+        "ip",
+        "summary",
+        "time_zone",
     ]);
     let excluded_event_ids = match excluded_event_ids(&d.events, &f) {
         Ok(ids) => ids,
@@ -479,6 +493,7 @@ pub(crate) async fn export(
             csv_cell(&e.event).as_ref(),
             csv_cell(&e.ip).as_ref(),
             csv_cell(&e.summary).as_ref(),
+            csv_cell(e.fields.get(times::ZONE_FIELD).map_or("", String::as_str)).as_ref(),
         ]);
     }
 

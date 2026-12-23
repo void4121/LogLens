@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getCaseTitle, getLogSets, type LogSet } from "./api";
 import LogSetPanel from "./LogSetPanel";
 import LogView from "./LogView";
+import { switchZone, zone } from "./time";
 
 /** Reads `#/case/<id>?repo=<log set>&event=<event id>`, the same addresses the current interface uses. */
 function readAddress() {
@@ -20,6 +21,7 @@ export default function App() {
   const [address, setAddress] = useState(readAddress);
   const [loaded, setLoaded] = useState<{ caseId: string; title: string; logSets: LogSet[] } | null>(null);
   const [error, setError] = useState("");
+  const [, setZone] = useState(zone);
   const [changes, setChanges] = useState(0);
   const { caseId, repo, eventId } = address;
 
@@ -60,14 +62,15 @@ export default function App() {
         <a href={`/#/case/${encodeURIComponent(caseId)}/logs`} className="text-accent hover:underline">← Back to case</a>
         <h1 className="truncate text-[15px] font-semibold">{loaded.title || "Untitled"}</h1>
         <span className="rounded bg-raised px-2 py-0.5 text-xs text-muted">New log view, preview</span>
-        <label className="ml-auto flex items-center gap-2 text-muted">
+        <button type="button" title="Switch between UTC and local time" onClick={() => { switchZone(); setZone(zone()); }} className="ml-auto rounded border border-line bg-raised px-2 py-1 hover:border-accent">{zone()}</button>
+        <label className=" flex items-center gap-2 text-muted">
           Log set
           <select
             value={selected}
             onChange={event => open(event.target.value)}
             className="max-w-64 rounded border border-line bg-raised px-2 py-1 text-ink"
           >
-            {loaded.logSets.map(set => <option key={set.id} value={set.id}>{set.name}</option>)}
+            {loaded.logSets.map(set => <option key={set.id} value={set.id}>{set.name}{set.event_count === null ? "" : ` (${set.event_count.toLocaleString()})`}</option>)}
           </select>
         </label>
         {logSet && (
@@ -77,7 +80,7 @@ export default function App() {
           />
         )}
       </header>
-      <LogView key={`${caseId}/${selected}/${changes}`} caseId={caseId} caseTitle={loaded.title} repo={selected} eventId={eventId} />
+      <LogView key={`${caseId}/${selected}/${changes}`} caseId={caseId} caseTitle={loaded.title} repo={selected} eventId={eventId} onLogsChanged={() => void refresh()} />
     </div>
   );
 }

@@ -514,6 +514,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
       <section class="log-sidebar-import" aria-label="Import data"><h2>Import data</h2>
        <select id="ltype" title="Log type"><option value="auto">Log type: detect automatically</option></select>
        <select id="date-order" title="How dates such as 03/04/2026 are read" aria-label="Date order"><option value="auto">Dates like 03/04/2026: work out from the file</option><option value="month">Dates like 03/04/2026: month first</option><option value="day">Dates like 03/04/2026: day first</option></select>
+       <select id="log-zone" title="The time zone of times that do not state one" aria-label="Time zone of times that do not state one"><option value="">Times without a time zone: mark as unknown</option></select>
        <input type="text" id="srcname" placeholder="Source label (e.g. Prod tenant)">
        <div id="upmsg" class="sub" style="margin-top:6px"></div>
       </section>
@@ -781,7 +782,7 @@ trackTextareaHeights(document.body);
 new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{if(node.nodeType==1)trackTextareaHeights(node)}))).observe(document.body,{childList:true,subtree:true});
 let IOC_LOOKUPS={},IOC_LOOKUP_STATUS={},IOC_LOOKUP_ERRORS={},iocBulkEnrichmentComplete=false,selectedEventIndex=-1;
 const col=t=>colors[t]||(colors[t]=PAL[Object.keys(colors).length%PAL.length]);
-const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","unknown"];
+const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","crowdstrike","checkpoint-harmony","unknown"];
 TYPES.forEach(t=>$("ltype").add(new Option("Log type: "+t,t)));
 const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["logs","Logs"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"]];
 
@@ -892,7 +893,8 @@ function caseStatusBadge(value,archived=false){
 function caseSeverityBadge(value){
  return`<span class="severity-badge ${severityClass(value)}">${esc(value)||"Undetermined"}</span>`
 }
-function caseLogCountLabel(c){return c.events==null?(c.has_logs?"Logs not loaded":"0"):`${Number(c.events).toLocaleString()}`}
+/* The number covers every log set of the case, while the Logs page shows one set at a time. */
+function caseLogCountLabel(c,unit=""){return(c.events==null?(c.has_logs?"Logs not loaded":"0"+unit):`${Number(c.events).toLocaleString()}${unit}`)+(c.log_sets>1?` in ${c.log_sets} log sets`:"")}
 const conflictCopyBadge=c=>(c.conflict_copies||[]).length?` <span class="conflict-copy" title="The sync service kept a second version because two PCs saved at once. Compare these files in the case folder: ${esc(c.conflict_copies.join(", "))}">⚠ Sync conflict</span>`:"";
 function renderCaseDashboard(){
  const open=caseRows.filter(c=>!c.archived&&String(c.status||"Open").toLowerCase()!="closed"),closed=caseRows.filter(c=>!c.archived&&String(c.status||"Open").toLowerCase()=="closed"),archived=caseRows.filter(c=>c.archived);
@@ -909,7 +911,7 @@ function renderCaseDashboard(){
    rows.map(c=>`<tr class="click" data-case-open="${esc(c.id)}"><td><b>${esc(c.title)||"Untitled"}</b>${conflictCopyBadge(c)}</td><td>${caseModeLabel(c.mode)}</td><td>${esc(c.category)||"—"}</td><td>${esc(c.owner)||"Unassigned"}</td><td>${caseSeverityBadge(c.severity)}</td><td>${caseStatusBadge(c.status,c.archived)}</td><td>${c.timeline||0}</td><td>${c.iocs||0}</td><td>${caseLogCountLabel(c)}</td><td class="sub">${fmt(c.updated).slice(0,16)}</td><td><div class="case-card-actions">${actionButtons(c)}</div></td></tr>`).join("")+"</tbody></table>";
  }else{
   $("caselist").innerHTML=rows.map(c=>{
-   return `<article class="case-card" data-severity="${severityClass(c.severity)}" data-mode="${c.mode=="investigation"?"investigation":"incident"}" data-case-open="${esc(c.id)}"><div class="case-card-head">${caseStatusBadge(c.status,c.archived)}${conflictCopyBadge(c)}<span class="case-card-mode">${caseModeLabel(c.mode)}</span><span class="case-card-ref">${esc(c.reference||"")}</span><div class="case-card-actions">${actionButtons(c)}</div></div><div class="case-card-content"><div class="case-card-category">${esc(c.category)||"Uncategorized playbook"}</div><h2>${esc(c.title)||"Untitled"}</h2><div class="case-card-stats"><span>Lead: ${esc(c.owner)||"Unassigned"}</span><span class="case-severity-stat">Severity: ${caseSeverityBadge(c.severity)}</span><span>${c.timeline||0} timeline entries</span><span>${c.iocs||0} IOCs</span><span>${caseLogCountLabel(c)} log events</span></div></div><div class="case-card-footer"><span>${c.archived?"Archived":caseModeLabel(c.mode)}</span><span>Updated ${fmt(c.updated).slice(0,16)}</span></div></article>`
+   return `<article class="case-card" data-severity="${severityClass(c.severity)}" data-mode="${c.mode=="investigation"?"investigation":"incident"}" data-case-open="${esc(c.id)}"><div class="case-card-head">${caseStatusBadge(c.status,c.archived)}${conflictCopyBadge(c)}<span class="case-card-mode">${caseModeLabel(c.mode)}</span><span class="case-card-ref">${esc(c.reference||"")}</span><div class="case-card-actions">${actionButtons(c)}</div></div><div class="case-card-content"><div class="case-card-category">${esc(c.category)||"Uncategorized playbook"}</div><h2>${esc(c.title)||"Untitled"}</h2><div class="case-card-stats"><span>Lead: ${esc(c.owner)||"Unassigned"}</span><span class="case-severity-stat">Severity: ${caseSeverityBadge(c.severity)}</span><span>${c.timeline||0} timeline entries</span><span>${c.iocs||0} IOCs</span><span>${caseLogCountLabel(c," log events")}</span></div></div><div class="case-card-footer"><span>${c.archived?"Archived":caseModeLabel(c.mode)}</span><span>Updated ${fmt(c.updated).slice(0,16)}</span></div></article>`
   }).join("")
  }
 }
@@ -1031,6 +1033,8 @@ async function checkForCaseChanges(){
 }
 setInterval(()=>checkForCaseChanges().catch(()=>{}),15000);
 window.addEventListener("focus",()=>checkForCaseChanges().catch(()=>{}));
+/* Logs may have been imported in another tab, or in the log view just left with the Back button. */
+for(const name of ["focus","pageshow"])window.addEventListener(name,event=>{if((name=="focus"||event.persisted)&&!$("v-cases").classList.contains("hide"))showCases()});
 
 /* ---------- autosave ---------- */
 function dirty(){$("saved").textContent="Saving…";saveVersion++;clearTimeout(saveT);saveT=setTimeout(()=>flush().catch(error=>{ $("saved").textContent="Save failed";toast("Could not save case: "+error.message) }),500)}
@@ -1231,6 +1235,16 @@ function applyTimelineFilters(){
  const empty=$("timeline-empty-filter");if(empty)empty.classList.toggle("hide",visible>0||!C.timeline.length);
  const none=$("timeline-empty");if(none)none.classList.toggle("hide",!!C.timeline.length)
 }
+/* Timeline entries whose event has no confirmed time zone, by entry ID. The Word report marks the same ones. */
+let timelineMarks={case:"",marks:{}};
+const timelineMark=entry=>timelineMarks.case==CID?timelineMarks.marks[entry.id]||"":"";
+async function loadTimelineMarks(show){
+ const id=CID;
+ try{const response=await fetch(`/api/cases/${encodeURIComponent(id)}/timeline-marks`);if(!response.ok)throw Error(await response.text()||"Request failed.");
+  const marks=await response.json();if(id!=CID)return;timelineMarks={case:id,marks};show()}
+ catch(error){toast("Could not check the time zones of the timeline: "+error.message)}
+}
+const showTimelineMarks=()=>document.querySelectorAll("[data-time-mark]").forEach(mark=>{mark.textContent=timelineMark({id:mark.dataset.timeMark})});
 function rTimeline(){
  const events=C.timeline||[],timelineRows=events.map((e,i)=>({e,i})).sort((a,b)=>{
   if(a.e.ts==null)return b.e.ts==null?a.i-b.i:1;
@@ -1247,11 +1261,11 @@ function rTimeline(){
  <div class="timeline-wide"><label class="f" for="td">Details</label><textarea id="td" rows="3" placeholder="What happened?"></textarea></div>
  <div><label class="f" for="tnote">Investigator notes</label><textarea id="tnote" rows="3" placeholder="Why is this meaningful?"></textarea></div>
  <div class="timeline-add-actions"><button class="pri" id="ta">Add event</button></div></div></details>
- <p class="sub timeline-report-note">Event, details, IP address, and investigator notes are included in the report. Displayed times use ${esc(timeZoneLabel())}; report times remain UTC.</p>
+ <p class="sub timeline-report-note">Event, details, IP address, and investigator notes are included in the report. Displayed times use ${esc(timeZoneLabel())}; report times are UTC, and entries whose time zone is not confirmed are marked.</p>
  <div id="timeline-empty" class="empty ${events.length?"hide":""}">The timeline is empty. Add an event here or pin one from Logs.</div><div id="timeline-empty-filter" class="empty hide">No timeline events match these filters.</div>
  <div class="timeline-list" id="timeline-list">${timelineRows.map(({e,i})=>{ const kind=timelineSourceKind(e),stamp=e.ts==null?"No timestamp":fmtInDisplayZone(e.ts),repoId=e.repo||"default",repoName=logRepos.find(repository=>repository.id==repoId)?.name||repoId;
   return `<article class="timeline-item" data-timeline-kind="${kind}">
- <div class="timeline-card-rail"><span class="timeline-dot"></span><time>${esc(stamp)}</time></div><div class="timeline-card-body">
+ <div class="timeline-card-rail"><span class="timeline-dot"></span><time>${esc(stamp)}</time><small data-time-mark="${esc(e.id)}" style="color:var(--bad);display:block">${esc(timelineMark(e))}</small></div><div class="timeline-card-body">
  <div class="timeline-item-top"><div class="timeline-event-title"><label class="f" for="tl-title-${i}">Event</label><input id="tl-title-${i}" type="text" value="${esc(e.title)}" oninput="C.timeline[${i}].title=this.value;dirty()"></div>
  <div class="timeline-event-ip"><label class="f" for="tl-ip-${i}">IP address</label><input id="tl-ip-${i}" type="text" value="${esc(e.ip||"")}" oninput="C.timeline[${i}].ip=this.value;dirty()"></div>
  <button type="button" class="timeline-remove" title="Remove timeline event" aria-label="Remove timeline event" onclick="C.timeline.splice(${i},1);dirty();rTimeline()">Remove</button></div>
@@ -1264,7 +1278,7 @@ function rTimeline(){
  $("timeline-order").onchange=()=>{timelineNewestFirst=$("timeline-order").value=="newest";rTimeline()};
  $("timeline-source-filter").onchange=()=>{timelineSourceFilter=$("timeline-source-filter").value;applyTimelineFilters()};
  $("timeline-search").oninput=()=>{timelineQuery=$("timeline-search").value;applyTimelineFilters()};
- applyTimelineFilters();
+ applyTimelineFilters();loadTimelineMarks(showTimelineMarks);
  $("ta").onclick=()=>{const title=$("tn").value.trim();if(!title)return $("tn").focus();C.timeline.push({id:uid(),ts:parseDisplayedDateTime($("tt").value),title,ip:$("tip").value.trim(),detail:$("td").value,note:$("tnote").value,source:"manual",ev:null});dirty();rTimeline()}}
 function pin(e,quiet){if(C.timeline.some(t=>t.ev===e.id))return false;
  C.timeline.push({id:uid(),ts:e.ts,title:(e.event||e.log_type)+(e.actor?" - "+e.actor:""),ip:e.ip||"",detail:e.summary||"",note:"",source:e.log_type+" / "+e.source,ev:e.id,repo:activeLogRepoId});dirty();return true}
@@ -1603,14 +1617,14 @@ function reportPreviewMarkup(){
  const response=RESPONSE_FIELDS.map(([key,label])=>`<div class="report-response-preview"><strong>${esc(label)}</strong>${reportList(reportResponseLines(key),"No response details entered.")}</div>`).join("");
  const actions=(C.checklist||[]).filter(task=>task.done).map(task=>task.text);
  const indicators=(C.iocs||[]).map(ioc=>`${ioc.kind.toUpperCase()}: ${["domain","url"].includes(String(ioc.kind).toLowerCase())?String(ioc.value).replace(/http/g,"hxxp").replace(/\./g,"[.]"):ioc.value}`);
- const timeline=[...(C.timeline||[])].sort((a,b)=>(a.ts??Infinity)-(b.ts??Infinity)).map(item=>[reportTimestamp(item.ts),item.title||"",item.ip||"",item.detail||"",item.note||"",item.source||""]);
+ const timeline=[...(C.timeline||[])].sort((a,b)=>(a.ts??Infinity)-(b.ts??Infinity)).map(item=>[[reportTimestamp(item.ts),timelineMark(item)].filter(Boolean).join(", "),item.title||"",item.ip||"",item.detail||"",item.note||"",item.source||""]);
  const evidence=(C.evidence||[]).filter(item=>!item.skip),evidenceRows=evidence.map(item=>[item.name||"",item.sha256||"",item.size==null?"unknown":`${item.size} B`,reportTimestamp(item.added)]);
  const evidenceImages=reportImageItems(evidence),regularFigures=evidenceImages.filter(item=>!(item.name||"").toLowerCase().startsWith("loglens-graph-")),graphFigures=evidenceImages.filter(item=>(item.name||"").toLowerCase().startsWith("loglens-graph-"));
  const evidenceContent=reportPreviewTable(["File","SHA-256","Size","Added (UTC)"],evidenceRows,"No evidence marked for inclusion.")+(regularFigures.length?`<h4 class="report-preview-subhead">Evidence images</h4><div class="report-figure-list">${reportFigures(regularFigures,evidenceImages)}</div>`:"");
  const graphContent=graphFigures.length?`<div class="report-figure-list">${reportFigures(graphFigures,evidenceImages)}</div>`:"";
  return `<div class="report-preview-metadata">${metadata||'<span class="report-empty-content">Case details not provided.</span>'}</div>`+reportSectionMarkup("Executive summary",summary)+reportSectionMarkup("Response narrative",response)+
   reportSectionMarkup("Technical analysis",reportList(indicators,"No indicators recorded."))+
-  reportSectionMarkup("Timeline of events",reportPreviewTable(["Time (UTC)","Event","IP address","Details","Investigator notes","Source"],timeline,"No timeline entries."))+
+  reportSectionMarkup("Timeline of events",reportPreviewTable([(C.timeline||[]).some(timelineMark)?"Time (UTC unless marked)":"Time (UTC)","Event","IP address","Details","Investigator notes","Source"],timeline,"No timeline entries."))+
   reportSectionMarkup("Evidence collected",evidenceContent)+
   reportSectionMarkup("Response actions performed",reportList(actions,"No completed checklist actions."))+
   (graphContent?reportSectionMarkup("Graph captures",graphContent):"")
@@ -1909,7 +1923,7 @@ function renderFullReportSubpage(){
  sections.querySelectorAll("[data-report-review]").forEach(button=>button.onclick=()=>{const key=button.dataset.section;C.report_workflow.qa[key]={state:button.dataset.reportReview,content_hash:reportSectionHash(key),reviewed_at:Date.now(),reviewed_by:author()||"Analyst"};dirty();refreshReportEditor()});
  $("report-finalize").onclick=()=>{refreshReportEditor();if($("report-finalize").disabled)return;if(!confirm("Finalize this reviewed report version? You can still edit the case later; any report content changes will mark this finalization stale."))return;C.report_workflow.finalized_at=Date.now();C.report_workflow.finalized_by=author()||"Analyst";C.report_workflow.finalized_hash=reportContentHash();dirty();refreshReportEditor();toast("Report version finalized.")};
  $("report-reopen").onclick=()=>{if(!confirm("Reopen the report as a draft?"))return;C.report_workflow.finalized_at=null;C.report_workflow.finalized_by="";C.report_workflow.finalized_hash="";dirty();refreshReportEditor();toast("Report reopened as a draft.")};
- refreshReportEditor()
+ refreshReportEditor();loadTimelineMarks(refreshReportEditor)
 }
 function renderReportSubpage(){
  activeShortReport="";
@@ -3579,11 +3593,13 @@ $("clear").onclick=async()=>{if(!confirm("Remove every log event from this repos
  try{await refreshLogRepositories()}catch(error){toast("Events were cleared, but repository counts could not be refreshed: "+error.message)}
 }catch(error){toast("Could not clear this repository: "+error.message)}};
 async function up(files){if(!files.length)return;$("upmsg").textContent="Parsing "+files.length+" file(s)…";
- const fd=new FormData();fd.append("log_type",$("ltype").value);fd.append("source",$("srcname").value);fd.append("date_order",$("date-order").value);[...files].forEach(f=>fd.append("files",f,f.name));
+ const fd=new FormData();fd.append("log_type",$("ltype").value);fd.append("source",$("srcname").value);fd.append("date_order",$("date-order").value);fd.append("time_zone",$("log-zone").value);[...files].forEach(f=>fd.append("files",f,f.name));
  try{const response=await fetch(base()+"/upload?repo="+encodeURIComponent(activeLogRepoId),{method:"POST",body:fd});if(!response.ok)throw Error(await response.text()||"Request failed.");const r=await response.json();
-  $("upmsg").innerHTML=r.results.map(x=>x.error?`<div style="color:var(--bad)">${esc(x.file)}: ${esc(x.error)}</div>`:`<div>${esc(x.file)}: ${x.events} events as <b>${esc(x.log_type)}</b>${x.undated?` (${x.undated} without a timestamp)`:""}${(x.warnings||[]).map(warning=>`<div role="alert" style="color:var(--bad);margin:4px 0">${esc(warning)}</div>`).join("")}</div>`).join("");
+  $("upmsg").innerHTML=r.results.map(x=>x.error?`<div style="color:var(--bad)">${esc(x.file)}: ${esc(x.error)}</div>`:`<div>${esc(x.file)}: ${x.events} events as <b>${esc(x.log_type)}</b>${x.undated?` (${x.undated} without a timestamp)`:""}${(x.warnings||[]).map(warning=>`<div role="alert" style="color:var(--bad);margin:4px 0">${esc(warning)}</div>`).join("")}${x.unknown_zone?`<div style="margin:4px 0"><a href="${esc($("log-view-next").href)}">Set the time zone</a> in the new log view, under <b>Import and time zones</b>.</div>`:""}</div>`).join("");
   try{await refreshLogRepositories()}catch(error){toast("Logs were imported, but repository counts could not be refreshed: "+error.message)}}
  catch(e){$("upmsg").textContent="Upload failed: "+e}logLoadSignature="";load()}
+{const here=Intl.DateTimeFormat().resolvedOptions().timeZone;
+ $("log-zone").insertAdjacentHTML("beforeend",[...new Set([here,"UTC",...Intl.supportedValuesOf("timeZone")])].map(zone=>`<option value="${esc(zone)}">${esc(zone)}${zone==here?" (this computer)":""}</option>`).join(""))}
 const dz=$("drop");dz.onclick=()=>$("file").click();dz.onkeydown=e=>{if(e.key=="Enter")$("file").click()};$("file").onchange=e=>{up(e.target.files);e.target.value=""};
 dz.ondragover=e=>{e.preventDefault();dz.classList.add("on")};dz.ondragleave=()=>dz.classList.remove("on");dz.ondrop=e=>{e.preventDefault();dz.classList.remove("on");up(e.dataTransfer.files)};
 function applyTheme(theme,persist=true){
