@@ -236,7 +236,6 @@ dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 .storage-card{margin-top:18px;padding:16px;background:var(--pan);border:1px solid var(--line-soft);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)}
 .storage-card input{margin:7px 0}
 .map-controls{position:absolute;right:12px;top:12px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;z-index:2}.map-controls button{width:auto;min-width:38px;height:36px;padding:5px 10px;background:#fff;color:#203040;border-color:#cbd5da;box-shadow:0 1px 5px #0002;font-size:13px;font-weight:600;white-space:nowrap}.map-attribution{position:absolute;right:0;bottom:0;z-index:1;padding:3px 7px;background:#ffffffd9;color:#43525b;font-size:10px;line-height:1.2}.map-attribution a{color:#246b8c;text-decoration:none}.map-attribution a:hover{text-decoration:underline}.map-status{position:absolute;left:10px;bottom:8px;z-index:1;max-width:70%;padding:5px 8px;border-radius:4px;background:#ffffffdf;color:#40515b;font-size:11px}.map-status:empty{display:none}.map-tooltip{position:absolute;display:none;pointer-events:none;z-index:3;max-width:min(360px,calc(100% - 16px));padding:8px 10px;border:1px solid #cbd5da;border-radius:6px;background:#fff;color:#203040;box-shadow:0 2px 10px #0003;font-size:12px;line-height:1.45;white-space:pre-line}
-nav.tabs.logs-page{align-items:center;gap:12px;padding:5px 18px}nav.tabs.logs-page .back-to-case{padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--pan2);color:var(--tx)}nav.tabs.logs-page .back-to-case:hover{border-color:var(--acc)}nav.tabs.logs-page .case-notes-nav{margin-left:auto}
 .detail-value{position:relative}.detail-filters{position:absolute;right:4px;top:2px;display:none;gap:4px;padding:2px;border-radius:6px;background:var(--pan)}tr:hover>.detail-value .detail-filters,.detail-value:focus-within .detail-filters{display:flex}#detail .detail-filters button{min-width:0;padding:3px 7px;font:600 11px "Segoe UI",system-ui,sans-serif}@media(hover:none){.detail-filters{display:flex;position:static;margin-top:4px;background:none}}
 #log-pinned-only[aria-pressed="true"]{border-color:var(--acc);color:var(--acc)}
 .case-notes-nav{align-self:center;margin-left:6px;padding:7px 11px;border-radius:8px;font-size:12px;white-space:nowrap}
@@ -858,8 +857,6 @@ function updateHeaderNavigation(hash){
  $("nav-ioc").setAttribute("aria-current",current=="#/ioc-registry"?"page":"false");
 }
 let shownHash=location.hash||"#/";
-/* Logs opens as its own page. "Back to case" returns to the tab it was opened from. */
-let tabBeforeLogs="overview";
 async function route(){const hash=location.hash||"#/";updateHeaderNavigation(hash);rememberRepoLogState();
  try{await flush()}catch(error){
   // Without a way out, a case that can't be saved, such as a deleted one, would trap the analyst here.
@@ -876,7 +873,6 @@ async function route(){const hash=location.hash||"#/";updateHeaderNavigation(has
  if(!m){CID=null;C=null;showCases();syncLogPanelResizeHandles();return}
  const hashParams=new URLSearchParams(hash.split("?")[1]||"");
  pendingTimelineEventId=hashParams.get("event")||null;
- if(m[1]!==CID)tabBeforeLogs="overview";else if(TAB!="logs")tabBeforeLogs=TAB;
  if(m[1]!==CID){const r=await api("/cases/"+m[1]);if(!r.ok){location.hash="#/";return}adoptCase(await r.json(),revisionOf(r));CID=m[1];S=newS();D=null;logLoadSignature="";logRepos=[];logReposCaseId="";activeLogRepoId="default";colors={};IOC_LOOKUPS={};IOC_LOOKUP_STATUS={};IOC_LOOKUP_ERRORS={};iocBulkEnrichmentComplete=false;selectedEventIndex=-1;timelineQuery="";timelineSourceFilter="all";iocSearch="";iocKindFilter="all";logExclusionsOpen=false;logSidebarOpen=false;$("upmsg").innerHTML="";
   ["q","include-patterns","exclude-patterns","from","to"].forEach(id=>$(id).value="");}
  const legacyNotes=m[2]=="notes";TAB=TABS.some(t=>t[0]==m[2])?m[2]:"overview";
@@ -968,8 +964,7 @@ $("newt").onkeydown=event=>{if(event.key=="Enter")$("mgo").click()};
 document.addEventListener("keydown",event=>{if(event.key=="Escape")$("modal").classList.add("hide")});
 function showCase(){C.iocs=C.iocs||[];C.entities=C.entities||[];C.iocs.forEach(ioc=>{if(!Array.isArray(ioc.source_entities))ioc.source_entities=[]});$("panes").classList.remove("report-scroll-layout");$("p-report").classList.remove("report-full-mode");$("v-cases").classList.add("hide");$("v-play").classList.add("hide");$("v-config").classList.add("hide");$("v-case").classList.remove("hide");if(TAB!="logs"){closeDetail();logExclusionsOpen=false;logSidebarOpen=false}syncLogExclusionDrawer();["ctitle","saved"].forEach(i=>$(i).classList.remove("hide"));
  $("ctitle").value=C.title;
- $("tabs").classList.toggle("logs-page",TAB=="logs");
- $("tabs").innerHTML=(TAB=="logs"?`<a class="back-to-case" href="#/case/${CID}/${tabBeforeLogs}">← Back to case</a><strong>Logs</strong>`:TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" class="${k==TAB?"on":""}">${l}</a>`).join(""))+`<button type="button" id="case-notes-open" class="case-notes-nav" title="Open investigator notes">Notes</button>`;
+ $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" class="${k==TAB?"on":""}">${l}</a>`).join("")+`<button type="button" id="case-notes-open" class="case-notes-nav" title="Open investigator notes">Notes</button>`;
  $("case-notes-open").onclick=openCaseNotes;
  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id=="p-"+TAB));
  if(TAB=="logs"&&window._pq){$("q").value=window._pq;window._pq=null}
