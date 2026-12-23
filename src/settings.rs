@@ -600,6 +600,7 @@ pub(crate) async fn put_intel_settings(
     }
     match intel::save(&app.settings_dir, &next) {
         Ok(()) => {
+            next.load_error = None;
             *settings = next;
             Json(intel::public_settings(&settings)).into_response()
         }
