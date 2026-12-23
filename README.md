@@ -33,6 +33,10 @@ A local incident-response case tracker and log timeline viewer. LogLens runs on 
 - Track indicators, add or remove IPs and actors directly from log events, and manually query configured VirusTotal, AbuseIPDB, and AlienVault OTX providers.
 - Export investigation reports as Word documents and filtered log views as CSV.
 
+## Download
+
+Ready-made Windows and Linux programs are on the [releases page](https://github.com/void4121/LogLens/releases). To publish a new version, update `docs/release-notes.md` and push a tag such as `v0.2.0`. GitHub then tests, builds and publishes it.
+
 ## Build and run (Windows)
 
 ### Prerequisites

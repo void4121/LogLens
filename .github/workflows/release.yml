@@ -1,0 +1,94 @@
+# Builds LogLens for Windows and Linux. Pushing a tag such as v0.1.0 also publishes a release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml", "build.rs", "Cargo.toml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            package: loglens-windows-x64.zip
+            # Links the C runtime in, so the program runs on a PC without Visual C++ installed.
+            rustflags: -C target-feature=+crt-static
+          - os: ubuntu-22.04
+            package: loglens-linux-x64.tar.gz
+            rustflags: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev pkg-config
+      - name: Test
+        run: cargo test --release --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Start the program and check it answers
+        run: |
+          export LOGLENS_DATA="$RUNNER_TEMP/loglens" LOGLENS_PORT=8799
+          url=http://127.0.0.1:8799
+          start() {
+            ./target/release/loglens & pid=$!
+            curl -sSf --retry 20 --retry-delay 1 --retry-connrefused "$url/" | grep -q LogLens
+          }
+          start
+          curl -sSf "$url/api/cases"
+          if [ "$RUNNER_OS" = Windows ]; then
+            curl -sSf -X PUT -H "Content-Type: application/json" -d '{"otx_key":"not-a-real-key"}' "$url/api/intel/settings"
+            kill $pid; wait $pid || true
+            if grep -q not-a-real-key "$LOGLENS_DATA/intel-settings.json"; then echo "The key was saved unprotected"; exit 1; fi
+            start
+            curl -sSf "$url/api/intel/settings" | grep -q '"otx":{"configured":true}'
+          fi
+          kill $pid
+      - name: Package for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive target/release/loglens.exe, install-startup.ps1, README.md ${{ matrix.package }}
+      - name: Package for Linux
+        if: runner.os == 'Linux'
+        run: |
+          mkdir loglens
+          cp target/release/loglens README.md loglens/
+          tar -czf ${{ matrix.package }} loglens
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.package }}
+          path: ${{ matrix.package }}
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd packages && sha256sum loglens-* > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --title "LogLens $GITHUB_REF_NAME" --notes-file docs/release-notes.md
