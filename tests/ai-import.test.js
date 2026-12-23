@@ -134,3 +134,24 @@ test("hidden characters are removed", () => {
   assert.equal(item.title, "invoicefdp.exe");
   assert.equal(item.change.ioc.note, "caf\u00e9 \u{1f512}");
 });
+
+test("the prompt works with notes, places to look, both or neither", () => {
+  const make = (notes, sources) => importPrompt({ fields, writeUp, known: null, notes, sources });
+  const has = prompt => [/- the notes at the end[\s\S]*=====\nchat text\n=====/.test(prompt), /- the places listed[\s\S]*=====\nTicket 4821\n=====/.test(prompt)];
+  assert.deepEqual([make("chat text"), make("", "Ticket 4821"), make("chat text", "Ticket 4821"), make("", " ")].map(has), [[true, false], [false, true], [true, true], [false, false]]);
+  for (const prompt of [make("chat text"), make("", "")]) {
+    assert.ok(prompt.endsWith("\nEND OF LOGLENS PROMPT"));
+    assert.match(prompt, /If you find no notes at all, don't write JSON/);
+  }
+});
+
+test("an answer without any notes says what to do", () => {
+  for (const pasted of [
+    '{"open_questions":["The additional chat, notebook pages and ticketing notes have not yet been provided. No new case information can be extracted without those notes."]}',
+    '{"case_details":{},"tasks":[],"open_questions":["I can\'t access the notes."]}',
+    "NOTES NEEDED: the last line is missing.",
+  ]) assert.match(readAnswer(pasted).error, /didn't get your notes/, pasted);
+  assert.match(readAnswer("**NOTES NEEDED**: the last line is missing.").error, /It said: "the last line is missing\."/);
+  assert.ok(readAnswer('{"open_questions":["Who else opened the link?"]}').answer);
+  assert.ok(readAnswer('{"tasks":[{"task":"A"}],"open_questions":["The ticket notes were not provided."]}').answer);
+});

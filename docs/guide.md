@@ -35,15 +35,17 @@ The notes icon at the end of the tabs opens a journal that you can use from any 
 
 **AI import**, beside the case tabs, turns team chat, notebook pages and ticketing notes into case details, a write-up, timeline events, indicators and tasks. It works with any assistant that can answer with text, such as ChatGPT, Claude, Copilot or Gemini.
 
-1. Paste your notes and choose **Copy prompt**. You can also leave the notes out and attach them in the assistant.
-2. Paste the prompt into the assistant, then paste its whole answer back into LogLens.
+1. Paste the notes you have and choose **Copy prompt**. The box is optional, because you can also attach or paste notes in the assistant. If your assistant can open chats, pages or tickets itself, name them under **Where else the assistant should look**.
+2. Paste the prompt into the assistant, then paste its whole answer back into LogLens. Some assistants cut off long messages. In that case, choose **Save as a file** and attach the file instead.
 3. Choose **Review the answer** and untick what you don't want. Nothing is in the case until you choose **Add to the case**.
 
 **LogLens sends nothing itself.** Pasting the prompt shares your notes with that service, so use only an assistant that your organization allows. Unless you untick it, the prompt also includes what the case already has, but never its description or investigator notes.
 
 **Check the answer against your notes,** because assistants make mistakes. Items marked **Check** start unticked. They would replace something, look like something the case already has, or name an indicator that isn't in the notes you pasted.
 
-**Times** that don't state a time zone are kept as text until you choose the zone at the top of the review. So are times in a zone that LogLens can't place, such as CST, which means different things in different countries. Questions that the assistant could not settle go to the investigator notes.
+**Times** that don't state a time zone are kept as text until you choose the zone at the top of the review. So are times in a zone that LogLens can't place, such as CST, which means different things in different countries. **If LogLens says that the assistant didn't get your notes,** paste or attach them in the same chat, and copy its new answer into LogLens.
+
+Questions that the assistant could not settle go to the investigator notes.
 
 **Undo** removes everything that was added, until you change something else in the case.
 

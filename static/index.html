@@ -400,7 +400,7 @@ dialog:is(#guide-dialog,#ai-import){width:min(1120px,96vw);height:92vh;max-heigh
 @media(max-width:980px){.guide-request{grid-template-columns:1fr 1fr}.guide-request>label:first-child{grid-column:1/-1}}
 @media(max-width:700px){.guide-heading{padding:12px 14px}.guide-counts,#guide-intro{display:none}#guide-content{padding:12px}.guide-log-top{display:block}.guide-log-top button{margin-top:8px}}
 #ai-import textarea{min-height:130px}#ai-import-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;flex:none;padding:12px 22px;background:var(--pan);border-top:1px solid var(--line)}#ai-import-actions .sub{margin-right:auto}
-.ai-import-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}.ai-import-row label{display:flex;align-items:center;gap:8px}.ai-import-row select{width:auto;margin:0}
+.ai-import-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}#ai-import textarea+.f{margin-top:10px}.ai-import-row label{display:flex;align-items:center;gap:8px}.ai-import-row select{width:auto;margin:0}
 .ai-import-part{display:flex;align-items:center;gap:10px;margin-bottom:10px}.ai-import-part button{white-space:nowrap}.ai-import-part h3{margin-right:auto}.ai-import-item{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:3px 12px;padding:10px 0;border-top:1px solid var(--line-soft);cursor:pointer}.ai-import-item>input{margin-top:3px}.ai-import-item p{margin:2px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}.ai-import-item strong{overflow-wrap:anywhere}.ai-import-item .badge{margin-left:8px}
 .ai-import-why{color:#a8650a;font-weight:600}:root:is([data-theme="dark"],[data-theme="graphite"]) .ai-import-why{color:#f2b05e}
 .evidence-table-wrap{width:100%;min-width:0;overflow-x:auto}
@@ -1793,16 +1793,16 @@ const aiImports=new Map();
 let aiImportUndo=null;
 const AI_IMPORT_PARTS=[["details","Case details","overview"],["writeup","Response write-up","overview"],["timeline","Timeline","timeline"],["iocs","IOCs","iocs"],["tasks","Tasks","tasks"],["questions","Open questions, saved to Investigator notes",""]];
 const AI_IMPORT_ZONE_KEY="ll-ai-import-zone";
-function aiImport(){if(!aiImports.has(CID))aiImports.set(CID,{view:"prepare",notes:"",answer:"",known:true,error:"",status:"",ticks:{},shown:""});return aiImports.get(CID)}
+function aiImport(){if(!aiImports.has(CID))aiImports.set(CID,{view:"prepare",notes:"",sources:"",answer:"",known:true,error:"",status:"",ticks:{},shown:""});return aiImports.get(CID)}
 const canUndoAiImport=()=>!!aiImportUndo&&aiImportUndo.case===C&&aiImportUndo.version==saveVersion;
 /* The Overview fields as the prompt and the plan need them. Playbook questions take one line of text. */
 const aiImportShape=()=>({fields:formFor().filter(([,fields])=>fields!==RESPONSE_FIELDS).flatMap(([,fields])=>fields.map(([key,label,type="text",options=[]])=>({key,label,type,options}))),writeUp:RESPONSE_FIELDS.map(([key,label])=>[key,label])});
 function aiImportZone(){let saved="";try{saved=localStorage.getItem(AI_IMPORT_ZONE_KEY)||""}catch(error){/* use the default */}return TIME_DISPLAYS[saved]?saved:""}
 function aiImportPlan(state){
  const zone=aiImportZone(),names={"":null,local:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"};
- return planImport(state.parsed,C,{...aiImportShape(),notes:state.notes,zone:zone in names?names[zone]:TIME_DISPLAYS[zone].zone})
+ return planImport(state.parsed,C,{...aiImportShape(),notes:state.sources.trim()?"":state.notes,zone:zone in names?names[zone]:TIME_DISPLAYS[zone].zone})
 }
-const aiImportPrompt=state=>{const shape=aiImportShape();return importPrompt({...shape,notes:state.notes,known:state.known?knownRecord(C,shape.fields,shape.writeUp):null})};
+const aiImportPrompt=state=>{const shape=aiImportShape();return importPrompt({...shape,notes:state.notes,sources:state.sources,known:state.known?knownRecord(C,shape.fields,shape.writeUp):null})};
 function openAiImport(){const state=aiImport();if(state.view=="done"&&!canUndoAiImport())state.view="prepare";ensureResponseState();rAiImport();$("ai-import").showModal()}
 $("ai-import-close").onclick=()=>$("ai-import").close();
 const aiImportTicked=(state,item)=>state.ticks[item.id]??item.state=="new";
@@ -1820,22 +1820,31 @@ function rAiImport(){
 function rAiImportPrepare(state,pane,actions){
  $("ai-import-intro").textContent="Turn your notes into case details, timeline events, indicators and tasks. Nothing is added until you approve it.";
  pane.innerHTML=`<section class="guide-card"><h3>1. Copy the prompt</h3>
-  <label class="f" for="ai-import-notes">Your notes, such as ${esc(NOTE_SOURCES)} (optional)</label><textarea id="ai-import-notes" placeholder="Paste them here to put them in the prompt. Or leave this empty and attach them in the assistant.">${esc(state.notes)}</textarea>
+  <label class="f" for="ai-import-notes">Your notes, such as ${esc(NOTE_SOURCES)} (optional)</label><textarea id="ai-import-notes" placeholder="Paste what you have. You can also attach or paste notes in the assistant.">${esc(state.notes)}</textarea>
+  <label class="f" for="ai-import-sources">Where else the assistant should look (optional)</label><input type="text" id="ai-import-sources" autocomplete="off" value="${esc(state.sources)}" placeholder="Such as an attached file, a chat, a notebook page or a ticket number, if your assistant can open them">
   <div class="ai-import-row"><label><input type="checkbox" id="ai-import-known" ${state.known?"checked":""}> Tell the assistant what this case already has, so it doesn't repeat it</label></div>
-  <div class="ai-import-row"><button type="button" class="pri" id="ai-import-copy">Copy prompt</button><span class="sub" id="ai-import-status" role="status"></span></div>
+  <div class="ai-import-row"><button type="button" class="pri" id="ai-import-copy">Copy prompt</button><button type="button" id="ai-import-save" title="For long notes: attach the file in the assistant instead of pasting the prompt">Save as a file</button><span class="sub" id="ai-import-status" role="status"></span></div><p class="ai-import-why" id="ai-import-hint" role="status"></p>
   <details><summary>See the prompt</summary><textarea id="ai-import-prompt" readonly aria-label="Prompt" style="min-height:260px"></textarea></details>
   <p class="sub">LogLens sends nothing itself. Pasting the prompt shares it with that service, so use only an assistant that your organization allows. The case description and investigator notes are never included.</p></section>
-  <section class="guide-card"><h3>2. Paste the answer</h3><label class="f" for="ai-import-answer">Paste the prompt into your AI assistant, then paste its whole answer here</label><textarea id="ai-import-answer">${esc(state.answer)}</textarea><p class="ai-import-why" id="ai-import-error" role="alert">${esc(state.error)}</p></section>`;
+  <section class="guide-card"><h3>2. Paste the answer</h3><p class="ai-import-why" id="ai-import-error" role="alert">${esc(state.error)}</p><label class="f" for="ai-import-answer">Paste the prompt into your AI assistant, then paste its whole answer here</label><textarea id="ai-import-answer">${esc(state.answer)}</textarea></section>`;
  actions.innerHTML=`<span class="sub">Next, you choose what to add.</span><button type="button" class="pri" id="ai-import-review">Review the answer</button>`;
- const preview=()=>{const prompt=aiImportPrompt(state);$("ai-import-prompt").value=prompt;$("ai-import-status").textContent=`${prompt.length.toLocaleString()} characters`;return prompt};
+ const bare=()=>!state.notes.trim()&&!state.sources.trim();
+ const preview=()=>{const prompt=aiImportPrompt(state);$("ai-import-prompt").value=prompt;
+  $("ai-import-status").textContent=`${prompt.length.toLocaleString()} characters`;
+  $("ai-import-hint").textContent=bare()?"There are no notes in this prompt. Attach or paste them in the assistant, together with the prompt or in your next message.":prompt.length>LONG_PROMPT?`Some assistants cut off messages over about ${LONG_PROMPT.toLocaleString()} characters. Choose Save as a file and attach it instead.`:"";return prompt};
  $("ai-import-notes").oninput=()=>{state.notes=$("ai-import-notes").value;preview()};
+ $("ai-import-sources").oninput=()=>{state.sources=$("ai-import-sources").value;preview()};
+ $("ai-import-save").onclick=async()=>{const prompt=preview();
+  const link=document.createElement("a"),name="loglens-prompt.txt",message=`Follow the instructions in the attached file ${name}.`;link.href=URL.createObjectURL(new Blob([prompt],{type:"text/plain"}));link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+  let copied=true;try{await navigator.clipboard.writeText(message)}catch(error){copied=false}
+  $("ai-import-status").textContent=`Saved ${name}. Attach it in your assistant and ${copied?"paste the message, which is copied":`write: ${message}`}`};
  $("ai-import-known").onchange=()=>{state.known=$("ai-import-known").checked;preview()};
  $("ai-import-answer").oninput=()=>{state.answer=$("ai-import-answer").value;state.error="";$("ai-import-error").textContent=""};
- $("ai-import-copy").onclick=async()=>{const prompt=preview();try{await navigator.clipboard.writeText(prompt);$("ai-import-status").textContent="Copied. Paste it into your AI assistant."}catch(error){const field=$("ai-import-prompt");field.closest("details").open=true;field.focus();field.select();$("ai-import-status").textContent="Could not copy. The prompt is selected, so press Ctrl+C."}};
+ $("ai-import-copy").onclick=async()=>{const prompt=preview();try{await navigator.clipboard.writeText(prompt);$("ai-import-status").textContent=bare()?"Copied without notes.":"Copied. Paste it into your AI assistant."}catch(error){const field=$("ai-import-prompt");field.closest("details").open=true;field.focus();field.select();$("ai-import-status").textContent="Could not copy. The prompt is selected, so press Ctrl+C."}};
  $("ai-import-review").onclick=()=>{
   const {answer,error}=readAnswer(state.answer);state.error=error||"";
   if(!error){state.parsed=answer;state.ticks={};if(aiImportPlan(state).length)state.view="review";else state.error="There is nothing to add in this answer."}
-  if(state.error){$("ai-import-error").textContent=state.error;$("ai-import-answer").focus()}else rAiImport()
+  if(state.error){$("ai-import-error").textContent=state.error;$("ai-import-answer").focus();$("ai-import-error").scrollIntoView({block:"start"})}else rAiImport()
  };
  preview()
 }
@@ -1863,7 +1872,7 @@ function applyAiImport(state,items){
  const before=structuredClone(Object.fromEntries(["fields","response_attributes","timeline","iocs","checklist","notes_log"].map(key=>[key,C[key]])));
  applyPlan(C,items,{newId:uid,now:Date.now(),by:author()});
  state.view="done";state.added=AI_IMPORT_PARTS.map(([part,label,tab])=>({label,tab,count:items.filter(item=>item.part==part).length})).filter(({count})=>count);
- dirty();aiImportUndo={case:C,version:saveVersion,before,answer:state.answer,notes:state.notes};state.answer="";state.notes="";
+ dirty();aiImportUndo={case:C,version:saveVersion,before,answer:state.answer,notes:state.notes,sources:state.sources};state.answer="";state.notes="";state.sources="";
  invalidateIocSummary();redrawCase();if(TAB=="graph")rGraph();if(!$("ai-import").open)$("ai-import").showModal()
 }
 function rAiImportDone(state,pane,actions){
@@ -1872,7 +1881,7 @@ function rAiImportDone(state,pane,actions){
  actions.innerHTML=`<span class="sub">Undo works until you change something else in the case.</span><button type="button" id="ai-import-undo">Undo</button><button type="button" id="ai-import-again">Import another answer</button>`;
  $("ai-import-undo").onclick=()=>{
   if(!canUndoAiImport()){toast("The case has changed since then, so this can't be undone.");return}
-  Object.assign(C,aiImportUndo.before);state.answer=aiImportUndo.answer;state.notes=aiImportUndo.notes;aiImportUndo=null;state.view="prepare";useCaseLookups();invalidateIocSummary();dirty();redrawCase();if(TAB=="graph")rGraph();toast("Removed what was added.")
+  Object.assign(C,aiImportUndo.before);state.answer=aiImportUndo.answer;state.notes=aiImportUndo.notes;state.sources=aiImportUndo.sources;aiImportUndo=null;state.view="prepare";useCaseLookups();invalidateIocSummary();dirty();redrawCase();if(TAB=="graph")rGraph();toast("Removed what was added.")
  };
  $("ai-import-again").onclick=()=>{state.view="prepare";rAiImport()}
 }

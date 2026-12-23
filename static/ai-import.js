@@ -9,6 +9,10 @@ const {timelineDuplicates,iocDuplicates,lineDuplicates,plain,refang,LINE_BREAK,L
 /* What the notes are called on screen and in the prompt. */
 const NOTE_SOURCES="team chat, notebook pages and ticketing notes";
 const PROMPT_TITLE="LogLens AI import request";
+/* The last line of the prompt, and what the assistant writes when it has no notes or doesn't see that line. */
+const PROMPT_END="END OF LOGLENS PROMPT",NOTES_NEEDED="NOTES NEEDED";
+/* Some assistants cut off or refuse a longer message. */
+const LONG_PROMPT=8000;
 const isObject=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 /* Characters that can't be seen, that reverse the text around them, or that can't be saved. */
 const HIDDEN=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]|\p{Cs}/gu;
@@ -19,12 +23,17 @@ const list=value=>(Array.isArray(value)?value.map(text):text(value).split(LINE_B
 const objects=value=>(Array.isArray(value)?value:[]).filter(isObject);
 
 /* ---------- the prompt ---------- */
-/* fields: [{key,label,type,options}] of the Overview tab. writeUp: [[key,label]]. known: what the case has already, or null. */
-function importPrompt({fields,writeUp,known,notes}){
+/* fields: [{key,label,type,options}] of the Overview tab. writeUp: [[key,label]]. known: what the case has already, or null.
+   notes: the notes themselves. sources: what else the assistant should open. Both can be empty, and then it uses what is in the chat. */
+function importPrompt({fields,writeUp,known,notes="",sources=""}){
  const about=({key,label,type,options})=>` - ${key}: ${label.replace(/\s*\(not exported\)/,"")}`+(type==="date"?" (YYYY-MM-DD)":type==="select"?` (one of: ${options.filter(Boolean).join(", ")})`:type==="list"?" (a list)":"");
  return `${PROMPT_TITLE}
 
-You are helping an incident responder turn their notes into a case record. Read the ${NOTE_SOURCES} that I pasted below, attached or pointed you to, and combine them into one JSON answer.
+You are helping an incident responder turn their notes into a case record. The notes are ${NOTE_SOURCES}. Combine all of these into one JSON answer:
+${[notes.trim()&&"- the notes at the end of this prompt",sources.trim()&&"- the places listed at the end of this prompt: open attached files, and search my work content if you can","- anything attached to this chat or written in it before this prompt"].filter(Boolean).join("\n")}
+
+If you find no notes at all, don't write JSON. Reply only with "${NOTES_NEEDED}:" and ask me to paste or attach them. Once I do, write the JSON. If you can open only some of them, name the others under open_questions.
+The last line of this prompt is "${PROMPT_END}". If you don't see that line, reply only with "${NOTES_NEEDED}: the prompt was cut off".
 
 Rules
 - Use only facts from the notes. Never guess names, times, addresses, counts or results. Leave out anything the notes don't say.
@@ -58,13 +67,18 @@ For indicators, include only what belongs to the attacker or the attack. Affecte
 For tasks, set done to true only when the notes say that the work is finished.${known?`
 
 The case already has the record below. Don't repeat what is in it. If the notes say that one of its tasks is finished, return that task with exactly the same wording and done set to true.
-${JSON.stringify(known,null,1)}`:""}
+${JSON.stringify(known)}`:""}
 
 ${notes.trim()?`The notes start here.
 =====
 ${notes.trim()}
 =====
-The notes end here.`:"The notes are attached, or follow in my next message."}`
+The notes end here.
+`:""}${sources.trim()?`Also look here:
+=====
+${sources.trim()}
+=====
+`:""}${PROMPT_END}`
 }
 /* What the prompt says about the case. The description and the investigator notes are internal, so they stay out. */
 function knownRecord(kase,fields,writeUp){
@@ -110,12 +124,20 @@ function measure(value,size={items:0,long:false}){
  }else if(typeof value==="string"&&value.length>MAX_ITEM)size.long=true;
  return size
 }
+const NOTES_MISSING="The assistant didn't get your notes, so there is nothing to add yet. Paste or attach them in the same chat, and then copy its new answer here. You can also put them in the box in step 1 and copy the prompt again.";
+/* An answer that holds nothing but the remark that there were no notes. */
+function saysNoNotes(answer){
+ const empty=value=>value==null||value===""||typeof value==="object"&&Object.values(value).every(empty);
+ return PARTS.every(part=>part==="open_questions"||empty(answer[part]))&&list(answer.open_questions).some(question=>/\b(notes?|notebook|onenote|chats?|attachments?)\b/i.test(question)&&/\b(no|not|never|without|missing|\w+n't)\b/i.test(question)&&/\b(provided|attached|included|pasted|shared|available|accessible|access|found|received|supplied|given|missing|open(ed)?)\b/i.test(question))
+}
 /* Returns {answer} or {error}. Text around the JSON is ignored. */
 function readAnswer(pasted){
  const source=String(pasted||"").replace(/[\u200b\u200c\u200d\u2060\ufeff]/g,"").replace(/\u00a0/g," ").replace(/【[^】]*】/g,"");
  if(!source.trim())return{error:"Paste the assistant's answer first."};
  if(source.length>MAX_ANSWER)return{error:`This answer is too long. LogLens reads up to ${MAX_ANSWER.toLocaleString("en-US")} characters at a time, so ask the assistant to split it.`};
  if(source.includes(PROMPT_TITLE))return{error:"This is the prompt, not the answer. Paste the prompt into your AI assistant, then paste what it writes back here."};
+ const unread=new RegExp(`${NOTES_NEEDED}\\W*([^\\n]*)`,"i").exec(source);
+ if(unread)return{error:`${NOTES_MISSING}${unread[1].trim()?` It said: "${text(unread[1]).slice(0,300)}"`:""}`};
  const blocks=[...source.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map(match=>match[1]);
  for(const block of [...blocks,source]){
   const start=block.indexOf("{"),end=block.lastIndexOf("}");if(start<0||end<start)continue;
@@ -127,6 +149,7 @@ function readAnswer(pasted){
     if(!isObject(value))continue;
     const answer=Object.fromEntries(Object.entries(value).map(([key,part])=>[key.toLowerCase().trim().replace(/[\s-]+/g,"_"),part]));
     if(!PARTS.some(part=>answer[part]!=null))continue;
+    if(saysNoNotes(answer))return{error:NOTES_MISSING};
     const {items,long}=measure(answer);
     if(items>MAX_ITEMS)return{error:`This answer has ${items.toLocaleString("en-US")} items. LogLens adds up to ${MAX_ITEMS} at a time, so ask the assistant to split it.`};
     if(long)return{error:`One item in this answer is longer than ${MAX_ITEM.toLocaleString("en-US")} characters. Ask the assistant to shorten it.`};
@@ -279,6 +302,6 @@ function applyPlan(kase,items,{newId,now,by=""}){
  if(questions.length)(kase.notes_log=kase.notes_log||[]).push({id:newId(),ts:now,by,text:`Open questions from AI import (not verified)\n${questions.map(question=>"- "+question).join("\n")}`})
 }
 
-const exported={NOTE_SOURCES,importPrompt,knownRecord,readAnswer,readTime,planImport,applyPlan};
+const exported={NOTE_SOURCES,LONG_PROMPT,importPrompt,knownRecord,readAnswer,readTime,planImport,applyPlan};
 if(inNode)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);
