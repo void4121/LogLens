@@ -509,17 +509,14 @@ pub(crate) async fn delete_log_repository_handler(
         return (StatusCode::INTERNAL_SERVER_ERROR, error.clone()).into_response();
     }
     match delete_log_repository(data, &repo_id) {
-        Ok((repository, unlinked_pins, cleanup_warning)) => {
-            app.event_databases.forget(&id, Some(&repo_id));
-            Json(json!({
-                "repository": repository,
-                "case": data.case,
-                "revision": sync::revision(&data.case),
-                "unlinked_pins": unlinked_pins,
-                "cleanup_warning": cleanup_warning,
-            }))
-            .into_response()
-        }
+        Ok((repository, unlinked_pins, cleanup_warning)) => Json(json!({
+            "repository": repository,
+            "case": data.case,
+            "revision": sync::revision(&data.case),
+            "unlinked_pins": unlinked_pins,
+            "cleanup_warning": cleanup_warning,
+        }))
+        .into_response(),
         Err(error) => {
             let status = if error == "Log repository not found." {
                 StatusCode::NOT_FOUND

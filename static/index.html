@@ -517,7 +517,8 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
        <input type="text" id="srcname" placeholder="Source label (e.g. Prod tenant)">
        <div id="upmsg" class="sub" style="margin-top:6px"></div>
       </section>
-      <div class="log-repo-control"><div class="log-repo-control-row"><div><span class="sub">Log repositories</span><strong id="log-repo-active-name">New log set</strong></div><button type="button" id="log-repo-manage">Manage</button></div><a id="log-view-next" href="/next">Try the new, faster log view</a><p class="sub">Switch, save, rename, describe, or delete repositories.</p></div>
+      <section id="log-file-zones" class="log-sidebar-import" aria-label="Time zones" hidden></section>
+      <div class="log-repo-control"><div class="log-repo-control-row"><div><span class="sub">Log repositories</span><strong id="log-repo-active-name">New log set</strong></div><button type="button" id="log-repo-manage">Manage</button></div><p class="sub">Switch, save, rename, describe, or delete repositories.</p></div>
       <div class="log-sidebar-clear"><button id="clear">Clear this repository's logs</button></div>
      </div>
     </section>
@@ -1032,7 +1033,7 @@ async function checkForCaseChanges(){
 }
 setInterval(()=>checkForCaseChanges().catch(()=>{}),15000);
 window.addEventListener("focus",()=>checkForCaseChanges().catch(()=>{}));
-/* Logs may have been imported in another tab, or in the log view just left with the Back button. */
+/* Logs may have been imported in another tab. */
 for(const name of ["focus","pageshow"])window.addEventListener(name,event=>{if((name=="focus"||event.persisted)&&!$("v-cases").classList.contains("hide"))showCases()});
 
 /* ---------- autosave ---------- */
@@ -2537,7 +2538,6 @@ function restoreRepoLogState(caseId,repoId){
 }
 function renderLogRepositoryControl(){
  const active=logRepos.find(repository=>repository.id==activeLogRepoId);
- const next=$("log-view-next");if(next)next.href=`/next#/case/${encodeURIComponent(CID)}?repo=${encodeURIComponent(activeLogRepoId)}`;
  const name=$("log-repo-active-name");if(name)name.textContent=active?.id=="default"?"New log set":active?.name||"New log set"
 }
 function renderLogRepositoryManager(){
@@ -3019,7 +3019,7 @@ function renderLogTable(){
  const colgroup=`<colgroup>${widths.map(width=>`<col style="width:${width}px">`).join("")}</colgroup>`;
  const headers=logColumns.map(key=>`<th draggable="true" data-column-key="${esc(key)}" title="Drag to reorder">${esc(logColumnLabel(key))}</th>`).join("");
  const cell=(event,key)=>{
-  if(key=="time")return `<td class="mono">${fmt(event.ts)}${C.timeline.some(item=>item.ev===event.id)?' <span class="badge" title="On timeline">pinned</span>':""}</td>`;
+  if(key=="time")return `<td class="mono">${fmt(event.ts)}${unknownZoneMark(event)}${C.timeline.some(item=>item.ev===event.id)?' <span class="badge" title="On timeline">pinned</span>':""}</td>`;
   if(key=="type")return `<td><span class="tag" style="background:${col(event.log_type)}">${esc(event.log_type)}</span></td>`;
   const values={actor:event.actor,event:event.event,ip:event.ip,detail:event.summary,source:event.source,file:event.file};
   const value=key.startsWith("field:")?(event.fields&&event.fields[key.slice(6)]):values[key];
@@ -3030,7 +3030,7 @@ function renderLogTable(){
   `</tbody></table>`;
 }
 function renderLogs(){facet("types",D.types,"types",1,50);facet("sources",D.sources,"sources",1,50);
- renderLogFacets();syncLogSidebarSections();renderLogColumnChoices();renderFilterRuleBuilder();
+ renderLogFacets();syncLogSidebarSections();renderLogColumnChoices();renderFilterRuleBuilder();loadFileZones();
  if(document.activeElement!==$("include-patterns"))$("include-patterns").value=S.includePatterns;
  if(document.activeElement!==$("exclude-patterns"))$("exclude-patterns").value=S.excludePatterns;
  const inclusions=exclusionEntries(S.includePatterns),exclusions=exclusionEntries(S.excludePatterns),activeRules=S.filterRules.map((rule,index)=>({rule,index})).filter(item=>item.rule.field&&item.rule.operator&&item.rule.value.trim());
@@ -3099,6 +3099,8 @@ function chart(){const b=D.buckets;if(!b.length){$("chart").innerHTML='<div clas
   if(c-a>.01){S.from=Math.floor(t0+a*span);S.to=Math.ceil(t0+c*span);S.timeRange="custom";syncLogTimeRange();resetLogPage();load()}else $("selr").setAttribute("width",0)};
  svg.onpointercancel=()=>{x0=null;$("selr").setAttribute("width",0);tip.style.display="none";crosshair.setAttribute("visibility","hidden")}}
 function closeDetail(){$("detail").classList.remove("open");selectedEventIndex=-1;window._e=null;syncLogPanelResizeHandles()}
+/* A time whose log did not state a time zone is shown as if it were UTC, so it is marked. */
+const unknownZoneMark=event=>event.ts!=null&&(event.fields?.["LogLens time zone"]||"").startsWith("UNKNOWN")?' <span role="img" aria-label="Time zone not known" title="Time zone not known. This time is treated as UTC, so it may be several hours off. Set the time zone in the Log data panel, under Data.">?</span>':"";
 function eventAttributes(e){return[[`Time (${timeDisplay==="local"?"Local":"UTC"})`,e.ts==null?"":fmt(e.ts)],["Type",e.log_type],["Actor",e.actor],["Event",e.event],["IP",e.ip],["Detail",e.summary],["Source",e.source],["File",e.file],...Object.entries(e.fields||{})].filter(([,value])=>String(value??"").trim())}
 function eventHasEntity(field,value,eventId){return C.entities.some(entity=>entity.field==field&&entity.value.trim().toLowerCase()==String(value).trim().toLowerCase()&&(entity.event_ids||[]).includes(eventId))}
 function eventWindowsId(event){const pair=Object.entries(event.fields||{}).find(([key,value])=>normalizedColumnName(key).endsWith("eventid")&&String(value).trim()),isWindows=String(event.log_type||"").toLowerCase().includes("windows"),value=pair?String(pair[1]).trim():isWindows?String(event.event||"").trim():"";return /^\d+$/.test(value)?value:""}
@@ -3319,11 +3321,44 @@ $("clear").onclick=async()=>{if(!confirm("Remove every log event from this repos
 async function up(files){if(!files.length)return;$("upmsg").textContent="Parsing "+files.length+" file(s)…";
  const fd=new FormData();fd.append("log_type",$("ltype").value);fd.append("source",$("srcname").value);fd.append("date_order",$("date-order").value);fd.append("time_zone",$("log-zone").value);[...files].forEach(f=>fd.append("files",f,f.name));
  try{const response=await fetch(base()+"/upload?repo="+encodeURIComponent(activeLogRepoId),{method:"POST",body:fd});if(!response.ok)throw Error(await response.text()||"Request failed.");const r=await response.json();
-  $("upmsg").innerHTML=r.results.map(x=>x.error?`<div style="color:var(--bad)">${esc(x.file)}: ${esc(x.error)}</div>`:`<div>${esc(x.file)}: ${x.events} events as <b>${esc(x.log_type)}</b>${x.undated?` (${x.undated} without a timestamp)`:""}${(x.warnings||[]).map(warning=>`<div role="alert" style="color:var(--bad);margin:4px 0">${esc(warning)}</div>`).join("")}${x.unknown_zone?`<div style="margin:4px 0"><a href="${esc($("log-view-next").href)}">Set the time zone</a> in the new log view, under <b>Import and time zones</b>.</div>`:""}</div>`).join("");
+  $("upmsg").innerHTML=r.results.map(x=>x.error?`<div style="color:var(--bad)">${esc(x.file)}: ${esc(x.error)}</div>`:`<div>${esc(x.file)}: ${x.events} events as <b>${esc(x.log_type)}</b>${x.undated?` (${x.undated} without a timestamp)`:""}${(x.warnings||[]).map(warning=>`<div role="alert" style="color:var(--bad);margin:4px 0">${esc(warning)}</div>`).join("")}${x.unknown_zone?`<div style="margin:4px 0">Set it below, under <b>Time zones</b>.</div>`:""}</div>`).join("");
   try{await refreshLogRepositories()}catch(error){toast("Logs were imported, but repository counts could not be refreshed: "+error.message)}}
  catch(e){$("upmsg").textContent="Upload failed: "+e}logLoadSignature="";load()}
 {const here=Intl.DateTimeFormat().resolvedOptions().timeZone;
  $("log-zone").insertAdjacentHTML("beforeend",[...new Set([here,"UTC",...Intl.supportedValuesOf("timeZone")])].map(zone=>`<option value="${esc(zone)}">${esc(zone)}${zone==here?" (this computer)":""}</option>`).join(""))}
+/* Where the time zone of each imported file came from, with a choice for times that do not state one. */
+let fileZones={key:"",files:[],status:""};
+const zoneCount=count=>`${count.toLocaleString()} event${count==1?"":"s"}`;
+async function loadFileZones(){
+ const key=`${CID}/${activeLogRepoId}/${logLoadSignature?D?.all:""}`;if(fileZones.key==key||logHiddenSections.has("data"))return;
+ const status=fileZones.key.startsWith(`${CID}/${activeLogRepoId}/`)?fileZones.status:"";
+ fileZones={key,files:[],status};
+ try{const response=await fetch(`${base()}/time-zones?repo=${encodeURIComponent(activeLogRepoId)}`);if(!response.ok)throw Error(await response.text()||"Request failed.");
+  const files=await response.json();if(fileZones.key!=key)return;fileZones.files=files}
+ catch(error){if(fileZones.key!=key)return;fileZones.status="Could not read the time zones: "+error.message}
+ renderFileZones()
+}
+function renderFileZones(){
+ const {files,status}=fileZones,section=$("log-file-zones"),choices=[...$("log-zone").options].slice(1);
+ section.hidden=!files.length&&!status;
+ section.innerHTML=`<h2>Time zones</h2>${[...files].sort((a,b)=>Number(b.unknown>0)-Number(a.unknown>0)).map(file=>{
+  const chosen=(Object.keys(file.zones).find(label=>label.includes(" (chosen)"))||"").split(" (chosen)")[0];
+  return `<div style="margin:8px 0"><div style="overflow-wrap:anywhere">${esc(file.file)}${file.source!=file.file?` <span class="sub">· ${esc(file.source)}</span>`:""}</div>${Object.entries(file.zones).map(([label,count])=>`<div class="sub"${label.startsWith("UNKNOWN")?' style="color:var(--bad)"':""}>${esc(label)}: ${zoneCount(count)}</div>`).join("")}${file.settable?`<select data-file-zone="${files.indexOf(file)}" aria-label="Time zone of ${esc(file.file)}"><option value="">Unknown: set the time zone</option>${choices.map(option=>`<option value="${esc(option.value)}" ${option.value==chosen?"selected":""}>${esc(option.text)}</option>`).join("")}</select>`:""}</div>`}).join("")}<p class="sub" role="status">${esc(status)}</p>`;
+ section.querySelectorAll("[data-file-zone]").forEach(select=>select.onchange=()=>setFileZone(files[select.dataset.fileZone],select.value))
+}
+async function setFileZone(file,zone){
+ $("log-file-zones").querySelectorAll("select").forEach(select=>select.disabled=true);
+ try{
+  await flush();
+  const response=await fetch(`${base()}/time-zones`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({repo:activeLogRepoId,file:file.file,source:file.source,zone})});
+  if(!response.ok)throw Error(await response.text()||"Request failed.");const done=await response.json();
+  fileZones.status=[`${file.file}: time zone ${zone?`set to ${zone}`:"set back to unknown"} for ${zoneCount(done.events)}.`,
+   done.pins?`${done.pins} timeline ${done.pins==1?"entry":"entries"} moved with them.`:"",
+   done.clock_changes?`${zoneCount(done.clock_changes)} fall in an hour when clocks changed, so they can be 1 hour off.`:""].filter(Boolean).join(" ");
+  document.activeElement?.blur();if(done.pins)await checkForCaseChanges()
+ }catch(error){fileZones.status="Could not set the time zone: "+error.message}
+ renderFileZones();fileZones.key=`${CID}/${activeLogRepoId}/`;logLoadSignature="";await load()
+}
 const dz=$("drop");dz.onclick=()=>$("file").click();dz.onkeydown=e=>{if(e.key=="Enter")$("file").click()};$("file").onchange=e=>{up(e.target.files);e.target.value=""};
 dz.ondragover=e=>{e.preventDefault();dz.classList.add("on")};dz.ondragleave=()=>dz.classList.remove("on");dz.ondrop=e=>{e.preventDefault();dz.classList.remove("on");up(e.dataTransfer.files)};
 function applyTheme(theme,persist=true){

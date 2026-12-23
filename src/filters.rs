@@ -1,5 +1,6 @@
 //! Log filters, facets and column samples.
 use crate::*;
+use std::borrow::Cow;
 
 #[derive(Deserialize, Default, Clone)]
 pub(crate) struct Filter {
@@ -27,8 +28,6 @@ pub(crate) struct Filter {
     pub(crate) field_filters: Option<String>,
     #[serde(skip)]
     pub(crate) parsed_field_filters: Vec<FieldFacetFilter>,
-    #[serde(skip)]
-    pub(crate) parsed_field_filter_groups: HashMap<String, Vec<String>>,
     pub(crate) from: Option<i64>,
     pub(crate) to: Option<i64>,
     pub(crate) limit: Option<usize>,
@@ -79,21 +78,6 @@ pub(crate) fn set(s: &Option<String>) -> Vec<String> {
         .map(str::trim)
         .filter(|x| !x.is_empty())
         .map(String::from)
-        .collect()
-}
-
-pub(crate) fn split_filter_values(value: Option<&str>, split_whitespace: bool) -> Vec<String> {
-    value
-        .unwrap_or("")
-        .split(|c: char| {
-            c == ';'
-                || c == '\n'
-                || c == '\r'
-                || (split_whitespace && (c == ',' || c.is_whitespace()))
-        })
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
         .collect()
 }
 
@@ -163,43 +147,37 @@ pub(crate) fn event_matches_patterns(e: &Event, patterns: &[Vec<u8>]) -> bool {
         || e.fields.values().any(|value| matches_value(value))
 }
 
-pub(crate) fn filter_field_value(e: &Event, field: &str) -> Option<String> {
+pub(crate) fn filter_field_value<'e>(e: &'e Event, field: &str) -> Option<Cow<'e, str>> {
     let value = match field {
-        "time" => {
-            e.ts.and_then(chrono::DateTime::from_timestamp_millis)
-                .map(|timestamp| timestamp.format("%Y-%m-%d %H:%M:%S").to_string())
-        }
-        "type" => Some(e.log_type.to_string()),
-        "actor" => Some(e.actor.clone()),
-        "event" => Some(e.event.clone()),
-        "ip" => Some(e.ip.clone()),
-        "detail" => Some(e.summary.clone()),
-        "source" => Some(e.source.to_string()),
-        "file" => Some(e.file.to_string()),
-        _ => field
-            .strip_prefix("field:")
-            .and_then(|name| e.fields.get(name))
-            .cloned(),
-    }?;
+        "time" => Cow::Owned(
+            e.ts.and_then(chrono::DateTime::from_timestamp_millis)?
+                .format("%Y-%m-%d %H:%M:%S")
+                .to_string(),
+        ),
+        "type" => Cow::Borrowed(e.log_type.as_ref()),
+        "actor" => Cow::Borrowed(e.actor.as_str()),
+        "event" => Cow::Borrowed(e.event.as_str()),
+        "ip" => Cow::Borrowed(e.ip.as_str()),
+        "detail" => Cow::Borrowed(e.summary.as_str()),
+        "source" => Cow::Borrowed(e.source.as_ref()),
+        "file" => Cow::Borrowed(e.file.as_ref()),
+        _ => Cow::Borrowed(e.fields.get(field.strip_prefix("field:")?)?.as_str()),
+    };
     (!value.trim().is_empty()).then_some(value)
 }
 
-pub(crate) fn matches_filter_value(
-    values: &str,
-    target: &str,
-    split_semicolon: bool,
-    split_whitespace: bool,
-) -> bool {
+/// Splits a list of chosen values on line breaks, and on semicolons or spaces and commas where asked.
+pub(crate) fn split_values(values: Option<&str>, semicolon: bool, whitespace: bool) -> Vec<&str> {
     values
-        .split(|character: char| {
-            character == '\n'
-                || character == '\r'
-                || (split_semicolon && character == ';')
-                || (split_whitespace && (character == ',' || character.is_whitespace()))
+        .unwrap_or("")
+        .split(|c: char| {
+            matches!(c, '\n' | '\r')
+                || (semicolon && c == ';')
+                || (whitespace && (c == ',' || c.is_whitespace()))
         })
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .any(|value| target.eq_ignore_ascii_case(value))
+        .collect()
 }
 
 pub(crate) fn parse_filter_rules(f: &Filter) -> Result<Option<FilterRuleSet>, String> {
@@ -327,30 +305,49 @@ pub(crate) fn log_field_names_and_examples<'a>(
 ) -> (BTreeSet<&'a str>, BTreeMap<String, String>) {
     let mut field_names = BTreeSet::new();
     let mut examples = BTreeMap::new();
+    // Names are shared between events, so a finished one is recognised by its address.
+    let mut finished: HashSet<*const u8> = HashSet::new();
+    let mut open_columns = true;
     for event in events {
-        if let Some(timestamp) = event.ts {
+        if let Some(timestamp) = event.ts.filter(|_| open_columns) {
             examples
                 .entry("time".to_string())
                 .or_insert_with(|| timestamp.to_string());
         }
-        for (key, value) in [
-            ("type", event.log_type.as_ref()),
-            ("actor", event.actor.as_str()),
-            ("event", event.event.as_str()),
-            ("ip", event.ip.as_str()),
-            ("detail", event.summary.as_str()),
-            ("source", event.source.as_ref()),
-            ("file", event.file.as_ref()),
-        ] {
+        for (key, value) in open_columns
+            .then(|| {
+                [
+                    ("type", event.log_type.as_ref()),
+                    ("actor", event.actor.as_str()),
+                    ("event", event.event.as_str()),
+                    ("ip", event.ip.as_str()),
+                    ("detail", event.summary.as_str()),
+                    ("source", event.source.as_ref()),
+                    ("file", event.file.as_ref()),
+                ]
+            })
+            .into_iter()
+            .flatten()
+        {
             if !value.trim().is_empty() {
                 examples
                     .entry(key.to_string())
                     .or_insert_with(|| value.chars().take(160).collect());
             }
         }
+        open_columns = open_columns
+            && examples
+                .keys()
+                .filter(|key| !key.starts_with("field:"))
+                .count()
+                < 8;
         for (name, value) in &event.fields {
+            if finished.contains(&name.as_ptr()) {
+                continue;
+            }
             field_names.insert(name.as_ref());
             if !value.trim().is_empty() {
+                finished.insert(name.as_ptr());
                 examples
                     .entry(format!("field:{name}"))
                     .or_insert_with(|| value.chars().take(160).collect());
@@ -447,7 +444,6 @@ pub(crate) async fn update_event_attack_techniques(
         (previous, changed, event.attack_techniques.clone())
     };
     if changed {
-        let before = app.event_databases.stamp(&case.folder, repo_id);
         if let Err(error) = save_repository_events(&case.folder, repo_id, &case.events) {
             if let Some(event) = case.events.iter_mut().find(|event| event.id == event_id) {
                 event.attack_techniques = previous;
@@ -455,10 +451,6 @@ pub(crate) async fn update_event_attack_techniques(
             return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
         }
         mark_events_saved(case, repo_id);
-        if let Some(event) = case.events.iter().find(|event| event.id == event_id) {
-            app.event_databases
-                .retag(&id, repo_id, &case.folder, before, event);
-        }
     }
     Json(techniques).into_response()
 }
@@ -501,247 +493,6 @@ pub(crate) fn filter_rule_set_matches(e: &Event, rules: &FilterRuleSet) -> bool 
     }
 }
 
-pub(crate) fn matches(
-    e: &Event,
-    f: &Filter,
-    types: &[String],
-    sources: &[String],
-    q: &str,
-    excluded_event_ids: &HashSet<u64>,
-) -> bool {
-    if !types.is_empty() && !types.iter().any(|value| value == e.log_type.as_ref()) {
-        return false;
-    }
-    if !sources.is_empty() && !sources.iter().any(|value| value == e.source.as_ref()) {
-        return false;
-    }
-    if let Some(a) = &f.actor {
-        if !a.trim().is_empty() && !matches_filter_value(a, &e.actor, true, false) {
-            return false;
-        }
-    }
-    if let Some(i) = &f.ip {
-        if !i.trim().is_empty() && !matches_filter_value(i, &e.ip, true, true) {
-            return false;
-        }
-    }
-    if let Some(v) = &f.event {
-        if !v.trim().is_empty() && !matches_filter_value(v, &e.event, false, false) {
-            return false;
-        }
-    }
-    if !f.parsed_field_filters.is_empty() {
-        let fallback_groups;
-        let groups = if f.parsed_field_filter_groups.is_empty() {
-            fallback_groups = group_field_filters(&f.parsed_field_filters);
-            &fallback_groups
-        } else {
-            &f.parsed_field_filter_groups
-        };
-        if groups.iter().any(|(field, selected_values)| {
-            filter_field_value(e, field).is_none_or(|value| {
-                !selected_values
-                    .iter()
-                    .any(|selected| value.eq_ignore_ascii_case(selected))
-            })
-        }) {
-            return false;
-        }
-    }
-    if excluded_event_ids.contains(&e.id) {
-        return false;
-    }
-    if let Some(from) = f.from {
-        if e.ts.is_none_or(|t| t < from) {
-            return false;
-        }
-    }
-    if let Some(to) = f.to {
-        if e.ts.is_none_or(|t| t > to) {
-            return false;
-        }
-    }
-    let q = q.trim();
-    if !q.is_empty()
-        && !(e.fields.values().any(|v| v.to_lowercase().contains(q))
-            || e.file.to_lowercase().contains(q)
-            || e.log_type.to_lowercase().contains(q))
-    {
-        return false;
-    }
-    true
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum Facet {
-    Actor,
-    Ip,
-    Event,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum CategoryFacet {
-    LogType,
-    Source,
-}
-
-pub(crate) fn category_facet_values(
-    events: &[Event],
-    f: &Filter,
-    facet: CategoryFacet,
-    limit: usize,
-    excluded_event_ids: &HashSet<u64>,
-) -> (Vec<serde_json::Value>, usize) {
-    let mut base = f.clone();
-    match facet {
-        CategoryFacet::LogType => base.types = None,
-        CategoryFacet::Source => base.sources = None,
-    }
-    let types = set(&base.types);
-    let sources = set(&base.sources);
-    let q = base.q.clone().unwrap_or_default().to_lowercase();
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for event in events {
-        if !matches(event, &base, &types, &sources, &q, excluded_event_ids) {
-            continue;
-        }
-        let value = match facet {
-            CategoryFacet::LogType => &event.log_type,
-            CategoryFacet::Source => &event.source,
-        };
-        if !value.is_empty() {
-            *counts.entry(value.to_string()).or_default() += 1;
-        }
-    }
-    let count = counts.len();
-    (top(counts, limit), count)
-}
-
-pub(crate) fn facet_values(
-    events: &[Event],
-    f: &Filter,
-    facet: Facet,
-    search: Option<&str>,
-    limit: usize,
-    excluded_event_ids: &HashSet<u64>,
-) -> (Vec<serde_json::Value>, usize) {
-    let mut base = f.clone();
-    let selected_values = match facet {
-        Facet::Actor => {
-            base.actor = None;
-            split_filter_values(f.actor.as_deref(), false)
-        }
-        Facet::Ip => {
-            base.ip = None;
-            split_filter_values(f.ip.as_deref(), true)
-        }
-        Facet::Event => {
-            base.event = None;
-            f.event
-                .as_deref()
-                .unwrap_or("")
-                .split(|character| character == '\n' || character == '\r')
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_string)
-                .collect()
-        }
-    };
-    let needle = search.unwrap_or("").trim().to_lowercase();
-    let types = set(&base.types);
-    let sources = set(&base.sources);
-    let q = base.q.clone().unwrap_or_default().to_lowercase();
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for event in events {
-        if !matches(event, &base, &types, &sources, &q, excluded_event_ids) {
-            continue;
-        }
-        let value = match facet {
-            Facet::Actor => &event.actor,
-            Facet::Ip => &event.ip,
-            Facet::Event => &event.event,
-        };
-        if !value.is_empty() && (needle.is_empty() || value.to_lowercase().contains(&needle)) {
-            *counts.entry(value.clone()).or_default() += 1;
-        }
-    }
-    let count = counts.len();
-    let mut values = top(counts.clone(), limit);
-    for selected in selected_values {
-        if values.iter().any(|value| {
-            value["k"]
-                .as_str()
-                .is_some_and(|value| value.eq_ignore_ascii_case(&selected))
-        }) {
-            continue;
-        }
-        if let Some((value, count)) = counts
-            .iter()
-            .find(|(value, _)| value.eq_ignore_ascii_case(&selected))
-        {
-            values.push(json!({"k": value, "n": count}));
-        } else {
-            values.push(json!({"k": selected, "n": 0}));
-        }
-    }
-    (values, count)
-}
-
-pub(crate) fn field_facet_values(
-    events: &[Event],
-    f: &Filter,
-    field: &str,
-    search: Option<&str>,
-    limit: usize,
-    excluded_event_ids: &HashSet<u64>,
-) -> (Vec<serde_json::Value>, usize) {
-    let mut base = f.clone();
-    let selected_values = f
-        .parsed_field_filters
-        .iter()
-        .filter(|filter| filter.field == field)
-        .map(|filter| filter.value.as_str())
-        .collect::<Vec<_>>();
-    base.parsed_field_filters
-        .retain(|filter| filter.field != field);
-    base.parsed_field_filter_groups.remove(field);
-    let types = set(&base.types);
-    let sources = set(&base.sources);
-    let q = base.q.clone().unwrap_or_default().to_lowercase();
-    let needle = search.unwrap_or("").trim().to_lowercase();
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for event in events {
-        if !matches(event, &base, &types, &sources, &q, excluded_event_ids) {
-            continue;
-        }
-        if let Some(value) = filter_field_value(event, field) {
-            if needle.is_empty() || value.to_lowercase().contains(&needle) {
-                *counts.entry(value).or_default() += 1;
-            }
-        }
-    }
-    let count = counts.len();
-    let mut values = top(counts.clone(), limit);
-    for selected in selected_values {
-        if values.iter().any(|value| {
-            value["k"]
-                .as_str()
-                .is_some_and(|value| value.eq_ignore_ascii_case(selected))
-        }) {
-            continue;
-        }
-        if let Some((value, count)) = counts
-            .iter()
-            .find(|(value, _)| value.eq_ignore_ascii_case(selected))
-        {
-            values.push(json!({"k": value, "n": count}));
-        } else {
-            values.push(json!({"k": selected, "n": 0}));
-        }
-    }
-    (values, count)
-}
-
 pub(crate) fn filter_suggestions(
     events: &[Event],
     f: &Filter,
@@ -752,17 +503,10 @@ pub(crate) fn filter_suggestions(
     base.filter_rules = None;
     base.include_patterns = None;
     base.exclude_patterns = None;
-    let excluded = HashSet::new();
-    field_facet_values(events, &base, field, search, 50, &excluded).0
-}
-
-pub(crate) fn top(m: HashMap<String, usize>, n: usize) -> Vec<serde_json::Value> {
-    let mut v: Vec<_> = m.into_iter().filter(|(k, _)| !k.is_empty()).collect();
-    v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    v.into_iter()
-        .take(n)
-        .map(|(k, c)| json!({"k": k, "n": c}))
-        .collect()
+    Judged::new(events, &base).map_or_else(
+        |_| Vec::new(),
+        |judged| judged.values(Column::Field(field), search, 50).0,
+    )
 }
 
 pub(crate) fn exclusion_patterns(f: &Filter) -> Vec<Vec<u8>> {
@@ -783,46 +527,6 @@ pub(crate) fn filter_patterns(value: Option<&str>) -> Vec<Vec<u8>> {
         .collect()
 }
 
-pub(crate) fn excluded_event_ids(events: &[Event], f: &Filter) -> Result<HashSet<u64>, String> {
-    let assisted_rules = parse_filter_rules(f)?;
-    let inclusions = inclusion_patterns(f);
-    let exclusions = exclusion_patterns(f);
-    if inclusions.is_empty() && exclusions.is_empty() {
-        if assisted_rules.is_none() {
-            return Ok(HashSet::new());
-        }
-    }
-    Ok(events
-        .iter()
-        .filter(|event| {
-            (!inclusions.is_empty() && !event_matches_patterns(event, &inclusions))
-                || event_matches_patterns(event, &exclusions)
-                || assisted_rules
-                    .as_ref()
-                    .is_some_and(|rules| !filter_rule_set_matches(event, rules))
-        })
-        .map(|event| event.id)
-        .collect())
-}
-
-pub(crate) fn filtered<'a>(
-    evs: &'a [Event],
-    f: &Filter,
-    excluded_event_ids: &HashSet<u64>,
-) -> Vec<&'a Event> {
-    let (types, sources) = (set(&f.types), set(&f.sources));
-    let q = f.q.clone().unwrap_or_default().to_lowercase();
-    let mut hits: Vec<&Event> = evs
-        .iter()
-        .filter(|e| matches(e, f, &types, &sources, &q, excluded_event_ids))
-        .collect();
-    hits.sort_by_key(|e| (e.ts.unwrap_or(i64::MIN), e.id));
-    if f.desc.unwrap_or(false) {
-        hits.reverse();
-    }
-    hits
-}
-
 #[cfg(test)]
 mod log_facet_tests {
     use super::*;
@@ -841,6 +545,33 @@ mod log_facet_tests {
             fields: BTreeMap::from([(Arc::<str>::from("Subject"), "Routine report".into())]),
             attack_techniques: Vec::new(),
         }
+    }
+
+    fn values(
+        events: &[Event],
+        filter: &Filter,
+        column: Column,
+        limit: usize,
+    ) -> (Vec<serde_json::Value>, usize) {
+        Judged::new(events, filter)
+            .unwrap()
+            .values(column, None, limit)
+    }
+
+    fn hidden_ids(events: &[Event], filter: &Filter) -> Result<HashSet<u64>, String> {
+        let judged = Judged::new(events, filter)?;
+        let shown: HashSet<u64> = judged.shown().iter().map(|event| event.id).collect();
+        Ok(events
+            .iter()
+            .map(|event| event.id)
+            .filter(|id| !shown.contains(id))
+            .collect())
+    }
+
+    fn passes(event: &Event, filter: &Filter) -> bool {
+        hidden_ids(std::slice::from_ref(event), filter)
+            .unwrap()
+            .is_empty()
     }
 
     #[test]
@@ -890,19 +621,14 @@ mod log_facet_tests {
     }
 
     #[test]
-    fn unbounded_facets_include_all_nonempty_values() {
-        let facets = top(
-            HashMap::from([
-                ("alpha".to_string(), 1),
-                ("beta".to_string(), 3),
-                ("".to_string(), 8),
-            ]),
-            usize::MAX,
+    fn unlimited_lists_include_every_value_that_is_not_blank() {
+        let events = ["alpha", "beta", "", "beta"].map(|actor| event("a.csv", "gmail", actor, ""));
+        let (listed, distinct) = values(&events, &Filter::default(), Column::Actor, usize::MAX);
+        assert_eq!(distinct, 2);
+        assert_eq!(
+            listed,
+            [json!({"k": "beta", "n": 2}), json!({"k": "alpha", "n": 1})]
         );
-
-        assert_eq!(facets.len(), 2);
-        assert_eq!(facets[0]["k"], "beta");
-        assert_eq!(facets[1]["k"], "alpha");
     }
 
     #[test]
@@ -921,53 +647,28 @@ mod log_facet_tests {
 
         let mut filter = Filter::default();
         filter.from = Some(2_000);
-        let no_exclusions = HashSet::new();
-        let (types, type_count) = category_facet_values(
-            &events,
-            &filter,
-            CategoryFacet::LogType,
-            usize::MAX,
-            &no_exclusions,
-        );
+        let (types, type_count) = values(&events, &filter, Column::LogType, usize::MAX);
         assert_eq!(type_count, 2);
         assert_eq!(types[0]["k"], "gmail");
         assert_eq!(types[0]["n"], 2);
         assert_eq!(types[1]["k"], "drive");
 
         filter.types = Some("gmail".into());
-        let (sources, source_count) = category_facet_values(
-            &events,
-            &filter,
-            CategoryFacet::Source,
-            usize::MAX,
-            &no_exclusions,
-        );
+        let (sources, source_count) = values(&events, &filter, Column::Source, usize::MAX);
         assert_eq!(source_count, 2);
         assert_eq!(sources.len(), 2);
         assert!(sources.iter().all(|source| source["k"] != "drive.csv"));
 
         filter.types = None;
         filter.sources = Some("drive.csv".into());
-        let (types, type_count) = category_facet_values(
-            &events,
-            &filter,
-            CategoryFacet::LogType,
-            usize::MAX,
-            &no_exclusions,
-        );
+        let (types, type_count) = values(&events, &filter, Column::LogType, usize::MAX);
         assert_eq!(type_count, 1);
         assert_eq!(types[0]["k"], "drive");
         assert_eq!(types[0]["n"], 1);
 
         filter.sources = None;
         filter.q = Some("gmail".into());
-        let (sources, source_count) = category_facet_values(
-            &events,
-            &filter,
-            CategoryFacet::Source,
-            usize::MAX,
-            &no_exclusions,
-        );
+        let (sources, source_count) = values(&events, &filter, Column::Source, usize::MAX);
         assert_eq!(source_count, 2);
         assert!(sources.iter().all(|source| source["k"] != "drive.csv"));
     }
@@ -978,15 +679,9 @@ mod log_facet_tests {
         let mut filter = Filter::default();
         filter.actor = Some(" Alice ".into());
         filter.ip = Some("203.0.113.9,\n 2001:db8::7 ".into());
+        filter.q = Some("  Routine  ".into());
 
-        assert!(matches(
-            &target,
-            &filter,
-            &[],
-            &[],
-            "  routine  ",
-            &HashSet::new()
-        ));
+        assert!(passes(&target, &filter));
     }
 
     #[test]
@@ -997,9 +692,9 @@ mod log_facet_tests {
         let mut filter = Filter::default();
         filter.actor = Some("Alice\nBob".into());
 
-        assert!(matches(&alice, &filter, &[], &[], "", &HashSet::new()));
-        assert!(matches(&bob, &filter, &[], &[], "", &HashSet::new()));
-        assert!(!matches(&mallory, &filter, &[], &[], "", &HashSet::new()));
+        assert!(passes(&alice, &filter));
+        assert!(passes(&bob, &filter));
+        assert!(!passes(&mallory, &filter));
     }
 
     #[test]
@@ -1014,31 +709,22 @@ mod log_facet_tests {
             .insert("Recipient".into(), "team@example.test".into());
         let events = vec![first, second];
         let mut filter = Filter::default();
-        let (values, count) = field_facet_values(
-            &events,
-            &filter,
-            "field:Recipient",
-            None,
-            8,
-            &HashSet::new(),
-        );
+        let (listed, count) = values(&events, &filter, Column::Field("field:Recipient"), 8);
         assert_eq!(count, 2);
-        assert_eq!(values.len(), 2);
-        assert_eq!(values[0]["k"], "analyst@example.test");
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0]["k"], "analyst@example.test");
 
         filter.field_filters =
             Some(r#"[{"field":"field:Recipient","value":"team@example.test"}]"#.into());
         filter.parsed_field_filters = parse_field_facet_filters(&filter).unwrap();
-        assert!(!matches(&events[0], &filter, &[], &[], "", &HashSet::new()));
-        assert!(matches(&events[1], &filter, &[], &[], "", &HashSet::new()));
+        assert!(!passes(&events[0], &filter));
+        assert!(passes(&events[1], &filter));
         filter.facet_all = Some("field".into());
-        let (_, available_count) = field_facet_values(
+        let (_, available_count) = values(
             &events,
             &filter,
-            "field:Recipient",
-            None,
+            Column::Field("field:Recipient"),
             usize::MAX,
-            &HashSet::new(),
         );
         assert_eq!(available_count, 2);
     }
@@ -1069,21 +755,14 @@ mod log_facet_tests {
         };
         filter.parsed_field_filters = parse_field_facet_filters(&filter).unwrap();
 
-        assert!(matches(&events[0], &filter, &[], &[], "", &HashSet::new()));
-        assert!(matches(&events[1], &filter, &[], &[], "", &HashSet::new()));
-        assert!(!matches(&events[2], &filter, &[], &[], "", &HashSet::new()));
-        assert!(!matches(&events[3], &filter, &[], &[], "", &HashSet::new()));
+        assert!(passes(&events[0], &filter));
+        assert!(passes(&events[1], &filter));
+        assert!(!passes(&events[2], &filter));
+        assert!(!passes(&events[3], &filter));
 
-        let (values, count) = field_facet_values(
-            &events,
-            &filter,
-            "field:Recipient",
-            None,
-            1,
-            &HashSet::new(),
-        );
+        let (listed, count) = values(&events, &filter, Column::Field("field:Recipient"), 1);
         assert_eq!(count, 3);
-        assert!(values.iter().any(|value| value["k"] == "team@example.test"));
+        assert!(listed.iter().any(|value| value["k"] == "team@example.test"));
 
         let mut combined_filters = Filter {
             field_filters: Some(
@@ -1105,8 +784,7 @@ mod log_facet_tests {
         };
         combined_filters.parsed_field_filters =
             parse_field_facet_filters(&combined_filters).unwrap();
-        let excluded = excluded_event_ids(&events, &combined_filters).unwrap();
-        assert_eq!(filtered(&events, &combined_filters, &excluded).len(), 2);
+        assert_eq!(hidden_ids(&events, &combined_filters).unwrap().len(), 2);
     }
 
     #[test]
@@ -1120,36 +798,16 @@ mod log_facet_tests {
         filter.ip = Some("203.0.113.1".into());
         filter.actor = Some("Alice".into());
 
-        let no_exclusions = HashSet::new();
-        let (_, selected_ip_count) = facet_values(
-            &events,
-            &filter,
-            Facet::Ip,
-            None,
-            usize::MAX,
-            &no_exclusions,
-        );
-        let (selected_actors, selected_actor_count) = facet_values(
-            &events,
-            &filter,
-            Facet::Actor,
-            None,
-            usize::MAX,
-            &no_exclusions,
-        );
+        let (_, selected_ip_count) = values(&events, &filter, Column::Ip, usize::MAX);
+        let (selected_actors, selected_actor_count) =
+            values(&events, &filter, Column::Actor, usize::MAX);
         assert_eq!(selected_ip_count, 1);
         assert_eq!(selected_actor_count, 2);
         assert_eq!(selected_actors[0]["k"], "Alice");
 
         filter.facet_all = Some("actor".into());
-        let (actor_candidates, candidate_count) = facet_values(
-            &events,
-            &filter,
-            Facet::Actor,
-            None,
-            usize::MAX,
-            &no_exclusions,
-        );
+        let (actor_candidates, candidate_count) =
+            values(&events, &filter, Column::Actor, usize::MAX);
         assert_eq!(candidate_count, 2);
         assert_eq!(actor_candidates.len(), 2);
         assert_eq!(actor_candidates[0]["k"], "Alice");
@@ -1174,44 +832,30 @@ mod log_facet_tests {
             event: Some("Login\nEmail".into()),
             ..Filter::default()
         };
-        let excluded = HashSet::new();
-        let types = set(&filter.types);
-        let sources = set(&filter.sources);
 
-        assert!(!matches(
-            &events[0], &filter, &types, &sources, "", &excluded
-        ));
-        assert!(matches(
-            &events[1], &filter, &types, &sources, "", &excluded
-        ));
-        assert!(matches(
-            &events[2], &filter, &types, &sources, "", &excluded
-        ));
-        assert!(!matches(
-            &events[3], &filter, &types, &sources, "", &excluded
-        ));
+        assert!(!passes(&events[0], &filter));
+        assert!(passes(&events[1], &filter));
+        assert!(passes(&events[2], &filter));
+        assert!(!passes(&events[3], &filter));
 
-        let (ips, ip_count) = facet_values(&events, &filter, Facet::Ip, None, 1, &excluded);
+        let (ips, ip_count) = values(&events, &filter, Column::Ip, 1);
         assert_eq!(ip_count, 3);
         assert!(ips.iter().any(|value| value["k"] == "203.0.113.2"));
         assert!(ips.iter().any(|value| value["k"] == "203.0.113.3"));
 
-        let (event_names, event_count) =
-            facet_values(&events, &filter, Facet::Event, None, 1, &excluded);
+        let (event_names, event_count) = values(&events, &filter, Column::Event, 1);
         assert_eq!(event_count, 3);
         assert!(event_names.iter().any(|value| value["k"] == "Login"));
         assert!(event_names.iter().any(|value| value["k"] == "Email"));
 
         filter.actor = Some("Bob\nCarol".into());
-        let (actors, actor_count) =
-            facet_values(&events, &filter, Facet::Actor, None, 1, &excluded);
+        let (actors, actor_count) = values(&events, &filter, Column::Actor, 1);
         assert_eq!(actor_count, 2);
         assert!(actors.iter().any(|value| value["k"] == "Bob"));
         assert!(actors.iter().any(|value| value["k"] == "Carol"));
 
         filter.event = Some("Missing\nEmail".into());
-        let (event_names, event_count) =
-            facet_values(&events, &filter, Facet::Event, None, 1, &excluded);
+        let (event_names, event_count) = values(&events, &filter, Column::Event, 1);
         assert_eq!(event_count, 2);
         assert!(event_names
             .iter()
@@ -1223,39 +867,32 @@ mod log_facet_tests {
         let target = event("mail.csv", "gmail", "Alice", "203.0.113.1");
         let mut filter = Filter::default();
         filter.exclude_patterns = Some("missing\nPROD-*\n203.0.113.*".into());
-        let excluded = excluded_event_ids(std::slice::from_ref(&target), &filter).unwrap();
-        assert!(!matches(&target, &filter, &[], &[], "", &excluded));
+        assert!(!passes(&target, &filter));
 
         filter.exclude_patterns = Some("*113.1".into());
-        let excluded = excluded_event_ids(std::slice::from_ref(&target), &filter).unwrap();
-        assert!(!matches(&target, &filter, &[], &[], "", &excluded));
+        assert!(!passes(&target, &filter));
 
         let mut target = target;
         target
             .fields
             .insert("Computer".into(), "Prod-Web-01".into());
         filter.exclude_patterns = Some("missing\nPROD-*".into());
-        let excluded = excluded_event_ids(std::slice::from_ref(&target), &filter).unwrap();
-        assert!(!matches(&target, &filter, &[], &[], "", &excluded));
+        assert!(!passes(&target, &filter));
 
         filter.exclude_patterns = Some("Prod".into());
-        let excluded = excluded_event_ids(std::slice::from_ref(&target), &filter).unwrap();
-        assert!(!matches(&target, &filter, &[], &[], "", &excluded));
+        assert!(!passes(&target, &filter));
 
         filter.exclude_patterns = Some("=Prod".into());
-        let excluded = excluded_event_ids(std::slice::from_ref(&target), &filter).unwrap();
-        assert!(matches(&target, &filter, &[], &[], "", &excluded));
+        assert!(passes(&target, &filter));
 
         target
             .fields
             .insert("attribute".into(), "Ninja endpoint process".into());
         filter.exclude_patterns = Some("Ninja".into());
-        let excluded = excluded_event_ids(std::slice::from_ref(&target), &filter).unwrap();
-        assert!(!matches(&target, &filter, &[], &[], "", &excluded));
+        assert!(!passes(&target, &filter));
 
         filter.exclude_patterns = Some("*routine REPORT*".into());
-        let excluded = excluded_event_ids(std::slice::from_ref(&target), &filter).unwrap();
-        assert!(!matches(&target, &filter, &[], &[], "", &excluded));
+        assert!(!passes(&target, &filter));
     }
 
     #[test]
@@ -1315,12 +952,12 @@ mod log_facet_tests {
         let mut filter = Filter::default();
         filter.include_patterns = Some("203.0.113.1\n*INVOICE*".into());
 
-        let excluded = excluded_event_ids(&events, &filter).unwrap();
+        let excluded = hidden_ids(&events, &filter).unwrap();
         assert!(!excluded.contains(&events[0].id));
         assert!(excluded.contains(&events[1].id));
 
         filter.include_patterns = Some(" ".into());
-        assert!(excluded_event_ids(&events, &filter).unwrap().is_empty());
+        assert!(hidden_ids(&events, &filter).unwrap().is_empty());
     }
 
     #[test]
@@ -1352,7 +989,7 @@ mod log_facet_tests {
             })
             .to_string(),
         );
-        let excluded = excluded_event_ids(&events, &filter).unwrap();
+        let excluded = hidden_ids(&events, &filter).unwrap();
         assert!(!excluded.contains(&events[0].id));
         assert!(excluded.contains(&events[1].id));
 
@@ -1366,7 +1003,7 @@ mod log_facet_tests {
             })
             .to_string(),
         );
-        let excluded = excluded_event_ids(&events, &filter).unwrap();
+        let excluded = hidden_ids(&events, &filter).unwrap();
         assert!(!excluded.contains(&events[0].id));
         assert!(!excluded.contains(&events[1].id));
 
@@ -1379,7 +1016,7 @@ mod log_facet_tests {
             })
             .to_string(),
         );
-        let excluded = excluded_event_ids(&events, &filter).unwrap();
+        let excluded = hidden_ids(&events, &filter).unwrap();
         assert!(excluded.contains(&events[0].id));
         assert!(excluded.contains(&events[1].id));
     }
@@ -1397,7 +1034,7 @@ mod log_facet_tests {
             })
             .to_string(),
         );
-        assert!(excluded_event_ids(&events, &filter).is_err());
+        assert!(hidden_ids(&events, &filter).is_err());
     }
 
     #[test]
