@@ -5881,6 +5881,7 @@ async fn put_intel_settings(
     }
     match intel::save(&app.settings_dir, &next) {
         Ok(()) => {
+            next.load_error = None;
             *settings = next;
             Json(intel::public_settings(&settings)).into_response()
         }
@@ -7074,13 +7075,10 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let intel_settings = match intel::load(&settings_dir) {
-        Ok(settings) => settings,
-        Err(e) => {
-            eprintln!("{e}");
-            std::process::exit(1);
-        }
-    };
+    let intel_settings = intel::load(&settings_dir);
+    if let Some(error) = &intel_settings.load_error {
+        eprintln!("Starting without the saved API keys: {error}");
+    }
     let geolocation_database = geolocation::load_database(&settings_dir);
     let knowledge_dir = match resolve_knowledge_dir(&settings_dir) {
         Ok(path) => path,
