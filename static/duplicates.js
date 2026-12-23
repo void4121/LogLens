@@ -166,6 +166,6 @@ function removeLine(text,index,separator){
  return index?parts.join(""):parts.join("").replace(/^ +/,"")
 }
 
-const exported={timelineDuplicates,timelineKeeper,mergeTimeline,iocDuplicates,iocKeeper,mergeIoc,lineDuplicates,fullerLine,removeLine,LINE_BREAK,LIST_BREAK};
+const exported={plain,refang,timelineDuplicates,timelineKeeper,mergeTimeline,iocDuplicates,iocKeeper,mergeIoc,lineDuplicates,fullerLine,removeLine,LINE_BREAK,LIST_BREAK};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);

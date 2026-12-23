@@ -1,0 +1,120 @@
+// Run with: node --test tests/ai-import.test.js
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { importPrompt, knownRecord, readAnswer, readTime, planImport, applyPlan } = require("../static/ai-import.js");
+
+const fields = [
+  { key: "district", label: "Customer / organization", type: "text" },
+  { key: "date", label: "Date", type: "date" },
+  { key: "severity", label: "Severity", type: "select", options: ["", "Low", "High"] },
+  { key: "notes", label: "Description (not exported)", type: "area" },
+  { key: "comp_user", label: "Affected users / accounts", type: "list" },
+  { key: "phish_title", label: "Reported email subjects", type: "list" },
+  { key: "findings", label: "Findings", type: "area" },
+];
+const writeUp = [["detection", "Detection"], ["containment", "Containment"]];
+const plan = (answer, kase = {}, options = {}) => planImport(answer, kase, { fields, writeUp, ...options });
+let next = 0;
+const apply = (kase, items) => { applyPlan(kase, items, { newId: () => `id-${next++}`, now: 5, by: "Pat" }); return kase; };
+const brief = items => items.map(({ title, state }) => [title, state]);
+
+test("the prompt lists the fields and leaves internal notes out", () => {
+  const kase = { title: "Case", fields: { district: "Example Company", notes: "internal remark" }, notes_log: [{ text: "private journal" }], checklist: [{ text: "Reset the password", done: false }] };
+  const known = knownRecord(kase, fields, writeUp), prompt = importPrompt({ fields, writeUp, known, notes: "chat text" });
+  for (const part of ["severity: Severity (one of: Low, High)", "date: Date (YYYY-MM-DD)", "Example Company", "Reset the password", "chat text"]) assert.ok(prompt.includes(part), part);
+  assert.ok(!/internal remark|private journal/.test(prompt));
+  assert.ok(!importPrompt({ fields, writeUp, known: null, notes: "" }).includes("Example Company"));
+});
+
+test("answers are read from a code block, prose or damaged JSON", () => {
+  const good = { tasks: [{ task: "A" }] };
+  for (const pasted of [
+    "Here you go:\n```json\n{\"tasks\":[{\"task\":\"A\"}]}\n```\nAnything {else}?",
+    "Sure. {\"Tasks\": [{\"task\": \"A\",},],}",
+    "{“tasks”: [{“task”: “A”}]}",
+    "{\"tasks\":\u00a0[{\"task\":\"A【1†source】\"}]}",
+  ]) assert.deepEqual(readAnswer(pasted), { answer: good }, pasted);
+  assert.deepEqual(readAnswer('{"write_up":{"detection":["comp\\_user C:\\Users\none"]}}').answer.write_up.detection, ["comp_user C:\\Users\none"]);
+});
+
+test("an answer that can't be used says why", () => {
+  assert.match(readAnswer(" ").error, /first/);
+  assert.match(readAnswer("I can't help with that.").error, /no JSON/);
+  assert.match(readAnswer('{"tasks":[{"task":"A"},{"task":').error, /cut off/);
+  assert.match(readAnswer('{"other":1}').error, /can't be read/);
+  assert.match(readAnswer(importPrompt({ fields, writeUp, known: null, notes: "" })).error, /prompt, not the answer/);
+});
+
+test("times keep their zone, and unknown zones are never guessed", () => {
+  const nine = Date.UTC(2026, 10, 5, 9, 10);
+  assert.equal(readTime("2026-11-05T09:10:00Z", "", null).ts, nine);
+  assert.equal(readTime("2026-11-05 04:10", "-05:00", null).ts, nine);
+  assert.equal(readTime("2026-11-05 4:10", "Eastern", null).ts, nine);
+  assert.equal(readTime("2026-11-05 04:10 EST", "", null).ts, nine);
+  assert.deepEqual(readTime("2026-11-05 04:10", "", null), { ts: null, written: "2026-11-05 04:10", problem: "no-zone" });
+  assert.equal(readTime("2026-11-05 04:10", "CST", null).problem, "no-zone");
+  assert.equal(readTime("2026-11-05 04:10", "", "America/New_York").ts, nine);
+  assert.equal(readTime("2026-11-05", "", "UTC").problem, "no-clock");
+  assert.equal(readTime("2026-02-30 04:10", "UTC", null).problem, "unreadable");
+  assert.equal(readTime("last Tuesday", "", "UTC").problem, "unreadable");
+});
+
+test("empty fields are filled, and existing text is replaced only when ticked", () => {
+  const kase = { fields: { district: "Example Company", findings: "The link was opened.", comp_user: "a@example.org, b@example.org" } };
+  const items = plan({ case_details: { district: "Example Corp", date: "2026-11-05", severity: "high", comp_user: ["A@example.org", "c@example.org"], phish_title: ["Invoice, overdue"], findings: "The link was opened.\nThe inbox rule forwarded mail.", unknown: "x" } }, kase);
+  assert.deepEqual(brief(items), [["Example Corp", "check"], ["2026-11-05", "new"], ["High", "new"], ["A@example.org", "same"], ["c@example.org", "new"], ["Invoice, overdue", "new"], ["The link was opened.", "same"], ["The inbox rule forwarded mail.", "new"]]);
+  apply(kase, items.filter(item => item.state === "new"));
+  assert.deepEqual(kase.fields, { district: "Example Company", date: "2026-11-05", severity: "High", comp_user: "a@example.org, b@example.org, c@example.org", phish_title: "Invoice, overdue", findings: "The link was opened.\nThe inbox rule forwarded mail." });
+  assert.deepEqual(plan({ case_details: { severity: "Terrible", date: "soon" } }), []);
+});
+
+test("write-up lines go to the mode the case uses", () => {
+  const answer = { write_up: { containment: ["- Sessions were revoked."] } };
+  assert.deepEqual(apply({ response_mode: "assisted" }, plan(answer)).response_attributes, { containment: ["Sessions were revoked."] });
+  const manual = { response_mode: "manual", fields: { containment: "The account was disabled." } };
+  assert.equal(apply(manual, plan(answer, manual)).fields.containment, "The account was disabled.\nSessions were revoked.");
+});
+
+test("indicators are cleaned, typed and compared with the notes", () => {
+  const items = plan({ indicators: [
+    { type: "ip", value: "203.0.113[.]9" }, { type: "url", value: "[https://login.example.net/a](https://login.example.net/a)" }, { type: "user", value: "maria.lopez" },
+    { type: "other", value: "invoice.zip" }, { type: "domain", value: "example.net" }, { type: "ip", value: "198.51.100.7" }, { type: "ip", value: "203.0.113.9" },
+  ] }, { iocs: [{ kind: "domain", value: "EXAMPLE.net" }] }, { notes: "203.0.113.9 hxxps://login[.]example[.]net/a maria.lopez invoice.zip example.net" });
+  assert.deepEqual(items.map(({ title, kind, state }) => [title, kind, state]), [["203.0.113.9", "ip", "new"], ["https://login.example.net/a", "url", "new"], ["maria.lopez", "user", "new"], ["invoice.zip", "other", "new"], ["example.net", "domain", "same"], ["198.51.100.7", "ip", "check"], ["203.0.113.9", "ip", "same"]]);
+});
+
+test("timeline events without a certain time say so, and alike ones are flagged", () => {
+  const ts = Date.UTC(2026, 10, 5, 9, 10), kase = { timeline: [{ id: "old", ts, title: "User opened the link", ip: "", detail: "" }] };
+  const items = plan({ timeline: [
+    { time: "2026-11-05 09:11", time_zone: "UTC", event: "User opened the shared link" },
+    { time: "2026-11-05 10:00", event: "Password reset", details: "By the help desk." },
+    "not an object", { time: "2026-11-05" },
+  ] }, kase);
+  assert.deepEqual(brief(items), [["User opened the shared link", "check"], ["Password reset", "new"]]);
+  apply(kase, items.slice(1));
+  assert.equal(kase.timeline[1].ts, null);
+  assert.equal(kase.timeline[1].detail, "By the help desk.\nTime in the notes: 2026-11-05 10:00 (time zone not stated).");
+  assert.equal(kase.timeline[1].source, "AI import");
+});
+
+test("a finished playbook task is ticked instead of added again", () => {
+  const kase = { checklist: [{ text: "Reset the password.", done: false, note: "Ask Sam" }, { text: "Blocked the sender.", done: true }] };
+  const items = plan({ tasks: [{ task: "Reset the password", done: true, note: "Done by Sam" }, { task: "Blocked the sender", done: true }, { task: "Call the customer", done: "no", due: "Friday" }] }, kase);
+  assert.deepEqual(items.map(({ state }) => state), ["new", "same", "new"]);
+  apply(kase, items.filter(item => item.state === "new"));
+  assert.deepEqual(kase.checklist, [{ text: "Reset the password.", done: true, note: "Ask Sam Done by Sam" }, { text: "Blocked the sender.", done: true }, { text: "Call the customer", done: false, level: 0, bold: false, due: "", note: "Due: Friday" }]);
+});
+
+test("importing the same answer twice adds nothing", () => {
+  const answer = { case_details: { district: "Example Company", comp_user: ["a@example.org"], findings: ["The link was opened."] }, write_up: { detection: ["Reported by a user."] }, timeline: [{ time: "2026-11-05 10:00", event: "Password reset" }],
+    indicators: [{ type: "ip", value: "203.0.113.9" }], tasks: [{ task: "Call the customer" }], open_questions: ["Who else opened it?"] };
+  const kase = { response_mode: "assisted" }, items = plan(answer, kase);
+  assert.equal(items.length, 8);
+  apply(kase, items);
+  assert.equal(kase.notes_log[0].text, "Open questions from AI import (not verified)\n- Who else opened it?");
+  assert.deepEqual([...new Set(plan(answer, kase).map(({ state }) => state))], ["same"]);
+});
+
+test("parts of the wrong type are ignored", () => {
+  assert.deepEqual(plan({ case_details: [1], write_up: "x", timeline: {}, indicators: "a", tasks: [null, { task: { a: 1 } }], open_questions: 0 }).map(({ title }) => title).filter(title => title !== "0"), []);
+});
