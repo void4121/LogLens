@@ -2,7 +2,7 @@
 //!
 //! The files on disk are the truth. Every change re-reads the case first, a save names the
 //! revision it started from, and files are replaced whole so no copy ever reads half a file.
-use super::*;
+use crate::*;
 use std::{path::Path as FsPath, time::SystemTime};
 
 /// Modified time and size: a cheap way to tell that another copy replaced a file.
@@ -80,8 +80,9 @@ pub fn conflict_copies(folder: &FsPath) -> Vec<String> {
         .filter(|name| {
             name.ends_with(".json")
                 && ["case", "events", "repositories"].iter().any(|stem| {
-                    name.strip_prefix(stem)
-                        .is_some_and(|rest| rest.starts_with(['-', ' ', '(']))
+                    name.strip_prefix(stem).is_some_and(|rest| {
+                        rest != ".json" && rest.starts_with(['-', ' ', '(', '.'])
+                    })
                 })
         })
         .collect();
@@ -329,13 +330,18 @@ mod tests {
             "case.json",
             "case-PC2.json",
             "events-PC2.json",
+            "case.sync-conflict-20260308-143000-ABC.json",
             "notes.json",
         ] {
             fs::write(root.0.join(name), b"{}").unwrap();
         }
         assert_eq!(
             conflict_copies(&root.0),
-            ["case-PC2.json", "events-PC2.json"]
+            [
+                "case-PC2.json",
+                "case.sync-conflict-20260308-143000-ABC.json",
+                "events-PC2.json"
+            ]
         );
     }
 

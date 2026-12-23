@@ -48,7 +48,7 @@ A local incident-response case tracker and log timeline viewer. LogLens runs on 
 
 3. Use a regular PowerShell window if the MSVC tools are on `PATH`. If `link.exe` or `rc.exe` cannot be found, open **Developer PowerShell for VS 2022** from the Start menu and run the build there.
 
-No Node.js or frontend package manager is required. The browser UI is plain JavaScript embedded in the Rust application. On the first build, Cargo downloads the Rust dependencies listed in `Cargo.lock`, so an internet connection is needed.
+Node.js is not required to build LogLens, because the built web files are part of the repository. You only need it to change the new log view in `web/` (see [AGENTS.md](./AGENTS.md)). On the first build, Cargo downloads the Rust dependencies listed in `Cargo.lock`, so an internet connection is needed. The first build also compiles the DuckDB database, which can take 10 minutes or more. Later builds reuse it.
 
 ### Compile and launch
 
@@ -77,17 +77,20 @@ LogLens/
 ├── Cargo.toml, Cargo.lock   Rust package metadata and pinned dependencies
 ├── build.rs                 Embeds the Windows icon using the Windows SDK
 ├── src/
-│   ├── main.rs              HTTP server, case model, APIs, persistence, log queries
+│   ├── main.rs              HTTP server and route list; see ARCHITECTURE.md for the other modules
+│   ├── event_db.rs          Local DuckDB copy of each log set, for fast log queries
 │   ├── parse.rs             CSV/JSON/XML/EVTX ingestion and event normalization
 │   ├── report.rs            Word/DOCX report generation from case data and template
 │   └── intel.rs             Manual threat-intelligence lookups and key protection
-├── static/index.html        Entire browser UI; no separate frontend build
+├── static/index.html        Current browser UI
+├── web/                     New React UI, starting with the log view (built files in web/dist)
+├── docs/adr/                Design decisions
 ├── assets/                  DOCX template, icon, screenshots, and map artwork
 ├── samples/                 Small sample log files for local testing
 └── install-startup.ps1      Optional Windows start-at-logon setup
 ```
 
-At runtime, the browser UI talks to the Axum server on `127.0.0.1`. Uploaded logs flow through `main.rs` into `parse.rs`, then normalized events and case data are saved under `%APPDATA%\LogLens\Cases` by default. The UI requests filtered/paged data from the case APIs. Playbooks and profile settings remain in the local `%APPDATA%\LogLens` settings folder. Report exports are assembled by `report.rs` using `assets/ir_template.docx`; threat-intelligence requests are separate and run only when explicitly started by the user.
+At runtime, the browser UI talks to the Axum server on `127.0.0.1`. Uploaded logs flow through `logs.rs` into `parse.rs`, then normalized events and case data are saved under `%APPDATA%\LogLens\Cases` by default. The UI requests filtered/paged data from the case APIs. Playbooks and profile settings remain in the local `%APPDATA%\LogLens` settings folder. Report exports are assembled by `report.rs` using `assets/ir_template.docx`; threat-intelligence requests are separate and run only when explicitly started by the user.
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for additional implementation notes and API details.
 
@@ -120,7 +123,7 @@ LogLens accepts CSV, JSON, JSONL, XML, and Windows EVTX. For arbitrary sources, 
 }
 ```
 
-The timestamp should include a timezone whenever possible: ISO 8601/RFC 3339 values such as `2026-03-08T14:30:00-05:00` or `2026-03-08T19:30:00Z` are converted to UTC. Unix epoch values in seconds, milliseconds, microseconds, or nanoseconds are also normalized to UTC milliseconds. A timestamp with no timezone is interpreted as UTC; convert source-local timestamps or attach their actual offset before importing, especially around daylight-saving changes. Windows EVTX timestamps normally include an explicit UTC marker and are handled by the EVTX importer.
+The timestamp should include a timezone whenever possible: ISO 8601/RFC 3339 values such as `2026-03-08T14:30:00-05:00` or `2026-03-08T19:30:00Z` are converted to UTC. Unix epoch values in seconds, milliseconds, microseconds, or nanoseconds are also normalized to UTC milliseconds. A timestamp with no timezone is interpreted as UTC; convert source-local timestamps or attach their actual offset before importing, especially around daylight-saving changes. Dates such as `03/04/2026` are read in one order for the whole file. LogLens works out the order from the file, or you can choose it during import. If the file does not show which order it uses, LogLens reads the month first and warns you. Windows EVTX timestamps normally include an explicit UTC marker and are handled by the EVTX importer.
 
 The importer preserves the original fields and also extracts common timestamp, user, event, and IP field names into normalized columns. In a log event’s details, any imported or normalized attribute can be saved as an entity with its field name and linked event IDs; matching entity values reuse existing user, IP, or IOC graph nodes while retaining their field provenance. Entities can be explicitly promoted to IOCs. If automatic log-type detection does not fit an arbitrary source, choose a type manually during import; the source label identifies the file/export it came from. LogLens does not infer a timezone from a filename or source label.
 
@@ -138,13 +141,13 @@ Configure API keys from **Profile → API keys**. Keys are encrypted with Window
 
 ## Data and privacy
 
-Case folders are stored under `%APPDATA%\LogLens\Cases` by default, using readable folder names based on the case title plus a stable ID (for example, `Phishing-Investigation - c179...`). Under **Profile → System settings → Data folder & local data**, choose a OneDrive or SharePoint folder that syncs to this PC (or its existing `Cases` folder) to use/create its `Cases` subfolder. Restart LogLens to switch, then use **Merge previous cases** to add the old local cases; the source remains untouched, identical cases are skipped, and conflicting case IDs stop the merge. The active folder shown in Profile is where LogLens reads and saves cases. Older source copies may remain at the previous location after a merge; verify the shared copies before removing old case folders. Only case data is shared: playbooks, appearance, GeoLite2, and API keys remain local to each Windows account. `LOGLENS_DATA` overrides startup storage and disables changing the folder in Profile.
+Case folders are stored under `%APPDATA%\LogLens\Cases` by default, using readable folder names based on the case title plus a stable ID (for example, `Phishing-Investigation - c179...`). Under **Profile → System settings → Data folder & local data**, choose any other folder (or its existing `Cases` folder): one on this PC, on a network share, or one that a service such as OneDrive syncs. LogLens uses or creates its `Cases` subfolder. Restart LogLens to switch, then use **Merge previous cases** to add the old local cases; the source remains untouched, identical cases are skipped, and conflicting case IDs stop the merge. The active folder shown in Profile is where LogLens reads and saves cases. Older source copies may remain at the previous location after a merge; verify the shared copies before removing old case folders. Only case data is shared: playbooks, appearance, GeoLite2, and API keys remain local to each Windows account. `LOGLENS_DATA` overrides startup storage and disables changing the folder in Profile.
 
 ### Working on the same cases as a team
 
-Several people can each run LogLens on one synced folder. LogLens re-reads a case before every change. If a coworker saved first, their changes and yours are combined. If you both changed the same text, LogLens asks which version to keep. An open case also refreshes by itself when a coworker's changes arrive and you have nothing unsaved.
+Several people can each run LogLens on one shared folder, either a network share or a synced folder. LogLens re-reads a case before every change. If a coworker saved first, their changes and yours are combined. If you both changed the same text, LogLens asks which version to keep. An open case also refreshes by itself when a coworker's changes arrive and you have nothing unsaved.
 
-LogLens can only combine changes that have finished syncing. If two PCs save the same case before syncing, OneDrive keeps a second file such as `case-PC2.json`, and the dashboard marks the case with **Sync conflict**. Compare the two files in the case folder before deleting either one. Everyone sharing a folder must run this version or later, because older versions still overwrite each other.
+LogLens can only combine changes that have finished syncing. If two PCs save the same case before syncing, the sync service keeps a second file such as `case-PC2.json`, and the dashboard marks the case with **Sync conflict**. Compare the two files in the case folder before deleting either one. Everyone sharing a folder must run this version or later, because older versions still overwrite each other.
 
 A PIN is not used as authentication: each person's local Windows profile keeps their settings, and API keys encrypted for one Windows account cannot be opened by another. Use the Case handoff button beside the case tabs to transfer a case package when shared-folder use is not appropriate. LogLens listens on localhost and refuses requests that come from other websites; threat-intelligence lookups make external requests only when you explicitly start them.
 
