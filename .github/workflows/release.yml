@@ -15,6 +15,7 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   version:
@@ -74,7 +75,8 @@ jobs:
           url=http://127.0.0.1:8799
           start() {
             ./target/release/loglens & pid=$!
-            curl -sSf --retry 20 --retry-delay 1 --retry-connrefused "$url/" | grep -q LogLens
+            curl -sSf --retry 20 --retry-delay 1 --retry-connrefused -o "$RUNNER_TEMP/page.html" "$url/"
+            grep -q LogLens "$RUNNER_TEMP/page.html"
           }
           start
           curl -sSf "$url/api/cases"
@@ -83,7 +85,8 @@ jobs:
             kill $pid; wait $pid || true
             if grep -q not-a-real-key "$LOGLENS_DATA/intel-settings.json"; then echo "The key was saved unprotected"; exit 1; fi
             start
-            curl -sSf "$url/api/intel/settings" | grep -q '"otx":{"configured":true}'
+            curl -sSf -o "$RUNNER_TEMP/settings.json" "$url/api/intel/settings"
+            grep -q '"otx":{"configured":true}' "$RUNNER_TEMP/settings.json"
           fi
           kill $pid
       - name: Package for Windows
