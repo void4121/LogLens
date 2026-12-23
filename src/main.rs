@@ -228,6 +228,8 @@ async fn main() {
         .route("/api/geolocation/lookup", post(lookup_geolocation))
         .route("/api/cases/:id/events/page", post(events_page))
         .route("/api/cases/:id/events/summary", post(events_summary))
+        .route("/api/cases/:id/events/fields", get(event_fields))
+        .route("/api/cases/:id/events/export", post(events_export))
         .route("/api/cases/:id/events/:event_id", get(event_details))
         .route("/api/cases/:id/query", get(query))
         .route(
