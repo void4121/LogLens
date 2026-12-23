@@ -18,6 +18,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | change a screen | `static/index.html` |
 | add a tool to the log guide, or change its steps | `static/log-guide.js`, with a link to the vendor's page |
 | change what counts as a possible duplicate, or how two entries merge | `static/duplicates.js` |
+| change what AI import asks for, or how it reads an answer | `static/ai-import.js` |
 | change the Word report | `src/report.rs` |
 | record a design decision | `docs/adr/NNNN-title.md` |
 
@@ -39,5 +40,6 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 - `node --test tests/case-tools.test.js` tests the calculations the page uses, such as times, drafts and the map.
 - `node --test tests/log-guide.test.js` tests what the log guide suggests.
 - `node --test tests/duplicates.test.js` tests which entries are flagged as possible duplicates.
+- `node --test tests/ai-import.test.js` tests how AI answers are read, checked and added to a case.
 - `cargo run` starts LogLens at http://127.0.0.1:8787. Set `LOGLENS_DATA` to a scratch folder first.
 - `cargo build --profile local` builds a program to try, faster than a release build.

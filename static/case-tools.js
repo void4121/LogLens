@@ -130,6 +130,9 @@ function lookupsToSave(ioc,results,now){
 const savedLookups=ioc=>(ioc.lookups||[]).filter(result=>sameIndicator(ioc,result));
 
 /* ---------- indicators as text ---------- */
+/* The type of an indicator, from the way it is written. */
+function guessKind(v){v=v.trim();if(/^(\d{1,3}\.){3}\d{1,3}$/.test(v)||/^[0-9a-f:]+:[0-9a-f:]+$/i.test(v))return"ip";if(/^[a-z]+(\[?:\]?|:)\/\//i.test(v)||/^hxxps?:/i.test(v))return"url";
+ if(/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v))return"user";if(/^[0-9a-f]{32}$|^[0-9a-f]{40}$|^[0-9a-f]{64}$/i.test(v))return"hash";if(/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(v))return"domain";return"other"}
 /* One indicator with its looked-up facts, one per line, ready to paste. Facts nobody supplied are left out. */
 function indicatorText({kind,value},results){
  const facts={};
@@ -152,6 +155,6 @@ function indicatorText({kind,value},results){
  lines.push(`Sources: ${[...new Set(results.map(result=>result.provider))].join(", ")}`);
  return lines.join("\n")
 }
-const exported={moveItem,playbookDraft,playbookFromDraft,draftResponse,wallClock,wallText,momentOf,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,mapLines,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
+const exported={guessKind,moveItem,playbookDraft,playbookFromDraft,draftResponse,wallClock,wallText,momentOf,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,mapLines,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);
