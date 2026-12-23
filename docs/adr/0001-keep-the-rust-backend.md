@@ -7,7 +7,8 @@ A full rewrite in Python and React was considered. The slow parts of LogLens wer
 interface, not Rust. The backend is tested, and it builds into one Windows program that needs no installer.
 
 ## Decision
-Keep Rust and Axum. Replace the log storage (0002) and the interface (0003) in steps, with a working program after each.
+Keep Rust and Axum. Improve the log storage and the interface in steps, with a working program after each. The first plan
+for both (0002, 0003) was replaced by 0005.
 The Windows program and a later Docker image are built from the same code.
 
 ## Consequences

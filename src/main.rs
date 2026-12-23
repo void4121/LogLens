@@ -1,6 +1,5 @@
 mod case_store;
 mod cases;
-mod event_db;
 mod evidence;
 mod filters;
 mod geolocation;
@@ -9,6 +8,7 @@ mod guard;
 mod integrity;
 mod intel;
 mod library;
+mod log_query;
 mod log_sets;
 mod logs;
 mod model;
@@ -31,11 +31,11 @@ use axum::{
 };
 use case_store::*;
 use cases::*;
-use event_db::*;
 use evidence::*;
 use filters::*;
 use graph::*;
 use library::*;
+use log_query::*;
 use log_sets::*;
 use logs::*;
 use model::*;
@@ -65,6 +65,24 @@ const PAGE_HEADERS: [(header::HeaderName, &str); 2] = [
     (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
 ];
 
+/// Version 0.2.0 kept database copies of the logs on each PC. Nothing uses them any more, and they hold case data.
+fn remove_log_copies(settings_dir: &std::path::Path) {
+    let folder = std::env::var_os("LOCALAPPDATA")
+        .map(|local| PathBuf::from(local).join("LogLens"))
+        .unwrap_or_else(|| settings_dir.to_path_buf())
+        .join("log-cache");
+    for file in fs::read_dir(&folder).into_iter().flatten().flatten() {
+        let name = file.file_name();
+        let name = name.to_string_lossy();
+        if name.ends_with(".duckdb") || name.ends_with(".duckdb.wal") {
+            if let Err(error) = fs::remove_file(file.path()) {
+                eprintln!("Could not remove '{}': {error}", file.path().display());
+            }
+        }
+    }
+    let _ = fs::remove_dir(folder); // only when it is empty
+}
+
 #[tokio::main]
 async fn main() {
     let port: u16 = std::env::var("LOGLENS_PORT")
@@ -93,9 +111,8 @@ async fn main() {
     let knowledge_storage_config = storage_config
         .as_ref()
         .map(|_| settings_dir.join(KNOWLEDGE_LOCATION_FILE));
-    let event_databases = EventDatabases::new(&settings_dir);
+    remove_log_copies(&settings_dir);
     let cases = load_all(&dir);
-    event_databases.keep_only(&cases.keys().map(String::as_str).collect::<Vec<_>>());
     let app = Arc::new(App {
         cases: RwLock::new(cases),
         dir: dir.clone(),
@@ -108,7 +125,6 @@ async fn main() {
         geolocation: RwLock::new(geolocation_database),
         knowledge_write: Mutex::new(()),
         settings_write: Mutex::new(()),
-        event_databases,
     });
     let router = Router::new()
         .route(
@@ -130,28 +146,6 @@ async fn main() {
                 (
                     [(header::CONTENT_TYPE, "image/svg+xml")],
                     include_bytes!("../assets/loglens-logo.svg").as_slice(),
-                )
-            }),
-        )
-        .route(
-            "/next",
-            get(|| async { (PAGE_HEADERS, Html(include_str!("../web/dist/index.html"))) }),
-        )
-        .route(
-            "/next/app.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../web/dist/app.js"),
-                )
-            }),
-        )
-        .route(
-            "/next/app.css",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-                    include_str!("../web/dist/app.css"),
                 )
             }),
         )
@@ -230,12 +224,6 @@ async fn main() {
                 .delete(remove_geolocation),
         )
         .route("/api/geolocation/lookup", post(lookup_geolocation))
-        .route("/api/cases/:id/events/page", post(events_page))
-        .route("/api/cases/:id/events/summary", post(events_summary))
-        .route("/api/cases/:id/events/values", post(event_values))
-        .route("/api/cases/:id/events/fields", get(event_fields))
-        .route("/api/cases/:id/events/export", post(events_export))
-        .route("/api/cases/:id/events/:event_id", get(event_details))
         .route("/api/cases/:id/query", get(query))
         .route(
             "/api/cases/:id/events/:event_id/attack-techniques",
