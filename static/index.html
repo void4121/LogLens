@@ -1992,12 +1992,12 @@ const GEO_TILE_CACHE_LIMIT=256,GEO_TILE_URL="https://basemaps.cartocdn.com/light
 const geoTileCache=new Map();let GEO_LOOKUPS={},GEO_STATUS={configured:false,error:null},GEO_MARKERS=[];
 function constrainGeoCenter(width,height){geoZoom=Math.max(geoMinZoom(width,height),geoZoom);geoCenter=geoConstrain(geoCenter,width,height,geoZoom)}
 function geoTile(key,x,y){
- const tileKey=`${key}:${geoZoom}:${x}:${y}`,cached=geoTileCache.get(tileKey);
+ const level=Math.round(geoZoom),tileKey=`${key}:${level}:${x}:${y}`,cached=geoTileCache.get(tileKey);
  if(cached){geoTileCache.delete(tileKey);geoTileCache.set(tileKey,cached);return cached}
  const tile={image:new Image(),status:"loading"};tile.image.crossOrigin="anonymous";
  tile.image.onload=()=>{tile.status="loaded";if(TAB=="graph"&&gView=="locations"&&$("gc")?.isConnected)window._drawLocations?.()};
  tile.image.onerror=()=>{tile.status="error";if(TAB=="graph"&&gView=="locations"&&$("gc")?.isConnected)window._drawLocations?.()};
- tile.image.src=`${GEO_TILE_URL}/${geoZoom}/${x}/${y}.png?key=${encodeURIComponent(key)}`;
+ tile.image.src=`${GEO_TILE_URL}/${level}/${x}/${y}.png?key=${encodeURIComponent(key)}`;
  geoTileCache.set(tileKey,tile);
  while(geoTileCache.size>GEO_TILE_CACHE_LIMIT)geoTileCache.delete(geoTileCache.keys().next().value);
  return tile
@@ -2017,21 +2017,36 @@ function geoTile(key,x,y){
   const latitude=localCoordinates?local.latitude:providerLatitude,longitude=localCoordinates?local.longitude:providerLongitude,hasCoordinates=localCoordinates||providerCoordinates,city=local?.city||fields.City,region=local?.region||fields.State||fields.Region,place=[city,region,country.length==2?"":country].filter(Boolean).join(", "),radius=local?.accuracy_radius_km;
   // Without a city or region, databases give the middle of the country, which is not where the address is.
   const countryOnly=hasCoordinates&&!city&&!region;
-  return{ip:ioc.value,code,country:country.length==2?"":country,place,latitude,longitude,hasCoordinates,countryOnly,radius:localCoordinates?radius:null,mapPoint:countryOnly?"Country only: drawn at the middle of the country, not at the IP's location":localCoordinates?"GeoLite2 City estimate"+(radius==null?"":" (±"+radius+" km)"):providerCoordinates?"Provider coordinates (estimate)":"No coordinates supplied",asn:fields.ASN||"",network:fields["Network range"]||"",owner:fields["Network owner"]||fields["ISP / network owner"]||"",abuseConfidence:results.find(result=>result.provider=="AbuseIPDB"&&result.abuse_confidence!=null)?.abuse_confidence,provider:[...results.map(result=>result.provider),...(local?"GeoLite2 City (local)":[])].join(", "),listed:!!(country||city||region||fields.ASN||fields["Network owner"]||fields["ISP / network owner"])}
+  return{ip:ioc.value,code,country:country.length==2?"":country,place,latitude,longitude,hasCoordinates,countryOnly,radius:localCoordinates?radius:null,mapPoint:countryOnly?"Country only: drawn at the middle of the country, not at the IP's location":localCoordinates?"GeoLite2 City estimate"+(radius==null?"":" (±"+radius+" km)"):providerCoordinates?"Provider coordinates (estimate)":"No coordinates supplied",asn:fields.ASN||"",network:fields["Network range"]||"",owner:fields["Network owner"]||fields["ISP / network owner"]||"",abuseConfidence:results.find(result=>result.provider=="AbuseIPDB"&&result.abuse_confidence!=null)?.abuse_confidence,provider:providerNames(results,local),listed:!!(country||city||region||fields.ASN||fields["Network owner"]||fields["ISP / network owner"])}
  })}
+/* The map that ships with LogLens: land outlines only, no key and no internet needed. CARTO tiles, if any, cover it. */
+let geoLand=null,geoLandLoading=false;
+function drawLand(ctx,left,top){
+ if(!geoLand){
+  if(geoLandLoading)return;geoLandLoading=true;
+  fetch("/world-map.svg").then(r=>r.text()).then(svg=>{
+   const land=new Path2D();
+   landRings(svg).forEach(ring=>{ring.forEach(([lon,lat],i)=>{const p=geoProject(lon,lat,0);if(i)land.lineTo(p.x,p.y);else land.moveTo(p.x,p.y)});land.closePath()});
+   geoLand=land;if(TAB=="graph"&&gView=="locations"&&$("gc")?.isConnected)window._drawLocations?.()
+  }).catch(()=>{}).finally(()=>{geoLandLoading=false});return
+ }
+ const scale=2**geoZoom;ctx.save();ctx.translate(-left,-top);ctx.scale(scale,scale);
+ ctx.fillStyle="#f6f6f1";ctx.fill(geoLand,"evenodd");ctx.strokeStyle="#9fb3b9";ctx.lineWidth=1/scale;ctx.stroke(geoLand);ctx.restore()
+}
 function drawGeoMap(ctx,W,H,dpr,fg){
  const status=$("map-status"),fit=$("geo-fit"),rows=ipLocationRows(),points=rows.filter(row=>row.hasCoordinates),key=cartoBasemapKey();
  constrainGeoCenter(W,H);GEO_MARKERS=[];ctx.fillStyle="#d7e8eb";ctx.fillRect(0,0,W,H);fit.disabled=!points.length;
- if(!key){status.textContent="Add a free CARTO basemap API key in Profile. IP lookups remain local.";return}
-
- const n=Math.pow(2,geoZoom),center=geoProject(geoCenter.lon,geoCenter.lat,geoZoom),leftWorld=center.x-W/2,topWorld=center.y-H/2,minTileX=Math.floor(leftWorld/GEO_TILE_SIZE),maxTileX=Math.floor((leftWorld+W)/GEO_TILE_SIZE),minTileY=Math.floor(topWorld/GEO_TILE_SIZE),maxTileY=Math.floor((topWorld+H)/GEO_TILE_SIZE);
+ $("geo-credit-carto").classList.toggle("hide",!key);$("geo-credit-local").classList.toggle("hide",!!key);
+ // CARTO has tiles for whole zoom levels only, so the nearest level is drawn a little larger or smaller.
+ const level=Math.round(geoZoom),tileSize=GEO_TILE_SIZE*2**(geoZoom-level),n=Math.pow(2,level),center=geoProject(geoCenter.lon,geoCenter.lat,geoZoom),leftWorld=center.x-W/2,topWorld=center.y-H/2,minTileX=Math.floor(leftWorld/tileSize),maxTileX=Math.floor((leftWorld+W)/tileSize),minTileY=Math.floor(topWorld/tileSize),maxTileY=Math.floor((topWorld+H)/tileSize);
  let tileFailures=0,tilesPending=0;
- for(let tileY=minTileY;tileY<=maxTileY;tileY++){
+ drawLand(ctx,leftWorld,topWorld);
+ for(let tileY=minTileY;key&&tileY<=maxTileY;tileY++){
   if(tileY<0||tileY>=n)continue;
   for(let tileX=minTileX;tileX<=maxTileX;tileX++){
    if(tileX<0||tileX>=n)continue;
-   const tile=geoTile(key,tileX,tileY),x=tileX*GEO_TILE_SIZE-leftWorld,y=tileY*GEO_TILE_SIZE-topWorld;
-   if(tile.status=="loaded")ctx.drawImage(tile.image,x,y,GEO_TILE_SIZE,GEO_TILE_SIZE);
+   const tile=geoTile(key,tileX,tileY),x=tileX*tileSize-leftWorld,y=tileY*tileSize-topWorld;
+   if(tile.status=="loaded")ctx.drawImage(tile.image,x,y,tileSize,tileSize);
    else if(tile.status=="error")tileFailures++;
    else tilesPending++;
   }
@@ -2067,8 +2082,9 @@ function drawGeoMap(ctx,W,H,dpr,fg){
 function fitGeoLocations(){
  const points=ipLocationRows().filter(point=>point.hasCoordinates);if(!points.length)return;
  const projected=points.map(point=>geoProject(point.longitude,point.latitude,GEO_MAX_ZOOM)),xs=projected.map(point=>point.x),ys=projected.map(point=>point.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),canvas=$("gc"),width=Math.max(1,canvas.clientWidth-100),height=Math.max(1,canvas.clientHeight-100);
- const zoom=points.length==1?8:Math.floor(GEO_MAX_ZOOM+Math.log2(Math.min(width/Math.max(1,maxX-minX),height/Math.max(1,maxY-minY))));
- geoZoom=Math.max(GEO_MIN_ZOOM,Math.min(8,zoom));geoCenter=geoUnproject((minX+maxX)/2,(minY+maxY)/2,GEO_MAX_ZOOM);window._drawLocations?.()
+ const closest=cartoBasemapKey()?8:5; // closer than this, the built-in outline shows nothing to go by
+ const zoom=points.length==1?closest:(GEO_MAX_ZOOM+Math.log2(Math.min(width/Math.max(1,maxX-minX),height/Math.max(1,maxY-minY))));
+ geoZoom=Math.max(GEO_MIN_ZOOM,Math.min(closest,zoom));geoCenter=geoUnproject((minX+maxX)/2,(minY+maxY)/2,GEO_MAX_ZOOM);window._drawLocations?.()
 }
 function zoomGeoAt(direction,x,y){
  const canvas=$("gc"),width=canvas.clientWidth,height=canvas.clientHeight,oldCenter=geoProject(geoCenter.lon,geoCenter.lat,geoZoom),focus=geoUnproject(oldCenter.x+x-width/2,oldCenter.y+y-height/2,geoZoom);
@@ -2123,7 +2139,7 @@ async function captureGraphForReport(){
   ctx.fillStyle=style.getPropertyValue("--tx").trim();ctx.font=`600 ${22*pixelScale}px Segoe UI,sans-serif`;ctx.fillText("LogLens · "+GRAPH_VIEW_LABELS[gView],pad,34*pixelScale);
   ctx.font=`${12*pixelScale}px Segoe UI,sans-serif`;ctx.fillStyle=style.getPropertyValue("--mut").trim();ctx.fillText(`${C.title||"Untitled case"} · Captured ${new Date().toISOString()}`,pad,58*pixelScale);
   ctx.imageSmoothingEnabled=true;ctx.drawImage(source,0,header,graphWidth,graphHeight);
-  if(gView=="locations"){ctx.fillStyle=style.getPropertyValue("--mut").trim();ctx.font=`${10*pixelScale}px Segoe UI,sans-serif`;ctx.fillText("Basemap attribution: © OpenStreetMap contributors · © CARTO",pad,header+graphHeight+18*pixelScale)}
+  if(gView=="locations"){ctx.fillStyle=style.getPropertyValue("--mut").trim();ctx.font=`${10*pixelScale}px Segoe UI,sans-serif`;ctx.fillText(cartoBasemapKey()?"Basemap attribution: © OpenStreetMap contributors · © CARTO":"Basemap: Made with Natural Earth",pad,header+graphHeight+18*pixelScale)}
   if(rows.length){const y0=header+graphHeight+30*pixelScale,width=output.width-pad*2,col=[0,.15,.32,.42,.55,.69,.82].map(v=>pad+width*v);ctx.fillStyle=style.getPropertyValue("--tx").trim();ctx.font=`600 ${12*pixelScale}px Segoe UI,sans-serif`;["IP address","Location","ASN","Network","Map point","Abuse %","Provider / owner"].forEach((label,i)=>ctx.fillText(label,col[i],y0));ctx.font=`${11*pixelScale}px Segoe UI,sans-serif`;
    rows.slice(0,24).forEach((row,i)=>{const y=y0+(i+1)*24*pixelScale;ctx.fillStyle=style.getPropertyValue("--line").trim();ctx.fillRect(pad,y-17*pixelScale,width,1*pixelScale);ctx.fillStyle=style.getPropertyValue("--tx").trim();[row.ip,row.place||"Not supplied",row.asn||"Not supplied",row.network||"Not supplied",row.mapPoint,row.abuseConfidence==null?"Not supplied":`${row.abuseConfidence}%`,[row.provider,row.owner].filter(Boolean).join(" / ")||"Not supplied"].forEach((value,j)=>{const text=String(value);ctx.fillText(text.length>35?text.slice(0,34)+"…":text,col[j],y)})})}
   let x=pad;const y=output.height-20*pixelScale;["ip","user","entity","domain","url","hash","case"].forEach(kind=>{ctx.beginPath();ctx.arc(x+5*pixelScale,y-4*pixelScale,5*pixelScale,0,Math.PI*2);ctx.fillStyle=KC[kind];ctx.fill();ctx.fillStyle=style.getPropertyValue("--tx").trim();ctx.font=`${11*pixelScale}px Segoe UI,sans-serif`;ctx.fillText(kind,x+14*pixelScale,y);x+=70*pixelScale});
@@ -2161,7 +2177,7 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
   if(gView=="locations"){
   GEO_STATUS={configured:false,error:null};try{await loadGeoLocations()}catch(error){GEO_STATUS.error=String(error)}
   if(TAB!="graph"||currentRender!=graphRender)return;
-  const rows=ipLocationRows();$("gwrap").classList.add("geo");$("gwrap").innerHTML=`<div id="geomap"><canvas id="gc" aria-label="Interactive IP location map"></canvas><div class="map-controls"><button type="button" id="geo-zoom-in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" id="geo-zoom-out" title="Zoom out" aria-label="Zoom out">−</button><button type="button" id="geo-fit" title="Fit all located IPs" aria-label="Fit all located IPs">Fit locations</button><button type="button" id="geo-reset" title="Show world view" aria-label="Show world view">World</button></div><div id="map-tooltip" class="map-tooltip" role="tooltip" aria-hidden="true"></div><div class="map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a href="https://carto.com/attributions/" target="_blank" rel="noopener">© CARTO</a></div><div id="map-status" class="map-status" aria-live="polite"></div></div><div id="geotable"><table><thead><tr><th>IP address</th><th>Location</th><th>Map point</th><th>ASN</th><th>Network range</th><th>ISP / network owner</th><th>Abuse confidence</th><th>Provider</th></tr></thead><tbody>`+
+  const rows=ipLocationRows();$("gwrap").classList.add("geo");$("gwrap").innerHTML=`<div id="geomap"><canvas id="gc" aria-label="Interactive IP location map"></canvas><div class="map-controls"><button type="button" id="geo-zoom-in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" id="geo-zoom-out" title="Zoom out" aria-label="Zoom out">−</button><button type="button" id="geo-fit" title="Fit all located IPs" aria-label="Fit all located IPs">Fit locations</button><button type="button" id="geo-reset" title="Show world view" aria-label="Show world view">World</button></div><div id="map-tooltip" class="map-tooltip" role="tooltip" aria-hidden="true"></div><div class="map-attribution"><span id="geo-credit-local">Made with Natural Earth</span><span id="geo-credit-carto"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a href="https://carto.com/attributions/" target="_blank" rel="noopener">© CARTO</a></span></div><div id="map-status" class="map-status" aria-live="polite"></div></div><div id="geotable"><table><thead><tr><th>IP address</th><th>Location</th><th>Map point</th><th>ASN</th><th>Network range</th><th>ISP / network owner</th><th>Abuse confidence</th><th>Provider</th></tr></thead><tbody>`+
     (rows.length?rows.map(row=>`<tr><td class="mono">${esc(row.ip)}</td><td>${esc(row.place||"Not supplied")}</td><td>${row.mapPoint}</td><td>${esc(row.asn||"Not supplied")}</td><td class="mono">${esc(row.network||"Not supplied")}</td><td>${esc(row.owner||"Not supplied")}</td><td>${row.abuseConfidence==null?"Not supplied":`${row.abuseConfidence}%`}</td><td class="sub">${esc(row.provider||"No provider result")}</td></tr>`).join(""):'<tr><td colspan="8" class="sub">No IP indicators in this case.</td></tr>')+"</tbody></table></div>";
   if(TAB!="graph"||currentRender!=graphRender)return;window._drawLocations=()=>drawGraphView("locations",g);window._drawLocations();
   const mapCanvas=$("gc"),mapTooltip=$("map-tooltip"),hideTooltip=()=>{mapTooltip.style.display="none";mapTooltip.setAttribute("aria-hidden","true")};mapCanvas.style.cursor="grab";mapCanvas.addEventListener("wheel",e=>{e.preventDefault();const rect=mapCanvas.getBoundingClientRect();zoomGeoAt(-Math.sign(e.deltaY),e.clientX-rect.left,e.clientY-rect.top)},{passive:false});
@@ -2685,7 +2701,7 @@ async function showConfig(){
  $("v-config").innerHTML=`<div class="settings-content"><h1>Workspace settings</h1>
   <section class="settings-section" id="settings-api" ${settingsSection=="api"?"":"hidden"}><h2>API keys & integrations</h2>
   <div class="storage-card"><h2 style="margin-top:0">CARTO light basemap</h2>
-   <p class="sub">The IP map uses CARTO light tiles with OpenStreetMap data. Create a CARTO basemap key to enable the detailed map. The free tier includes up to 5 million tile requests per month for non-commercial use; check CARTO's current plan terms for your use.</p>
+   <p class="sub">The IP map uses CARTO light tiles with OpenStreetMap data. A simple world map is built in and needs no key. A CARTO basemap key adds the detailed map with borders, cities and roads. The free tier includes up to 5 million tile requests per month for non-commercial use; check CARTO's current plan terms for your use.</p>
    <p><a href="https://carto.com/basemaps/apikey/" target="_blank" rel="noopener">Get a CARTO basemap API key</a></p>
    <label class="f" for="carto-key">CARTO basemap API key</label><input id="carto-key" type="text" class="secret-input" autocomplete="off" spellcheck="false" placeholder="${cartoBasemapKey()?"Saved; enter a new key to replace it":"Paste your CARTO key"}">
    <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><button type="button" class="pri" id="carto-save">Save key</button><button type="button" id="carto-clear" ${cartoBasemapKey()?"":"disabled"}>Remove key</button><span id="carto-msg" class="sub" aria-live="polite">Saved in this browser only.</span></div>
@@ -2762,7 +2778,7 @@ async function showConfig(){
   catch(error){$("carto-msg").textContent="Could not save CARTO key in this browser: "+error}
  };
  $("carto-clear").onclick=()=>{
-  try{localStorage.removeItem(CARTO_KEY_STORAGE);$("carto-key").value="";$("carto-key").placeholder="Paste your CARTO key";$("carto-msg").textContent="CARTO key removed. The IP locations map will not load tiles until you add one.";$("carto-clear").disabled=true}
+  try{localStorage.removeItem(CARTO_KEY_STORAGE);$("carto-key").value="";$("carto-key").placeholder="Paste your CARTO key";$("carto-msg").textContent="CARTO key removed. The IP locations map uses the built-in outline map.";$("carto-clear").disabled=true}
   catch(error){$("carto-msg").textContent="Could not remove CARTO key: "+error}
  };
  try{

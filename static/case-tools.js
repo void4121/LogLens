@@ -72,9 +72,8 @@ function geoUnproject(x,y,zoom){
 const geoBand=zoom=>({top:geoProject(0,GEO_NORTH,zoom).y,bottom:geoProject(0,GEO_SOUTH,zoom).y});
 /* The furthest zoom out at which the map still fills the view. */
 function geoMinZoom(width,height){
- let zoom=GEO_MIN_ZOOM;
- while(zoom<6&&(geoWorldSize(zoom)<width||geoBand(zoom).bottom-geoBand(zoom).top<height))zoom++;
- return zoom
+ const band=geoBand(0);
+ return Math.min(6,Math.max(GEO_MIN_ZOOM,Math.log2(width/geoWorldSize(0)),Math.log2(height/(band.bottom-band.top))))
 }
 /* Keeps the view on the map. */
 function geoConstrain(center,width,height,zoom){
@@ -82,6 +81,14 @@ function geoConstrain(center,width,height,zoom){
  const within=(value,low,high,span)=>high-low<=span?(low+high)/2:Math.max(low+span/2,Math.min(high-span/2,value));
  return geoUnproject(within(point.x,0,size,width),within(point.y,top,bottom,height),zoom)
 }
+
+/* The outlines in assets/world-map.svg as [longitude, latitude] rings. That drawing is 1000 by 500 for the whole world. */
+function landRings(svg){
+ const path=/\sd="([^"]+)"/.exec(svg)?.[1]||"";
+ return path.split("Z").map(ring=>[...ring.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(([,x,y])=>[x*.36-180,90-y*.36])).filter(ring=>ring.length>2)
+}
+/* Who supplied the facts in a row of the location table. */
+const providerNames=(results,local)=>[...new Set([...results.map(result=>result.provider),...(local?["GeoLite2 City (local)"]:[])])].filter(Boolean).join(", ");
 
 /* ---------- indicators as text ---------- */
 /* One indicator with its looked-up facts, one per line, ready to paste. Facts nobody supplied are left out. */
@@ -106,6 +113,6 @@ function indicatorText({kind,value},results){
  lines.push(`Sources: ${[...new Set(results.map(result=>result.provider))].join(", ")}`);
  return lines.join("\n")
 }
-const exported={draftResponse,wallClock,wallText,momentOf,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,indicatorText};
+const exported={draftResponse,wallClock,wallText,momentOf,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,landRings,providerNames,indicatorText};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);
