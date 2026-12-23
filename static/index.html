@@ -1334,6 +1334,8 @@ async function runIntelCheck(){
   iocBulkEnrichmentComplete=true;
   rIocs0();
   $("ioccheckmsg").textContent=`Checked ${chosen.length} eligible indicator(s); received ${results.length} provider result(s). Results are held in this browser session only.`;
+  const limited=new Set(results.filter(result=>result.verdict=="Rate limited").map(result=>result.kind+result.indicator)).size;
+  if(limited)$("ioccheckmsg").textContent+=` A provider's lookup limit was reached for ${limited} indicator(s), so run those again later.`
  }catch(error){chosen.forEach(ioc=>{IOC_LOOKUP_STATUS[iocKey(ioc)]="error";IOC_LOOKUP_ERRORS[iocKey(ioc)]=error instanceof Error?error.message:String(error)});$("ioccheckmsg").textContent="Lookup failed: "+error}
  finally{const button=$("ioccheck");if(button)button.disabled=false}
 }
@@ -1354,11 +1356,12 @@ function iocSummaryTextFor(ioc){
  return lines.join("\n")
 }
 function iocSummaryText(){return C.iocs.map(iocSummaryTextFor).join("\n\n")||"No indicators in this case."}
+const INTEL_NOT_CHECKED=["Error","Skipped","Rate limited"];
 function conciseIocSummary(){
  const compact=text=>String(text||"").replace(/\s+/g," ").trim().slice(0,180);
- const enriched=C.iocs.filter(ioc=>IOC_LOOKUP_STATUS[iocKey(ioc)]=="complete"&&(IOC_LOOKUPS[iocKey(ioc)]||[]).some(result=>!["Error","Skipped"].includes(result.verdict)));
+ const enriched=C.iocs.filter(ioc=>IOC_LOOKUP_STATUS[iocKey(ioc)]=="complete"&&(IOC_LOOKUPS[iocKey(ioc)]||[]).some(result=>!INTEL_NOT_CHECKED.includes(result.verdict)));
  return enriched.map(ioc=>{
-  const results=(IOC_LOOKUPS[iocKey(ioc)]||[]).filter(result=>!["Error","Skipped"].includes(result.verdict)),lines=[`${ioc.kind.toUpperCase()}: ${ioc.value}`];
+  const results=(IOC_LOOKUPS[iocKey(ioc)]||[]).filter(result=>!INTEL_NOT_CHECKED.includes(result.verdict)),lines=[`${ioc.kind.toUpperCase()}: ${ioc.value}`];
   lines.push(`Intel source: ${[...new Set(results.map(result=>result.provider))].join(", ")}`);
   const findings=results.filter(result=>result.provider!="AbuseIPDB"&&result.summary).map(result=>`${result.provider}: ${compact(result.summary)}`);
   if(findings.length)lines.push(`Findings: ${findings.join("; ")}`);
@@ -2388,7 +2391,7 @@ async function showConfig(){
    try{const response=await api("/intel/settings");if(!response.ok)throw Error(await response.text());config=await response.json()}
    catch(error){$("cfgmsg").textContent="Could not load configuration: "+error}
    if(config){
-    $("cfgmsg").textContent="Configure a key to enable that provider.";
+    $("cfgmsg").textContent=config.error?`Your saved API keys could not be read (${config.error}). Enter them again to replace them.`:"Configure a key to enable that provider.";
     $("cfgproviders").innerHTML=`<div class="config-provider-grid">${providers.map(([id,label,desc,site])=>`<div class="config-provider">
      <div style="display:flex;align-items:center;gap:8px"><b style="font-size:14px">${label}</b><span id="cfgstatus-${id}" class="badge">${config[id].configured?"Configured":"Not configured"}</span><a class="sub" href="https://${site}" target="_blank" rel="noopener">Get API key</a></div>
      <p class="sub">${desc}</p><label class="f" for="cfgkey-${id}">API key</label><input id="cfgkey-${id}" type="password" autocomplete="new-password" placeholder="${config[id].configured?"Saved; enter a new key to replace it":"Paste API key"}">
