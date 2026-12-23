@@ -21,6 +21,14 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 **If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups.
 
+New in 0.6.0:
+
+- **Import logs from more tools:** Microsoft Entra ID, Microsoft Defender advanced hunting, Cisco Duo, AWS CloudTrail, Proofpoint TAP and Check Point Harmony email events. Excel files and `name=value` firewall logs can be read too. The [log formats page](https://github.com/void4121/LogLens/blob/main/docs/log-formats.md) says which exports are not confirmed yet.
+- **Match the columns of a file:** choose which column holds the time, user, event, IP address and detail, on the **Logs** tab under **Data**. You can undo it.
+- **Log guide:** a button on the **Logs** tab lists what to request from each tool, for whom and for which dates, and keeps track of what has arrived.
+- **Source addresses:** when a firewall log has both the real and the translated source address, events show the real one. Import earlier files again, or match their columns, to correct them.
+- **Report:** the **Report** tab opens straight to the report editor.
+
 New in 0.5.0:
 
 - **Faster:** the graph opens right away instead of waiting for the logs of every other case. The moving background is smoother, most of all in Firefox.
