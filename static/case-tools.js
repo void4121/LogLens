@@ -82,10 +82,15 @@ function geoConstrain(center,width,height,zoom){
  return geoUnproject(within(point.x,0,size,width),within(point.y,top,bottom,height),zoom)
 }
 
-/* The outlines in assets/world-map.svg as [longitude, latitude] rings. That drawing is 1000 by 500 for the whole world. */
-function landRings(svg){
- const path=/\sd="([^"]+)"/.exec(svg)?.[1]||"";
- return path.split("Z").map(ring=>[...ring.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(([,x,y])=>[x*.36-180,90-y*.36])).filter(ring=>ring.length>2)
+/* One layer of the built-in map ("land", "lakes", "countries", "disputed" or "states") as lists of [longitude, latitude].
+   The file stores hundredths of a degree: where each line starts, then steps. */
+function mapLines(svg,layer){
+ const path=new RegExp(`id="${layer}"[^>]* d="([^"]*)"`).exec(svg)?.[1]||"";
+ return path.split("M").slice(1).map(line=>{
+  const steps=line.match(/-?\d+/g).map(Number),points=[];let x=0,y=0;
+  for(let i=0;i<steps.length;i+=2){x+=steps[i];y+=steps[i+1];points.push([x/100-180,90-y/100])}
+  return points
+ })
 }
 /* Who supplied the facts in a row of the location table. */
 const providerNames=(results,local)=>[...new Set([...results.map(result=>result.provider),...(local?["GeoLite2 City (local)"]:[])])].filter(Boolean).join(", ");
@@ -147,6 +152,6 @@ function indicatorText({kind,value},results){
  lines.push(`Sources: ${[...new Set(results.map(result=>result.provider))].join(", ")}`);
  return lines.join("\n")
 }
-const exported={moveItem,playbookDraft,playbookFromDraft,draftResponse,wallClock,wallText,momentOf,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,landRings,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
+const exported={moveItem,playbookDraft,playbookFromDraft,draftResponse,wallClock,wallText,momentOf,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,mapLines,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);
