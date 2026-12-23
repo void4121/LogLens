@@ -70,6 +70,26 @@ On the **Logs** tab, choose **Log guide**. A window opens over the logs and list
 
 Missing a tool? Choose **Add another tool** and enter its logs, one per line. Your browser remembers it for other cases.
 
+### See what to pull next
+
+When you find something new, LogLens compares it with the logs, timeline and requests in the case, and suggests what is missing. The suggestions are in three places:
+
+- **Log guide**, under **Pull next**, for the whole case.
+- **IOCs** tab: **Logs to pull** on an indicator.
+- **Graph** tab: select a user, IP address or other node.
+
+Each suggestion says who to ask for, which dates and why. Choose **Add request** to track it, or **Not needed** to stop seeing it. LogLens suggests a log when:
+
+- the case doesn't have it, and nobody has asked for it
+- an account used a suspicious IP address but isn't listed in the case
+- an account's only events are from that address, so the rest of their activity may be missing
+- an IP address was only seen with one account, so others may be affected
+- the activity began before the log starts, or went on after it ends
+
+Suggestions come only from the tools you ticked and those whose logs are already imported. They follow the incident type, except that a file hash always suggests endpoint logs. LogLens recognizes some exports, but not all. For the others it goes by your requests, so mark what you asked for. An empty log can also mean that nothing happened, so check before you ask again.
+
+These are fixed rules. No AI is used, and no case data leaves your computer.
+
 The guide sends nothing. The steps come from each vendor's public documentation, checked in December 2026. A note on the tool says when part of it could not be checked, and menus can change.
 
 ## Work with logs
