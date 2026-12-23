@@ -8,6 +8,7 @@ mod guard;
 mod integrity;
 mod intel;
 mod library;
+mod lines;
 mod log_query;
 mod log_sets;
 mod logs;

@@ -690,6 +690,7 @@ fn build(
             "resource",
             "sitefullurl",
             "path",
+            "message",
         ];
         known
             .summary
@@ -900,6 +901,18 @@ pub fn parse_file(
             }
             rows.push(m);
         }
+    } else if let Some(lines) = crate::lines::read(trimmed) {
+        ltype = options
+            .log_type
+            .clone()
+            .unwrap_or_else(|| detect_type(name, &["timestamp".into(), "message".into()]));
+        if lines.no_year > 0 {
+            warnings.push(format!(
+                "The time in {} has no year, so it was kept as text and not placed on the timeline. Export the log with full dates if you can.",
+                counted(lines.no_year, "line")
+            ));
+        }
+        rows = lines.rows;
     } else {
         let mut rdr = csv::ReaderBuilder::new()
             .flexible(true)

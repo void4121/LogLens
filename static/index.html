@@ -499,7 +499,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
   <section class="pane" id="p-logs">
    <aside id="log-sidebar" class="log-sidebar" aria-label="Log import and filters" aria-hidden="false">
     <div class="log-sidebar-heading"><strong>Log data</strong><div class="log-sidebar-actions"><a id="exp" class="btn">Export CSV</a><button type="button" id="log-sidebar-pin" aria-pressed="true" title="Keep log data in the page layout">Unpin</button><button type="button" id="log-sidebar-close" aria-label="Close log data panel" disabled>Close</button></div></div>
-    <input type="file" id="file" accept=".csv,.json,.jsonl,.xml,.evtx" multiple hidden>
+    <input type="file" id="file" accept=".csv,.tsv,.txt,.log,.json,.jsonl,.xml,.evtx" multiple hidden>
     <div class="log-facet-toolbar"><strong>Event fields</strong><div class="log-facet-picker"><input id="log-facet-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="log-facet-choices" autocomplete="off" placeholder="Search or add an event field" aria-label="Search imported event fields to add"><div id="log-facet-choices" class="log-facet-choices" role="listbox" aria-label="Matching imported event fields" hidden></div></div></div>
     <div id="log-sidebar-facets" aria-label="Event field facets"></div>
     <div id="log-sidebar-sections" aria-label="Log filters">
@@ -513,7 +513,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
     <section class="log-sidebar-section log-sidebar-data" data-sidebar-section="data">
      <div class="log-sidebar-section-heading"><h2>Data</h2><button type="button" class="log-sidebar-section-toggle" data-sidebar-section-toggle="data" aria-expanded="true">Hide</button></div>
      <div class="log-sidebar-section-content log-sidebar-data-content" data-sidebar-section-content="data">
-      <div class="log-sidebar-upload"><h2>Import log files</h2><div class="drop" id="drop" tabindex="0">Drop log files here or click to browse<br><small>CSV, JSON, JSONL, XML, EVTX</small></div></div>
+      <div class="log-sidebar-upload"><h2>Import log files</h2><div class="drop" id="drop" tabindex="0">Drop log files here or click to browse<br><small>CSV, JSON, JSONL, XML, EVTX, or plain text with one event per line</small></div></div>
       <section class="log-sidebar-import" aria-label="Import data"><h2>Import data</h2>
        <select id="ltype" title="Log type"><option value="auto">Log type: detect automatically</option></select>
        <select id="date-order" title="How dates such as 03/04/2026 are read" aria-label="Date order"><option value="auto">Dates like 03/04/2026: work out from the file</option><option value="month">Dates like 03/04/2026: month first</option><option value="day">Dates like 03/04/2026: day first</option></select>
