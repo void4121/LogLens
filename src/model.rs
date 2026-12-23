@@ -74,6 +74,9 @@ pub struct Tl {
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Ioc {
+    /// Set when a saved indicator is corrected, so coworkers' versions of it can be matched.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub kind: String,
     pub value: String,
     #[serde(default)]

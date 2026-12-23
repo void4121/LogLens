@@ -1,6 +1,8 @@
 //! Exporting and importing whole cases as ZIP packages.
 use crate::*;
 
+/// Slow for large evidence, so it runs off the async threads and only holds the case list while
+/// it copies the case.
 pub(crate) fn case_package_bytes(app: &App, id: &str) -> Result<Vec<u8>, String> {
     let mut cases = app.cases.write().unwrap();
     ensure_case_events_loaded(&mut cases, id)?;
@@ -30,6 +32,7 @@ pub(crate) fn case_package_bytes(app: &App, id: &str) -> Result<Vec<u8>, String>
     let data = cases.get(id).expect("case checked above");
     let repositories = data.repositories.clone();
     let repository_next_event_id = data.repository_next_event_id;
+    drop(cases);
     let package = CasePackage {
         format: CASE_PACKAGE_FORMAT.into(),
         version: CASE_PACKAGE_VERSION,
@@ -103,22 +106,39 @@ pub(crate) fn case_package_bytes(app: &App, id: &str) -> Result<Vec<u8>, String>
     Ok(bytes)
 }
 
-pub(crate) fn read_case_package(bytes: &[u8]) -> Result<(CasePackage, Vec<Vec<u8>>), String> {
+/// A manifest is held in memory, so one that expands far more than real case data is refused.
+const LARGE_MANIFEST_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_MANIFEST_EXPANSION: u64 = 200;
+
+/// Reads and checks a package. Evidence is hashed as it streams past and never held in memory;
+/// `save_package_evidence` writes it out once the whole package has passed.
+pub(crate) fn read_case_package(bytes: &[u8]) -> Result<CasePackage, String> {
     if bytes.len() > MAX_CASE_PACKAGE_BYTES {
         return Err("Case packages are limited to 1 GiB.".into());
     }
     let mut archive = ZipArchive::new(Cursor::new(bytes))
         .map_err(|error| format!("Could not open case package: {error}"))?;
     let manifest_bytes = {
-        let mut file = archive
+        let file = archive
             .by_name("manifest.json")
             .map_err(|_| "Case package is missing manifest.json".to_string())?;
         if file.size() > MAX_CASE_PACKAGE_BYTES as u64 {
             return Err("Case package manifest exceeds the 1 GiB size limit.".into());
         }
+        if file.size() > LARGE_MANIFEST_BYTES
+            && file.size() / file.compressed_size().max(1) > MAX_MANIFEST_EXPANSION
+        {
+            return Err("Case package manifest expands to a suspicious size.".into());
+        }
+        // The declared size can be false, so reading stops just past it.
+        let declared = file.size();
         let mut manifest = Vec::new();
-        file.read_to_end(&mut manifest)
+        file.take(declared + 1)
+            .read_to_end(&mut manifest)
             .map_err(|error| format!("Could not read case package manifest: {error}"))?;
+        if manifest.len() as u64 != declared {
+            return Err("Case package manifest has an unexpected size.".into());
+        }
         manifest
     };
     let mut package: CasePackage = serde_json::from_slice(&manifest_bytes)
@@ -205,7 +225,6 @@ pub(crate) fn read_case_package(bytes: &[u8]) -> Result<(CasePackage, Vec<Vec<u8
     }
 
     let mut total_size = manifest_bytes.len();
-    let mut evidence_files = Vec::with_capacity(package.case.evidence.len());
     for (index, evidence) in package.case.evidence.iter_mut().enumerate() {
         if evidence.size > MAX_CASE_PACKAGE_BYTES as u64 {
             return Err(format!(
@@ -214,7 +233,7 @@ pub(crate) fn read_case_package(bytes: &[u8]) -> Result<(CasePackage, Vec<Vec<u8
             ));
         }
         let name = format!("evidence/{index}.bin");
-        let mut file = archive
+        let file = archive
             .by_name(&name)
             .map_err(|_| format!("Case package is missing evidence file '{}'.", evidence.name))?;
         if file.size() != evidence.size {
@@ -227,29 +246,58 @@ pub(crate) fn read_case_package(bytes: &[u8]) -> Result<(CasePackage, Vec<Vec<u8
             .checked_add(evidence.size as usize)
             .filter(|size| *size <= MAX_CASE_PACKAGE_BYTES)
             .ok_or_else(|| "Case package exceeds the 1 GiB uncompressed size limit.".to_string())?;
-        let mut contents = Vec::with_capacity(evidence.size as usize);
-        file.read_to_end(&mut contents).map_err(|error| {
-            format!("Could not read evidence file '{}': {error}", evidence.name)
-        })?;
-        let hash = format!("{:x}", Sha256::digest(&contents));
+        let mut hasher = Sha256::new();
+        let read =
+            std::io::copy(&mut file.take(evidence.size + 1), &mut hasher).map_err(|error| {
+                format!("Could not read evidence file '{}': {error}", evidence.name)
+            })?;
+        if read != evidence.size {
+            return Err(format!(
+                "Evidence file '{}' has an unexpected size.",
+                evidence.name
+            ));
+        }
+        let hash = format!("{:x}", hasher.finalize());
         if !evidence.sha256.is_empty() && hash != evidence.sha256 {
             return Err(format!(
                 "Evidence file '{}' failed its SHA-256 integrity check.",
                 evidence.name
             ));
         }
-        evidence.size = contents.len() as u64;
         evidence.sha256 = hash;
-        evidence_files.push(contents);
     }
-    Ok((package, evidence_files))
+    Ok(package)
+}
+
+/// Writes the evidence of a package that `read_case_package` accepted.
+fn save_package_evidence(
+    bytes: &[u8],
+    evidence: &[Evidence],
+    folder: &std::path::Path,
+) -> Result<(), String> {
+    let mut archive = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|error| format!("Could not open case package: {error}"))?;
+    for (index, item) in evidence.iter().enumerate() {
+        let failed = |error: String| format!("Could not save evidence '{}': {error}", item.name);
+        let file = archive
+            .by_name(&format!("evidence/{index}.bin"))
+            .map_err(|error| failed(error.to_string()))?;
+        let mut target =
+            fs::File::create(folder.join(&item.id)).map_err(|error| failed(error.to_string()))?;
+        std::io::copy(&mut file.take(item.size), &mut target)
+            .map_err(|error| failed(error.to_string()))?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn export_case_package(
     State(app): State<Shared>,
     Path(id): Path<String>,
 ) -> Response {
-    match case_package_bytes(&app, &id) {
+    let packaged = tokio::task::spawn_blocking(move || case_package_bytes(&app, &id))
+        .await
+        .unwrap_or_else(|_| Err("Could not create the case package.".into()));
+    match packaged {
         Ok(bytes) => (
             [
                 (header::CONTENT_TYPE, "application/zip"),
@@ -331,7 +379,7 @@ pub(crate) async fn import_case_package(
         let mut cases = app.cases.write().unwrap();
         evict_case_event_cache(&mut cases, None);
     }
-    let (mut package, evidence_files) = match read_case_package(&package_bytes) {
+    let mut package = match read_case_package(&package_bytes) {
         Ok(package) => package,
         Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
     };
@@ -382,10 +430,7 @@ pub(crate) async fn import_case_package(
     let persist_result = (|| -> Result<(), String> {
         fs::create_dir_all(&evidence_dir)
             .map_err(|error| format!("Could not create evidence folder: {error}"))?;
-        for (evidence, contents) in package.case.evidence.iter().zip(&evidence_files) {
-            fs::write(evidence_dir.join(&evidence.id), contents)
-                .map_err(|error| format!("Could not save evidence '{}': {error}", evidence.name))?;
-        }
+        save_package_evidence(&package_bytes, &package.case.evidence, &evidence_dir)?;
         let case_json = serde_json::to_vec_pretty(&package.case)
             .map_err(|error| format!("Could not encode imported case: {error}"))?;
         fs::write(case_dir.join("case.json"), case_json)
@@ -523,12 +568,17 @@ mod case_package_tests {
         let package = package_with_evidence(contents, hash);
         let bytes = package_bytes(&package, contents);
 
-        let (imported, evidence) = read_case_package(&bytes).unwrap();
+        let imported = read_case_package(&bytes).unwrap();
 
         assert_eq!(imported.case.title, "Package test");
         assert_eq!(imported.case.timeline.len(), 1);
         assert_eq!(imported.case.evidence[0].name, "test.txt");
-        assert_eq!(evidence, vec![contents.to_vec()]);
+        let folder =
+            std::env::temp_dir().join(format!("loglens-package-{}-{}", std::process::id(), now()));
+        fs::create_dir_all(&folder).unwrap();
+        save_package_evidence(&bytes, &imported.case.evidence, &folder).unwrap();
+        assert_eq!(fs::read(folder.join("evidence-1")).unwrap(), contents);
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
@@ -540,6 +590,31 @@ mod case_package_tests {
         assert!(
             matches!(read_case_package(&bytes), Err(error) if error.contains("SHA-256 integrity check"))
         );
+    }
+
+    #[test]
+    fn case_package_rejects_manifests_that_expand_enormously_or_lie_about_their_size() {
+        let package = |size: usize| {
+            let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+            archive
+                .start_file("manifest.json", SimpleFileOptions::default())
+                .unwrap();
+            archive.write_all(&vec![b' '; size]).unwrap();
+            archive.finish().unwrap().into_inner()
+        };
+        let bomb = package(LARGE_MANIFEST_BYTES as usize + 1);
+        assert!(matches!(
+            read_case_package(&bomb),
+            Err(error) if error.contains("suspicious size")
+        ));
+
+        let mut lying = package(1024 * 1024);
+        let directory = lying
+            .windows(4)
+            .rposition(|bytes| bytes == b"PK\x01\x02")
+            .unwrap();
+        lying[directory + 24..directory + 28].copy_from_slice(&1000u32.to_le_bytes());
+        assert!(read_case_package(&lying).is_err());
     }
 
     #[test]
@@ -573,7 +648,7 @@ mod case_package_tests {
         };
         let bytes = package_bytes(&package, &[]);
 
-        let (imported, _) = read_case_package(&bytes).unwrap();
+        let imported = read_case_package(&bytes).unwrap();
 
         assert_eq!(imported.version, CASE_PACKAGE_VERSION);
         assert_eq!(imported.repositories.len(), 1);
@@ -600,7 +675,7 @@ mod case_package_tests {
         package.repository_next_event_id = 9;
         let bytes = package_bytes(&package, &[]);
 
-        let (imported, _) = read_case_package(&bytes).unwrap();
+        let imported = read_case_package(&bytes).unwrap();
 
         assert_eq!(imported.repositories.len(), 2);
         assert_eq!(imported.repository_events["r-one"][0].id, 9);
