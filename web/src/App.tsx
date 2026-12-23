@@ -1,19 +1,27 @@
 import { useEffect, useState } from "react";
 import { getCaseTitle, getLogSets, type LogSet } from "./api";
+import LogSetPanel from "./LogSetPanel";
 import LogView from "./LogView";
 
-/** Reads `#/case/<id>?repo=<log set>`, the same addresses the current interface uses. */
+/** Reads `#/case/<id>?repo=<log set>&event=<event id>`, the same addresses the current interface uses. */
 function readAddress() {
   const [path = "", search] = location.hash.split("?");
   const caseId = path.match(/^#\/case\/([^/]+)/)?.[1];
-  return { caseId: caseId ? decodeURIComponent(caseId) : null, repo: new URLSearchParams(search).get("repo") ?? "default" };
+  const query = new URLSearchParams(search);
+  const event = query.get("event") ?? "";
+  return {
+    caseId: caseId ? decodeURIComponent(caseId) : null,
+    repo: query.get("repo") ?? "default",
+    eventId: /^\d+$/.test(event) ? Number(event) : null,
+  };
 }
 
 export default function App() {
   const [address, setAddress] = useState(readAddress);
   const [loaded, setLoaded] = useState<{ caseId: string; title: string; logSets: LogSet[] } | null>(null);
   const [error, setError] = useState("");
-  const { caseId, repo } = address;
+  const [changes, setChanges] = useState(0);
+  const { caseId, repo, eventId } = address;
 
   useEffect(() => {
     const update = () => setAddress(readAddress());
@@ -36,6 +44,16 @@ export default function App() {
   if (loaded?.caseId !== caseId) return <Message text="Loading…" />;
 
   const selected = loaded.logSets.some(set => set.id === repo) ? repo : "default";
+  const logSet = loaded.logSets.find(set => set.id === selected);
+  const open = (id: string) => { location.hash = `#/case/${encodeURIComponent(caseId)}?repo=${encodeURIComponent(id)}`; };
+  const refresh = async () => {
+    try {
+      const logSets = await getLogSets(caseId);
+      setLoaded(current => (current?.caseId === caseId ? { ...current, logSets } : current));
+    } catch (reason) {
+      setError((reason as Error).message);
+    }
+  };
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center gap-4 border-b border-line bg-panel px-4">
@@ -46,14 +64,20 @@ export default function App() {
           Log set
           <select
             value={selected}
-            onChange={event => { location.hash = `#/case/${encodeURIComponent(caseId)}?repo=${encodeURIComponent(event.target.value)}`; }}
+            onChange={event => open(event.target.value)}
             className="max-w-64 rounded border border-line bg-raised px-2 py-1 text-ink"
           >
             {loaded.logSets.map(set => <option key={set.id} value={set.id}>{set.name}</option>)}
           </select>
         </label>
+        {logSet && (
+          <LogSetPanel
+            caseId={caseId} logSet={logSet} onRefresh={() => void refresh()}
+            onChanged={id => void refresh().then(() => { open(id); setChanges(count => count + 1); })}
+          />
+        )}
       </header>
-      <LogView key={`${caseId}/${selected}`} caseId={caseId} repo={selected} />
+      <LogView key={`${caseId}/${selected}/${changes}`} caseId={caseId} caseTitle={loaded.title} repo={selected} eventId={eventId} />
     </div>
   );
 }

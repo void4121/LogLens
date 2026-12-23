@@ -1,4 +1,4 @@
-/** Changes to the case itself: timeline, IOCs and entities. The entries match what the current interface writes. */
+/** Changes to the case itself: timeline, IOCs, entities and notes. The entries match what the current interface writes. */
 import type { EventRow } from "./api";
 
 interface TimelineEntry {
@@ -30,6 +30,8 @@ export interface CaseFile {
   timeline: TimelineEntry[];
   iocs: Ioc[];
   entities: Entity[];
+  notes_log: { id: string; ts: number; by: string; text: string }[];
+  fields: Record<string, unknown>;
 }
 
 const url = (caseId: string) => `/api/cases/${encodeURIComponent(caseId)}`;
@@ -63,9 +65,10 @@ async function changeCase(caseId: string, change: (file: CaseFile) => Partial<Ca
   throw new Error("Others are saving this case right now. Try again in a moment.");
 }
 
-/** Pinned events and the analyst's note on each. */
-export const pinsOf = (file: CaseFile | null) =>
-  new Map((file?.timeline ?? []).flatMap(entry => (entry.ev === null ? [] : [[entry.ev, entry.note] as const])));
+/** Pinned events and the analyst's note on each, from every log set or just one. */
+export const pinsOf = (file: CaseFile | null, repo?: string) =>
+  new Map((file?.timeline ?? []).flatMap(entry =>
+    (entry.ev === null || (repo && (entry.repo || "default") !== repo) ? [] : [[entry.ev, entry.note] as const])));
 
 export const pinEvents = (caseId: string, repo: string, events: EventRow[]) =>
   changeCase(caseId, file => {
@@ -86,6 +89,19 @@ export const pinEvents = (caseId: string, repo: string, events: EventRow[]) =>
 
 export const unpinEvent = (caseId: string, eventId: number) =>
   changeCase(caseId, file => ({ timeline: file.timeline.filter(entry => entry.ev !== eventId) }));
+
+/** Signed like notes on the Notes tab: the case owner, or the name last used on this computer. */
+function author(file: CaseFile): string {
+  if (typeof file.fields.owner === "string" && file.fields.owner) return file.fields.owner;
+  try {
+    return localStorage.getItem("ll-author") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export const addNote = (caseId: string, text: string) =>
+  changeCase(caseId, file => ({ notes_log: [...file.notes_log, { id: newId(), ts: Date.now(), by: author(file), text }] }));
 
 export const hasIoc = (file: CaseFile | null, kind: string, value: string) =>
   file?.iocs.some(ioc => ioc.kind === kind && same(ioc.value, value)) ?? false;

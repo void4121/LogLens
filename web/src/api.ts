@@ -3,7 +3,9 @@
 export interface LogSet {
   id: string;
   name: string;
+  description: string;
   event_count: number | null;
+  has_logs: boolean;
 }
 
 export interface EventRow {
@@ -18,6 +20,8 @@ export interface EventRow {
   summary: string;
   /** Values of the requested columns, in the same order. */
   extra: string[];
+  /** Every original field, only when asked for. */
+  fields?: Record<string, string>;
 }
 
 export const FACETS = ["types", "sources", "events", "actors", "ips"] as const;
@@ -55,16 +59,20 @@ export interface Rule {
 export type Filters = Record<FacetName, string[]> & {
   rules: Rule[];
   match_any: boolean;
+  /** Ticked values of imported fields. */
+  lists: { field: string; values: string[] }[];
+  /** Only these events, or null for all. */
+  ids: number[] | null;
   q: string;
   from: number | null;
   to: number | null;
   oldest_first: boolean;
 };
 
-export type RowQuery = Filters & { columns: string[] };
+export type RowQuery = Filters & { columns: string[]; with_fields?: boolean };
 
 export const NO_FILTERS: Filters = {
-  q: "", from: null, to: null, oldest_first: false, rules: [], match_any: false,
+  q: "", from: null, to: null, oldest_first: false, rules: [], match_any: false, lists: [], ids: null,
   types: [], sources: [], events: [], actors: [], ips: [],
 };
 
@@ -89,7 +97,30 @@ const caseUrl = (caseId: string) => `/cases/${encodeURIComponent(caseId)}`;
 export const getCaseTitle = async (caseId: string) => (await request<{ title: string }>(caseUrl(caseId))).title;
 
 export const getLogSets = async (caseId: string) =>
-  (await request<{ repositories: LogSet[] }>(`${caseUrl(caseId)}/log-repositories`)).repositories;
+  (await request<{ repositories: LogSet[] }>(`${caseUrl(caseId)}/log-repositories`)).repositories
+    .map(set => (set.id === "default" ? { ...set, name: "New log set" } : set));
+
+export const saveLogSet = async (caseId: string, name: string, description: string) =>
+  (await post<{ repository: LogSet }>(`${caseUrl(caseId)}/log-repositories/save-current`, { name, description })).repository;
+
+const logSetUrl = (caseId: string, id: string) => `${caseUrl(caseId)}/log-repositories/${encodeURIComponent(id)}`;
+
+export const renameLogSet = (caseId: string, id: string, name: string, description: string) =>
+  request<LogSet>(logSetUrl(caseId, id), { ...json({ name, description }), method: "PATCH" });
+
+/** Returns a warning when the log set is gone but some of its files are not. */
+export const deleteLogSet = async (caseId: string, id: string) =>
+  (await request<{ cleanup_warning: string | null }>(logSetUrl(caseId, id), { method: "DELETE" })).cleanup_warning;
+
+/** Removes one source's events, or all of them when `source` is empty. */
+export async function clearLogs(caseId: string, repo: string, source: string) {
+  const query = new URLSearchParams(source ? { repo, source } : { repo });
+  await send(`${caseUrl(caseId)}/clear?${query}`, { method: "DELETE" });
+}
+
+/** The most common values of an imported field, or of a main column such as `@source`. */
+export const getValues = (caseId: string, repo: string, filters: Filters, field: string, limit: number, signal?: AbortSignal) =>
+  post<Facet>(`${caseUrl(caseId)}/events/values`, { ...filters, repo, field, limit }, signal);
 
 export const getSummary = (caseId: string, repo: string, filters: Filters, signal: AbortSignal) =>
   post<EventSummary>(`${caseUrl(caseId)}/events/summary`, { ...filters, repo }, signal);
