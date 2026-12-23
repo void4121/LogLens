@@ -279,7 +279,7 @@ dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 .report-qa-panel[open]>.report-qa-body{display:block}
 @media(max-width:850px){.report-preview-panel{position:static;max-height:none;overflow:visible}}
 body{isolation:isolate}
-body::before{content:"";position:fixed;inset:-28%;z-index:0;pointer-events:none;opacity:0;filter:blur(42px);background:radial-gradient(ellipse at 18% 22%,color-mix(in srgb,var(--acc) 44%,transparent),transparent 58%),radial-gradient(ellipse at 82% 34%,color-mix(in srgb,#9a5de2 31%,transparent),transparent 58%),radial-gradient(ellipse at 56% 84%,color-mix(in srgb,#35c99a 23%,transparent),transparent 55%)}
+body::before{content:"";position:fixed;inset:-28%;z-index:0;pointer-events:none;opacity:0;will-change:transform;background:radial-gradient(ellipse at 18% 22%,color-mix(in srgb,var(--acc) 44%,transparent),transparent 58%),radial-gradient(ellipse at 82% 34%,color-mix(in srgb,#9a5de2 31%,transparent),transparent 58%),radial-gradient(ellipse at 56% 84%,color-mix(in srgb,#35c99a 23%,transparent),transparent 55%)}
 body[data-background="aurora"]::before{opacity:.48;animation:aurora-drift 34s ease-in-out infinite alternate}
 @keyframes aurora-drift{from{transform:translate3d(-2%,1%,0) scale(1)}to{transform:translate3d(2%,-1%,0) scale(1.08)}}
 header,#v-cases,#v-play,#v-config,#v-case{position:relative;z-index:1}
@@ -2139,10 +2139,13 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  $("gleg-toggle").onclick=()=>{gLegendCollapsed=!gLegendCollapsed;$("gleg-content").classList.toggle("hide",gLegendCollapsed);$("gleg-toggle").setAttribute("aria-expanded",String(!gLegendCollapsed));$("gleg-toggle").textContent=gLegendCollapsed?"Expand":"Collapse"};
  $("gfocus").onchange=e=>{gFocusId=e.target.value;rGraph()};
  $("gall").onchange=e=>{gAll=e.target.checked;rGraph()};$("ggrp").onchange=e=>{gGroup=e.target.checked;rGraph()};
- const [g,rel]=await Promise.all([fetch(base()+"/graph?group="+gGroup+"&repo="+encodeURIComponent(activeLogRepoId)+(gAll?"&all=true":"")).then(r=>r.json()),api(`/cases/${CID}/related`).then(r=>r.json())]);
+ // Checking every other case's logs can take a while, so the graph is drawn first and shared cases join it afterwards.
+ const sharedCases=api(`/cases/${CID}/related`).then(r=>r.json()).then(found=>found.related||[]).catch(()=>[]);
+ const g=await fetch(base()+"/graph?group="+gGroup+"&repo="+encodeURIComponent(activeLogRepoId)+(gAll?"&all=true":"")).then(r=>r.json());
+ const early=gView=="focus"&&gFocusId.startsWith("case:")?await sharedCases:[];
  if(TAB!="graph"||currentRender!=graphRender)return;
  let N=g.nodes.map(n=>({...n,x:0,y:0,vx:0,vy:0,fx:null,fy:null}));const byId=Object.fromEntries(N.map(n=>[n.id,n]));let E=g.edges.map(e=>({...e}));
- const cases=new Map();rel.related.forEach(r=>cases.set(r.id,{title:r.title,shared:r.shared}));C.links.forEach(l=>{if(!cases.has(l.id))cases.set(l.id,{title:l.id,shared:[]})});
+ const cases=new Map();early.forEach(r=>cases.set(r.id,{title:r.title,shared:r.shared}));C.links.forEach(l=>{if(!cases.has(l.id))cases.set(l.id,{title:l.id,shared:[]})});
  api("/cases").then(r=>r.json()).then(all=>{cases.forEach((v,id)=>{const c=all.find(x=>x.id==id),nd=byId["case:"+id];if(c&&nd)nd.value=c.title})});
  cases.forEach((v,id)=>{const nd={id:"case:"+id,kind:"case",value:v.title,ioc:true,n:0,x:0,y:0,vx:0,vy:0,fx:null,fy:null,caseId:id};N.push(nd);byId[nd.id]=nd;
   v.shared.forEach(sv=>{const t=N.find(n=>n.value==sv&&n.kind!="case");if(t)E.push({a:t.id,b:nd.id,w:1})})});
@@ -2234,7 +2237,18 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  cv.onwheel=e=>{e.preventDefault();const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,nk=Math.min(Math.max(k*Math.exp(-e.deltaY*.0015),.15),5);tx=mx-(mx-tx)*nk/k;ty=my-(my-ty)*nk/k;k=nk;renderGraph()};
  window.onresize=()=>{if(TAB=="graph")fit()};
  window._fitCurrentGraph=fitGraph;fitGraph();
- renderGraph()}
+ renderGraph();
+ if(!early.length){$("gmsg").textContent="Checking other cases for shared indicators…";sharedCases.then(found=>{
+  if(TAB!="graph"||currentRender!=graphRender||!cv.isConnected)return;$("gmsg").textContent="";
+  if(joinSharedCases(found,N,E,byId,gView=="focus"?gFocusId:"")){N.forEach(n=>deg[n.id]=0);E.forEach(e=>{deg[e.a]++;deg[e.b]++});alpha=Math.max(alpha,.3);side();renderGraph()}
+ })}}
+/* Adds cases that share indicators to a graph that is already drawn, each beside the first indicator it shares. */
+function joinSharedCases(found,N,E,byId,focusId){let added=0;
+ found.forEach(c=>{
+  const ends=N.filter(n=>n.kind!="case"&&c.shared.includes(n.value)&&(!focusId||n.id==focusId)),id="case:"+c.id;if(!ends.length)return;
+  if(!byId[id]){const at=ends[0];byId[id]={id,kind:"case",value:c.title,ioc:true,n:0,x:at.x+60+added*7,y:at.y+40,vx:0,vy:0,fx:null,fy:null,caseId:c.id};N.push(byId[id])}
+  ends.forEach(n=>{if(!E.some(e=>e.a==n.id&&e.b==id))E.push({a:n.id,b:id,w:1})});added++
+ });return added}
 
 /* ---------- global IOC Registry ---------- */
 let registryRecords=[],registrySearch="",registryTypeFilter="all",registryClassificationFilter="all",registryAddOpen=false,registryOpenKey="";

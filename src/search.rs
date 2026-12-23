@@ -138,23 +138,63 @@ pub(crate) async fn related(State(app): State<Shared>, Path(id): Path<String>) -
     }
 }
 
-/// Which of these lowercase values appear as an IP address or actor in a log set.
-fn seen_in_logs(
-    folder: &std::path::Path,
-    repo_id: &str,
-    values: Vec<String>,
-) -> Result<Vec<String>, String> {
-    let events = read_repository_events(folder, repo_id)?;
-    Ok(values
-        .into_iter()
-        .filter(|value| {
-            events.iter().any(|event| {
-                [&event.ip, &event.actor]
-                    .iter()
-                    .any(|text| text.to_lowercase() == *value)
-            })
-        })
-        .collect())
+/// The two parts of a saved event that are compared between cases.
+#[derive(Deserialize)]
+struct EventPeople {
+    #[serde(default)]
+    ip: String,
+    #[serde(default)]
+    actor: String,
+}
+
+type People = Arc<std::collections::HashSet<String>>;
+type FileStamp = (u64, std::time::SystemTime);
+/// The addresses and actors of each log file that was read, kept until the file changes. Reading every log of every
+/// case takes seconds, and log files rarely change.
+static PEOPLE_IN_LOGS: Mutex<Option<HashMap<PathBuf, (FileStamp, People)>>> = Mutex::new(None);
+
+/// Every IP address and actor in a log set, in lowercase.
+fn people_in_logs(folder: &std::path::Path, repo_id: &str) -> Result<People, String> {
+    let path = repository_event_path(folder, repo_id)?;
+    let failed = |error: String| format!("Could not read log repository '{repo_id}': {error}");
+    let mut file = match fs::File::open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(People::default()),
+        Err(error) => return Err(failed(error.to_string())),
+    };
+    let details = file.metadata().map_err(|e| failed(e.to_string()))?;
+    let stamp = (
+        details.len(),
+        details.modified().map_err(|e| failed(e.to_string()))?,
+    );
+    if let Some((known, people)) = PEOPLE_IN_LOGS
+        .lock()
+        .unwrap()
+        .get_or_insert_default()
+        .get(&path)
+    {
+        if *known == stamp {
+            return Ok(people.clone());
+        }
+    }
+    let mut bytes = Vec::with_capacity(stamp.0 as usize);
+    std::io::Read::read_to_end(&mut file, &mut bytes).map_err(|e| failed(e.to_string()))?;
+    let events: Vec<EventPeople> =
+        serde_json::from_slice(&bytes).map_err(|e| failed(e.to_string()))?;
+    let people: People = Arc::new(
+        events
+            .into_iter()
+            .flat_map(|event| [event.ip, event.actor])
+            .filter(|text| !text.is_empty())
+            .map(|text| text.to_lowercase())
+            .collect(),
+    );
+    PEOPLE_IN_LOGS
+        .lock()
+        .unwrap()
+        .get_or_insert_default()
+        .insert(path, (stamp, people.clone()));
+    Ok(people)
 }
 
 /// Finds cases that share indicators with this one. Every log set is checked, saved or not, so the answer never
@@ -207,8 +247,10 @@ pub(crate) fn related_cases(app: &App, id: &str) -> Option<serde_json::Value> {
             if missing.is_empty() {
                 break;
             }
-            match seen_in_logs(&folder, &repo_id, missing) {
-                Ok(found) => shared.extend(found),
+            match people_in_logs(&folder, &repo_id) {
+                Ok(people) => {
+                    shared.extend(missing.into_iter().filter(|value| people.contains(value)))
+                }
                 Err(error) => {
                     eprintln!("{error}");
                     unchecked.push(format!("{title}: {name}"));
@@ -220,4 +262,30 @@ pub(crate) fn related_cases(app: &App, id: &str) -> Option<serde_json::Value> {
         }
     }
     Some(json!({"related": rel, "linked_by": linked_by, "unchecked": unchecked}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn people_in_logs_are_remembered_until_the_file_changes() {
+        let folder = std::env::temp_dir().join(format!("loglens-people-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("events.json");
+        fs::write(&file, r#"[{"ip":"192.0.2.1","actor":"User1@Example.org"}]"#).unwrap();
+        let first = people_in_logs(&folder, "default").unwrap();
+        assert!(first.contains("192.0.2.1") && first.contains("user1@example.org"));
+        let again = people_in_logs(&folder, "default").unwrap();
+        assert!(Arc::ptr_eq(&first, &again), "the file was read twice");
+
+        fs::write(&file, r#"[{"ip":"192.0.2.200","actor":""}]"#).unwrap();
+        let changed = people_in_logs(&folder, "default").unwrap();
+        assert!(changed.contains("192.0.2.200") && !changed.contains("192.0.2.1"));
+
+        fs::write(&file, "not json").unwrap();
+        assert!(people_in_logs(&folder, "default").is_err());
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(people_in_logs(&folder, "default").unwrap().is_empty());
+    }
 }
