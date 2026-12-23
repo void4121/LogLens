@@ -1,7 +1,7 @@
 // Run with: node --test tests/merge.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { mergeVersions, sameContent } = require("../static/merge.js");
+const { mergeVersions, sameContent, iocId } = require("../static/merge.js");
 
 const base = () => ({
   title: "Case",
@@ -78,4 +78,33 @@ test("server defaults, key order and save times are not differences", () => {
   const deleted = { pages: [] };
   const touched = { pages: [{ id: "p1", title: "Page", updated_at: 9 }] };
   assert.equal(mergeVersions({ pages: [{ id: "p1", title: "Page", updated_at: 1 }] }, deleted, touched).value.pages.length, 0);
+});
+
+const ioc = (value, extra = {}) => ({ kind: "ip", value, note: "", source_entities: [], ...extra });
+const withIocs = (...iocs) => edit(c => (c.iocs = iocs));
+const fixed = (from, to, extra) => ioc(to, { id: iocId(ioc(from)), ...extra });
+
+test("two corrections of one indicator are one conflict, not two indicators", () => {
+  const { value, conflicts } = mergeVersions(withIocs(ioc("1.1.1.1")), withIocs(fixed("1.1.1.1", "1.1.1.2")), withIocs(fixed("1.1.1.1", "1.1.1.3")));
+  assert.equal(value.iocs.length, 1);
+  assert.equal(conflicts.length, 1);
+  assert.match(conflicts[0].label, /^iocs › .* › value$/);
+  conflicts[0].apply(conflicts[0].theirs);
+  assert.equal(value.iocs[0].value, "1.1.1.3");
+});
+
+test("a correction combines with a coworker's note on the uncorrected indicator", () => {
+  const { value, conflicts } = mergeVersions(withIocs(ioc("1.1.1.1")), withIocs(fixed("1.1.1.1", "1.1.1.2")), withIocs(ioc("1.1.1.1", { note: "seen twice" })));
+  assert.equal(conflicts.length, 0);
+  assert.deepEqual(value.iocs.map(i => [i.value, i.note]), [["1.1.1.2", "seen twice"]]);
+});
+
+test("replacing one indicator with another does not touch a coworker's edit", () => {
+  const { value } = mergeVersions(withIocs(ioc("1.1.1.1")), withIocs(ioc("9.9.9.9")), withIocs(ioc("1.1.1.1", { note: "bad" })));
+  assert.deepEqual(value.iocs.map(i => [i.value, i.note]).sort(), [["1.1.1.1", "bad"], ["9.9.9.9", ""]]);
+});
+
+test("an indicator corrected here and added by a coworker appears once", () => {
+  const { value } = mergeVersions(withIocs(ioc("1.1.1.1")), withIocs(fixed("1.1.1.1", "1.1.1.2")), withIocs(ioc("1.1.1.1"), ioc("1.1.1.2", { note: "added" })));
+  assert.deepEqual(value.iocs.map(i => [i.value, i.note]), [["1.1.1.2", "added"]]);
 });

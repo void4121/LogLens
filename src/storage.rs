@@ -266,12 +266,28 @@ pub(crate) fn case_folders(dir: &std::path::Path) -> Result<Vec<(PathBuf, Case)>
     Ok(cases)
 }
 
-pub(crate) fn trees_identical(a: &std::path::Path, b: &std::path::Path) -> Result<bool, String> {
-    let manifest_a = file_manifest(a)?;
-    if manifest_a != file_manifest(b)? {
+/// Compares two copies of a case. LogLens fills in event counts in `repositories.json` when the
+/// logs are first viewed, so only the names and descriptions in that file count as differences.
+pub(crate) fn cases_identical(a: &std::path::Path, b: &std::path::Path) -> Result<bool, String> {
+    let index = std::path::Path::new("repositories.json");
+    let files = |root| {
+        let mut manifest = file_manifest(root)?;
+        manifest.remove(index);
+        Ok::<_, String>(manifest)
+    };
+    let log_sets = |root| {
+        let sets = load_log_repositories(root)?.repositories;
+        Ok::<_, String>(
+            sets.into_iter()
+                .map(|set| (set.id, set.name, set.description))
+                .collect::<Vec<_>>(),
+        )
+    };
+    let files_a = files(a)?;
+    if files_a != files(b)? || log_sets(a)? != log_sets(b)? {
         return Ok(false);
     }
-    for relative in manifest_a.keys() {
+    for relative in files_a.keys() {
         if file_digest(&a.join(relative))? != file_digest(&b.join(relative))? {
             return Ok(false);
         }
@@ -300,7 +316,7 @@ pub(crate) fn merge_case_folders(
     for (path, case) in cases {
         let id = case.id.clone();
         if let Some(existing) = existing_cases.get(&id) {
-            if !trees_identical(&path, existing)? {
+            if !cases_identical(&path, existing)? {
                 return Err(format!(
                     "Case ID '{}' already exists in the shared folder with different data. No cases were merged.",
                     id
@@ -627,6 +643,33 @@ mod storage_merge_tests {
         assert!(cases["case-b"].events_loaded);
         assert!(!cases["case-a"].events_loaded);
         assert!(cases["case-a"].events.is_empty());
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn viewing_logs_does_not_make_a_merged_case_conflict() {
+        let root = test_dir("storage-viewed");
+        let source = root.join("source");
+        let destination = root.join("destination");
+        fs::create_dir_all(&source).unwrap();
+        fs::create_dir_all(&destination).unwrap();
+        write_case(&source, "case-a", "Case A");
+        let event = json!([{"id": 7, "file": "a", "source": "a", "log_type": "a", "ts": null,
+            "actor": "", "event": "", "ip": "", "summary": "", "fields": {}}]);
+        fs::write(source.join("case-a/events.json"), event.to_string()).unwrap();
+        merge_case_folders(&source, &destination).unwrap();
+
+        let mut cases = load_all(&destination);
+        ensure_case_events_loaded(&mut cases, "case-a").unwrap();
+        let folder = cases["case-a"].folder.clone();
+        assert!(folder.join("repositories.json").exists());
+        assert_eq!(merge_case_folders(&source, &destination).unwrap(), (0, 1));
+
+        let mut sets = load_log_repositories(&folder).unwrap().repositories;
+        sets[0].name = "Renamed".into();
+        save_log_repositories(&folder, &sets, 7).unwrap();
+        assert!(merge_case_folders(&source, &destination).is_err());
 
         fs::remove_dir_all(root).unwrap();
     }
