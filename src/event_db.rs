@@ -7,7 +7,7 @@ use duckdb::{params, params_from_iter, types::Value, Connection};
 use std::path::Path as FsPath;
 
 /// Bump when the table layout changes, so that older copies are rebuilt.
-const LAYOUT: i64 = 3;
+const LAYOUT: i64 = 4;
 const FACET_LIMIT: usize = 12;
 const CHART_BARS: i64 = 80;
 /// Log sets kept open at once. Reopening a copy is quick, and each open one uses memory.
@@ -24,6 +24,7 @@ CREATE TABLE events (
   actor VARCHAR, event VARCHAR, ip VARCHAR, summary VARCHAR,
   fields VARCHAR,      -- every original field, as JSON
   techniques VARCHAR,  -- analyst tags, as a JSON list
+  time_zone VARCHAR,   -- how the time zone was found, empty for events imported before it was recorded
   search VARCHAR       -- lowercase text that the search box looks through
 );
 CREATE TABLE field_names (name VARCHAR, uses UBIGINT, example VARCHAR);";
@@ -117,6 +118,8 @@ pub(crate) struct EventRow {
     pub(crate) event: String,
     pub(crate) ip: String,
     pub(crate) summary: String,
+    /// How the time zone was found, such as `times::UNKNOWN_LABEL`.
+    pub(crate) time_zone: String,
     /// Values of the requested `columns`, in the same order.
     pub(crate) extra: Vec<String>,
     /// Present only when the query asks for `with_fields`.
@@ -353,14 +356,14 @@ impl EventDatabases {
         let (condition, values) = conditions(query);
         let direction = if query.oldest_first { "ASC" } else { "DESC" };
         let sql = format!(
-            "SELECT id, ts, log_type, source, file, actor, event, ip, summary, {fields} FROM events
+            "SELECT id, ts, log_type, source, file, actor, event, ip, summary, time_zone, {fields} FROM events
              WHERE {condition} ORDER BY ts {direction} NULLS LAST, id {direction} LIMIT {limit} OFFSET {}",
             query.offset
         );
         self.with_copy(case_id, repo(query), case_folder, |connection| {
             let mut statement = connection.prepare(&sql)?;
             let rows = statement.query_map(params_from_iter(values), |row| {
-                let fields: String = row.get(9)?;
+                let fields: String = row.get(10)?;
                 Ok(EventRow {
                     id: row.get(0)?,
                     ts: row.get(1)?,
@@ -371,6 +374,7 @@ impl EventDatabases {
                     event: row.get(6)?,
                     ip: row.get(7)?,
                     summary: row.get(8)?,
+                    time_zone: row.get(9)?,
                     extra: pick_columns(&fields, &query.columns),
                     fields: query
                         .with_fields
@@ -391,7 +395,15 @@ impl EventDatabases {
         let rows = self.rows(case_id, case_folder, query, i64::MAX as usize)?;
         let mut csv = csv::Writer::from_writer(vec![]);
         let names = [
-            "time_utc", "log_type", "source", "file", "actor", "event", "ip", "summary",
+            "time_utc",
+            "log_type",
+            "source",
+            "file",
+            "actor",
+            "event",
+            "ip",
+            "summary",
+            "time_zone",
         ];
         let header = names
             .into_iter()
@@ -414,6 +426,7 @@ impl EventDatabases {
                 &row.event,
                 &row.ip,
                 &row.summary,
+                &row.time_zone,
             ];
             csv.write_record(
                 cells
@@ -585,6 +598,10 @@ fn fill(connection: &mut Connection, events: &[Event], stamp: &str) -> duckdb::R
                 event.summary,
                 serde_json::to_string(&event.fields).unwrap_or_default(),
                 serde_json::to_string(&event.attack_techniques).unwrap_or_default(),
+                event
+                    .fields
+                    .get(times::ZONE_FIELD)
+                    .map_or("", String::as_str),
                 search.to_lowercase(),
             ])?;
         }
@@ -1204,8 +1221,8 @@ mod tests {
         let csv = String::from_utf8(f.databases.export("c1", &f.root, &query).unwrap()).unwrap();
         assert_eq!(
             csv,
-            "time_utc,log_type,source,file,actor,event,ip,summary,missing,detail\n\
-             1970-01-02 01:00:00.000,login,identity,signin.csv,sam,SignIn,203.0.113.7,,,\"it's 100% \"\"fine\"\"\"\n"
+            "time_utc,log_type,source,file,actor,event,ip,summary,time_zone,missing,detail\n\
+             1970-01-02 01:00:00.000,login,identity,signin.csv,sam,SignIn,203.0.113.7,,,,\"it's 100% \"\"fine\"\"\"\n"
         );
         // The page limit does not apply to exports.
         let all = EventQuery {
@@ -1214,6 +1231,39 @@ mod tests {
         };
         let csv = f.databases.export("c1", &f.root, &all).unwrap();
         assert_eq!(csv.iter().filter(|byte| **byte == b'\n').count(), 4);
+    }
+
+    #[test]
+    fn unknown_time_zones_reach_pages_and_exports() {
+        let mut events = sample();
+        events[0].fields.insert(
+            Arc::from(times::ZONE_FIELD),
+            times::UNKNOWN_LABEL.to_string(),
+        );
+        let marked = events[0].id;
+        let f = fixture("zones", &events);
+        let query = EventQuery::default();
+        for row in f.databases.page("c1", &f.root, &query).unwrap() {
+            let expected = if row.id == marked {
+                times::UNKNOWN_LABEL
+            } else {
+                ""
+            };
+            assert_eq!(row.time_zone, expected);
+        }
+        let csv = f.databases.export("c1", &f.root, &query).unwrap();
+        let mut reader = csv::Reader::from_reader(csv.as_slice());
+        let at = reader
+            .headers()
+            .unwrap()
+            .iter()
+            .position(|name| name == "time_zone")
+            .unwrap();
+        let marks = reader
+            .records()
+            .filter(|row| &row.as_ref().unwrap()[at] == times::UNKNOWN_LABEL)
+            .count();
+        assert_eq!(marks, 1);
     }
 
     #[test]
