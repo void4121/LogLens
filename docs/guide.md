@@ -3,6 +3,7 @@
 The [README](../README.md) shows how to get started. This guide covers the details.
 
 - [Cases, tasks and playbooks](#cases-tasks-and-playbooks)
+- [Possible duplicates](#possible-duplicates)
 - [Know which logs to pull](#know-which-logs-to-pull)
 - [Work with logs](#work-with-logs)
 - [Time zones](#time-zones)
@@ -28,6 +29,18 @@ On the **Overview** tab, **Fill in from case details** drafts the response write
 - **Copilot** prepares a prompt that you copy into Microsoft Copilot yourself. You can then import its draft and review it. LogLens sends nothing.
 
 The notes icon at the end of the tabs opens a journal that you can use from any tab.
+
+## Possible duplicates
+
+When two entries look alike, a **Possible duplicate** banner shows them side by side. It appears on the **Timeline** and **IOCs** tabs, and below the matching field on the **Overview** tab.
+
+- **Merge** makes one entry out of the two. On the timeline and for indicators, it keeps the details and notes of both.
+- **Delete this one** removes only that entry.
+- **Keep both** leaves them alone and doesn't ask about that pair again, for you or for coworkers who share the case.
+
+**Undo** stays available until you change something else. LogLens never removes an entry by itself, because two similar events can both be real, such as repeated sign-ins.
+
+Capitals, extra spaces and links written as `hxxp` or `[.]` don't count as differences. Timeline entries also match when they are within five minutes of each other and say nearly the same thing, unless they name different people or IP addresses. Two entries that describe the same thing in quite different words are not found.
 
 ## Know which logs to pull
 

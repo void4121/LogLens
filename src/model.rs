@@ -260,6 +260,10 @@ pub struct Case {
     pub edges: Vec<Edge>,
     #[serde(default)]
     pub log_guide: LogGuide,
+    /// Pairs of alike entries that the analyst chose to keep, so nobody is asked about them again.
+    /// Written and read by `static/duplicates.js`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept_duplicates: Vec<String>,
 }
 /// Which tools the customer uses, and the logs asked for in this case. The guide itself is in `static/log-guide.js`.
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -476,7 +480,7 @@ mod case_metadata_tests {
         assert_eq!(manual.response_mode, "manual");
 
         let archived: Case = serde_json::from_str(
-            r#"{"mode":"investigation","archived":true,"title":"Investigation","response_dismissed_suggestions":{"analysis":["Review authentication logs"]},"report_workflow":{"qa":{"timeline":{"state":"approved","content_hash":"abc","reviewed_at":123,"reviewed_by":"Analyst"}},"finalized_at":456,"finalized_by":"Analyst","finalized_hash":"def"},"log_guide":{"tools":["okta"],"requests":[{"id":"r1","tool":"okta","log":"signins","status":"requested"}]}}"#,
+            r#"{"mode":"investigation","archived":true,"title":"Investigation","response_dismissed_suggestions":{"analysis":["Review authentication logs"]},"report_workflow":{"qa":{"timeline":{"state":"approved","content_hash":"abc","reviewed_at":123,"reviewed_by":"Analyst"}},"finalized_at":456,"finalized_by":"Analyst","finalized_hash":"def"},"log_guide":{"tools":["okta"],"requests":[{"id":"r1","tool":"okta","log":"signins","status":"requested"}]},"kept_duplicates":["tl:a|tl:b"]}"#,
         )
         .expect("case metadata should deserialize");
         assert!(matches!(archived.mode, CaseMode::Investigation));
@@ -488,6 +492,7 @@ mod case_metadata_tests {
         assert_eq!(archived.report_workflow.finalized_at, Some(456));
         assert_eq!(archived.log_guide.tools, ["okta"]);
         assert_eq!(archived.log_guide.requests[0].status, "requested");
+        assert_eq!(archived.kept_duplicates, ["tl:a|tl:b"]);
         assert_eq!(
             archived.response_dismissed_suggestions["analysis"],
             ["Review authentication logs"]
