@@ -13,6 +13,7 @@ const CHART_BARS: i64 = 80;
 /// Log sets kept open at once. Reopening a copy is quick, and each open one uses memory.
 const OPEN_COPIES: usize = 4;
 const MAX_COLUMNS: usize = 40;
+const MAX_RULES: usize = 25;
 
 const SCHEMA: &str = "
 CREATE TABLE source (layout BIGINT, stamp VARCHAR);
@@ -57,12 +58,34 @@ pub(crate) struct EventQuery {
     pub(crate) events: Vec<String>,
     #[serde(default)]
     pub(crate) oldest_first: bool,
+    #[serde(default)]
+    pub(crate) rules: Vec<EventRule>,
+    /// Keep events that match any rule, instead of all of them.
+    #[serde(default)]
+    pub(crate) match_any: bool,
     /// Imported fields to show as extra columns.
     #[serde(default)]
     pub(crate) columns: Vec<String>,
     #[serde(default)]
     pub(crate) offset: usize,
     pub(crate) limit: Option<usize>,
+}
+
+#[derive(Deserialize, Clone)]
+pub(crate) struct EventRule {
+    /// An imported field name, a main column such as `@actor`, or empty for any field.
+    pub(crate) field: String,
+    pub(crate) operator: RuleOperator,
+    pub(crate) value: String,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RuleOperator {
+    Contains,
+    NotContains,
+    Equals,
+    NotEquals,
 }
 
 #[derive(Serialize)]
@@ -145,8 +168,7 @@ impl EventDatabases {
                 .clone()
         };
         let mut slot = slot.lock().unwrap();
-        // The path is part of the stamp: two case folders may hold the same case ID.
-        let stamp = format!("{events_path:?} {:?}", sync::file_stamp(&events_path));
+        let stamp = stamp_of(&events_path);
         if slot.as_ref().is_none_or(|copy| copy.stamp != stamp) {
             *slot = None; // closes the old file before it is replaced
             *slot = Some(self.open_copy(case_id, repo_id, case_folder, stamp)?);
@@ -186,6 +208,53 @@ impl EventDatabases {
         let events = read_repository_events(case_folder, repo_id)?;
         fill(&mut connection, &events, &stamp).map_err(failed)?;
         Ok(OpenCopy { connection, stamp })
+    }
+
+    /// The version of a log set's file, for [`Self::retag`].
+    pub(crate) fn stamp(&self, case_folder: &FsPath, repo_id: &str) -> Option<String> {
+        repository_event_path(case_folder, repo_id)
+            .ok()
+            .map(|path| stamp_of(&path))
+    }
+
+    /// Updates one event's tags in an open copy, so that a tag does not cost a full rebuild.
+    /// `before` is the version the tags were added to. A copy of any other version is left to rebuild itself.
+    pub(crate) fn retag(
+        &self,
+        case_id: &str,
+        repo_id: &str,
+        case_folder: &FsPath,
+        before: Option<String>,
+        event: &Event,
+    ) {
+        let slot = self
+            .open
+            .lock()
+            .unwrap()
+            .get(&format!("{case_id}/{repo_id}"))
+            .cloned();
+        let (Some(slot), Some(after)) = (slot, self.stamp(case_folder, repo_id)) else {
+            return;
+        };
+        let mut slot = slot.lock().unwrap();
+        let Some(copy) = slot
+            .as_mut()
+            .filter(|copy| Some(&copy.stamp) == before.as_ref())
+        else {
+            return;
+        };
+        let tags = serde_json::to_string(&event.attack_techniques).unwrap_or_default();
+        let saved = copy.connection.transaction().and_then(|transaction| {
+            transaction.execute(
+                "UPDATE events SET techniques = ? WHERE id = ?",
+                params![tags, event.id],
+            )?;
+            transaction.execute("UPDATE source SET stamp = ?", params![after])?;
+            transaction.commit()
+        });
+        if saved.is_ok() {
+            copy.stamp = after;
+        }
     }
 
     /// Deletes this computer's copy of a deleted log set, or of a whole case when `repo_id` is `None`.
@@ -243,6 +312,9 @@ impl EventDatabases {
     ) -> Result<Vec<EventRow>, String> {
         if query.columns.len() > MAX_COLUMNS {
             return Err(format!("Choose at most {MAX_COLUMNS} extra columns."));
+        }
+        if query.rules.len() > MAX_RULES {
+            return Err(format!("Use at most {MAX_RULES} rules."));
         }
         let fields = if query.columns.is_empty() {
             "''"
@@ -398,13 +470,9 @@ impl EventDatabases {
     }
 }
 
-/// Stops spreadsheet programs from running a log value as a formula.
-fn csv_cell(value: &str) -> std::borrow::Cow<'_, str> {
-    if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        format!("'{value}").into()
-    } else {
-        value.into()
-    }
+/// The path is part of the stamp: two case folders may hold the same case ID.
+fn stamp_of(events_path: &FsPath) -> String {
+    format!("{events_path:?} {:?}", sync::file_stamp(events_path))
 }
 
 fn pick_columns(fields: &str, columns: &[String]) -> Vec<String> {
@@ -496,7 +564,74 @@ fn conditions(query: &EventQuery, without: Option<&str>) -> (String, Vec<Value>)
             values.extend(chosen.iter().cloned().map(Value::Text));
         }
     }
+    let rules: Vec<String> = query
+        .rules
+        .iter()
+        .map(|rule| rule_condition(rule, &mut values))
+        .collect();
+    if !rules.is_empty() {
+        let joiner = if query.match_any { " OR " } else { " AND " };
+        parts.push(format!("({})", rules.join(joiner)));
+    }
     (parts.join(" AND "), values)
+}
+
+/// One rule as SQL. An event without the field counts as having an empty value there.
+fn rule_condition(rule: &EventRule, values: &mut Vec<Value>) -> String {
+    let any_field = rule.field.is_empty();
+    let subject = match rule.field.as_str() {
+        // Each value sits on its own line in `search`.
+        "" => "concat(chr(10), search, chr(10))",
+        "@type" => "lower(log_type)",
+        "@event" => "lower(event)",
+        "@actor" => "lower(actor)",
+        "@ip" => "lower(ip)",
+        "@summary" => "lower(summary)",
+        "@source" => "lower(source)",
+        "@file" => "lower(file)",
+        name => {
+            let pointer = format!("/{}", name.replace('~', "~0").replace('/', "~1"));
+            values.push(Value::Text(pointer));
+            "lower(coalesce(json_extract_string(fields, ?), ''))"
+        }
+    };
+    let text = rule.value.trim().to_lowercase();
+    let exact = matches!(
+        rule.operator,
+        RuleOperator::Equals | RuleOperator::NotEquals
+    );
+    let test = if exact && !any_field {
+        values.push(Value::Text(text));
+        format!("trim({subject}) = ?")
+    } else if exact {
+        values.push(Value::Text(format!("\n{text}\n")));
+        format!("contains({subject}, ?)")
+    } else if text.contains('*') {
+        values.push(Value::Text(wildcard_pattern(&text)));
+        format!("regexp_matches({subject}, ?)")
+    } else {
+        values.push(Value::Text(text));
+        format!("contains({subject}, ?)")
+    };
+    if matches!(
+        rule.operator,
+        RuleOperator::NotContains | RuleOperator::NotEquals
+    ) {
+        format!("NOT {test}")
+    } else {
+        test
+    }
+}
+
+/// `*` matches any text within one value. Everything else is literal.
+fn wildcard_pattern(text: &str) -> String {
+    text.chars()
+        .map(|character| match character {
+            '*' => "[^\\n]*".to_string(),
+            c if c.is_ascii_punctuation() => format!("\\{c}"),
+            c => c.to_string(),
+        })
+        .collect()
 }
 
 fn facet_columns(query: &EventQuery) -> [(&'static str, &'static str, &[String]); 5] {
@@ -895,6 +1030,83 @@ mod tests {
         };
         let csv = f.databases.export("c1", &f.root, &all).unwrap();
         assert_eq!(csv.iter().filter(|byte| **byte == b'\n').count(), 4);
+    }
+
+    #[test]
+    fn rules_keep_and_hide_events() {
+        let mut events = sample();
+        events[0]
+            .fields
+            .insert(Arc::from("a/b \"x\""), "Needle*One".into());
+        let f = fixture("rules", &events);
+        let ids = |match_any: bool, rules: &[(&str, RuleOperator, &str)]| -> Vec<u64> {
+            let query = EventQuery {
+                match_any,
+                oldest_first: true,
+                rules: rules
+                    .iter()
+                    .map(|(field, operator, value)| EventRule {
+                        field: field.to_string(),
+                        operator: *operator,
+                        value: value.to_string(),
+                    })
+                    .collect(),
+                ..Default::default()
+            };
+            let rows = f.databases.page("c1", &f.root, &query).unwrap();
+            let summary = f.databases.summary("c1", &f.root, &query).unwrap();
+            assert_eq!(summary.total as usize, rows.len());
+            rows.iter().map(|row| row.id).collect()
+        };
+        use RuleOperator::*;
+        assert_eq!(ids(false, &[("@actor", Equals, "ANA")]), [1, 3]);
+        assert_eq!(ids(false, &[("@actor", NotEquals, "ana")]), [2]);
+        assert_eq!(ids(false, &[("detail", Contains, "password")]), [1]);
+        assert_eq!(ids(false, &[("a/b \"x\"", Contains, "needle")]), [1]);
+        // Events without the field are kept by "is not" and "does not contain".
+        assert_eq!(ids(false, &[("a/b \"x\"", NotContains, "needle")]), [2, 3]);
+        assert_eq!(ids(false, &[("", Equals, "failed password")]), [1]);
+        assert!(ids(false, &[("", Equals, "password")]).is_empty());
+        assert_eq!(ids(false, &[("", Contains, "it's*fine")]), [2]);
+        assert_eq!(ids(false, &[("", Contains, "100% \"")]), [2]);
+        // A wildcard never runs from one value into the next.
+        assert!(ids(false, &[("", Contains, "signin.csv*password")]).is_empty());
+        let either = [("@actor", Equals, "sam"), ("detail", Contains, "no*time")];
+        assert_eq!(ids(true, &either), [2, 3]);
+        assert!(ids(false, &either).is_empty());
+    }
+
+    #[test]
+    fn a_tag_updates_the_open_copy_without_a_rebuild() {
+        let mut events = sample();
+        let f = fixture("retag", &events);
+        let tags = || {
+            let found = f.databases.event("c1", &f.root, "default", 1).unwrap();
+            found.unwrap()["attack_techniques"].clone()
+        };
+        assert_eq!(tags(), json!(["T1078"]));
+        let before = f.databases.stamp(&f.root, "default");
+        events[0].attack_techniques.push("T1110".into());
+        save_repository_events(&f.root, "default", &events).unwrap();
+        f.databases
+            .retag("c1", "default", &f.root, before.clone(), &events[0]);
+        let slot = f.databases.open.lock().unwrap()["c1/default"].clone();
+        assert_eq!(
+            slot.lock().unwrap().as_ref().map(|copy| copy.stamp.clone()),
+            f.databases.stamp(&f.root, "default")
+        );
+        assert_eq!(tags(), json!(["T1078", "T1110"]));
+
+        // A copy of another version is not patched: it is rebuilt from the file.
+        events.pop();
+        save_repository_events(&f.root, "default", &events).unwrap();
+        f.databases
+            .retag("c1", "default", &f.root, before, &events[0]);
+        let all = f
+            .databases
+            .summary("c1", &f.root, &EventQuery::default())
+            .unwrap();
+        assert_eq!(all.total, 2);
     }
 
     #[test]
