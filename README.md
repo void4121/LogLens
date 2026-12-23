@@ -42,9 +42,9 @@ Search every field, filter by user or IP address, or click a bar in the chart to
 
 ### Build the timeline
 
-Pinned events and your own entries appear in order. Add a note to say why each one matters.
+Pinned events and your own entries appear in order, in UTC, Eastern or your local time. Use **Why is this meaningful?** to explain why each one matters.
 
-![The timeline, with one entry open to show its details and notes](./docs/images/timeline.png)
+![The timeline, where each entry says what happened and why it matters](./docs/images/timeline.png)
 
 ### See how things connect
 
@@ -52,22 +52,26 @@ The graph shows which users, IP addresses, domains and files appear together, an
 
 ![The graph, with one stolen account linked to IP addresses, a web address and a file](./docs/images/graph.png)
 
+The built-in map outlines countries and states and shows where IP addresses are likely to be. It works offline once you add a [free location database](./docs/guide.md#the-graph-and-the-ip-map).
+
+![The map, with IP addresses marked in the Americas and Europe](./docs/images/map.png)
+
 ### Write the report
 
-Edit each section next to a live preview, then export to Word. You can use [your own template](./docs/guide.md#use-your-own-report-template).
+Choose **Fill in from case details** on the Overview tab to draft the write-up. Then edit each section next to a live preview and export to Word. You can use [your own template](./docs/guide.md#use-your-own-report-template).
 
 ![The report editor, with sections on the left and the preview on the right](./docs/images/report.png)
 
 ### And more
 
 - **Evidence:** store screenshots and files with the case. Each file gets a SHA-256 fingerprint, so you can check later that it hasn't changed.
-- **Threat intelligence:** look up indicators in VirusTotal, AbuseIPDB and AlienVault OTX with your own API keys.
+- **Threat intelligence:** look up indicators in VirusTotal, AbuseIPDB and AlienVault OTX with your own API keys. Results are saved with the case.
 - **Knowledge Base and IOC Registry:** keep procedures and known indicators for use in every case.
 - **Case handoff:** export a whole case as one `.zip` file for someone else to import.
 
 ## Which logs it reads
 
-LogLens reads **CSV, JSON, JSONL, XML and Windows EVTX** files. It recognizes these exports and knows where their details are:
+LogLens reads **CSV, JSON, JSONL, XML, Windows EVTX and plain text** files. It recognizes these exports and knows where their details are:
 
 | Product | Are its times clear? |
 |---|---|
@@ -77,7 +81,7 @@ LogLens reads **CSV, JSON, JSONL, XML and Windows EVTX** files. It recognizes th
 | Google Admin console | Only if the export states a time zone |
 | Check Point Harmony | Only if the export states a time zone |
 
-Other logs work too. When a time zone isn't clear, LogLens marks the event instead of guessing, and you can [set the zone yourself](./docs/guide.md#time-zones).
+Other logs work too. When a time zone isn't clear, LogLens marks the event instead of guessing, and you can [set the zone yourself](./docs/guide.md#time-zones). [Log formats and time](./docs/log-formats.md) has the details for each source.
 
 EVTX files can only be opened on Windows.
 
@@ -85,7 +89,7 @@ EVTX files can only be opened on Windows.
 
 - LogLens accepts connections only from your own computer.
 - Cases are ordinary files. On Windows they are in `%APPDATA%\LogLens\Cases`, and you can choose another folder.
-- Your logs are never uploaded. LogLens goes online only for lookups that you start, which send the indicators you choose, and for the map background, which sends none.
+- Your logs are never uploaded. LogLens goes online only for lookups that you start, which send the indicators you choose, and for the optional detailed map, which sends none.
 - API keys for lookups are encrypted for your Windows account. Saving them works only on Windows.
 
 There are no logins, so anyone who can open the case folder can read the cases. Protect that folder as you would any other sensitive data.

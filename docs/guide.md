@@ -20,13 +20,13 @@ A case is either an **Incident** or an **Investigation**. The playbook you pick 
 
 To change the playbooks, open **Workspace → Playbooks**. You can edit, export and import them, or restore the built-in ones.
 
-On the **Overview** tab, the response write-up has three modes:
+On the **Overview** tab, **Fill in from case details** drafts the response write-up from what you have entered. It never changes text that is already there. The write-up has three modes:
 
-- **Assisted** offers suggestions from the playbook. Replace the parts in `[brackets]`.
+- **Assisted** offers suggestions for that type of incident. Replace the parts in `[brackets]`.
 - **Manual** gives you plain text boxes.
 - **Copilot** prepares a prompt that you copy into Microsoft Copilot yourself. You can then import its draft and review it. LogLens sends nothing.
 
-**Notes**, at the end of the tabs, opens a journal that you can use from any tab.
+The notes icon at the end of the tabs opens a journal that you can use from any tab.
 
 ## Work with logs
 
@@ -47,7 +47,7 @@ New files go into **New log set**. To keep unrelated logs apart, choose **Manage
 
 ## Time zones
 
-LogLens shows times in UTC. Click the clock at the top to switch to your local time. Reports always use UTC.
+LogLens shows times in UTC. To switch to Eastern or your local time, click the clock at the top or use **Show times in** on the Timeline tab. Reports always use UTC.
 
 Each event has a field called `LogLens time zone` that says how its zone is known. You can filter by it or show it as a column.
 
@@ -72,7 +72,7 @@ A time that states its own zone is always exact. When the zone is unknown, LogLe
 
 ## Import other kinds of logs
 
-If LogLens doesn't know a product, JSON or JSONL is usually easiest. Use one object per event, with a time, a user, an event name and an IP address:
+Plain text logs work if they have one event per line. For anything else that LogLens doesn't know, JSON or JSONL is usually easiest. [Log formats and time](./log-formats.md) says more about each source. Use one object per event, with a time, a user, an event name and an IP address:
 
 ```json
 {
@@ -97,7 +97,7 @@ All original fields are kept. If the log type is wrong, choose it yourself durin
 
 ## Indicators and lookups
 
-Add indicators on the **IOCs** tab, or from an event's details. **Seen in other cases** shows where else they turned up.
+Add indicators on the **IOCs** tab, or from an event's details. A panel beside the list sums up every indicator by type, ready to copy. The note you write on an indicator also appears in the full Word report. **Seen in other cases** shows where else they turned up.
 
 You can also save any value in an event as an **entity**. It appears in the graph, and you can turn it into an indicator later.
 
@@ -105,7 +105,8 @@ To look indicators up, add your API keys under **Workspace → API keys**. LogLe
 
 - Lookups run only when you start them, and only the indicators you choose are sent.
 - Private IP addresses are skipped.
-- Results are temporary. They are not saved in the case or the report.
+- Results are saved with the case and show when they were looked up, so nobody has to run them again. Choose **Look up again** for a fresh result.
+- Failed lookups are not saved, and results are not added to reports.
 - Check each provider's terms before you send anything sensitive.
 
 The **IOC Registry** (the fingerprint icon at the top) keeps indicators across cases, with a classification, confidence, tags and notes.
@@ -114,10 +115,13 @@ The **IOC Registry** (the fingerprint icon at the top) keeps indicators across c
 
 The **Graph** tab has six views: the entity network, one entity and its neighbors, a timeline, a table of what appears together, traffic from source to destination, and IP locations. **Capture graph for report** saves the current view as evidence for the Word report.
 
-The **IP locations** view takes two setup steps, both free to start:
+The **IP locations** view has a built-in map that needs no key or internet connection. It outlines every country, and the states or provinces of the United States, Canada, Brazil, Australia, China, India, Indonesia, Russia and South Africa. Dashed lines are disputed borders.
 
-1. **City estimates.** Create a [MaxMind account](https://www.maxmind.com/en/geolite2/signup), download the GeoLite2 City database and extract the `.mmdb` file. Install it under **Workspace → API keys → Offline IP city estimates**. Lookups then happen on your computer, and no IP addresses are sent anywhere. Install a newer copy from time to time, and follow MaxMind's license.
-2. **The map background.** Create a [CARTO basemap key](https://carto.com/basemaps/apikey/) and save it on the same page. The map needs it to show any points. CARTO sees your connection and the area you view, but not the IP addresses in your case. Check that its current terms cover your use.
+**To show city estimates,** create a free [MaxMind account](https://www.maxmind.com/en/geolite2/signup), download the GeoLite2 City database and extract the `.mmdb` file. Install it under **Workspace → API keys → Offline IP city estimates**. Lookups then happen on your computer, and no IP addresses are sent anywhere. Install a newer copy from time to time, and follow MaxMind's license.
+
+**To add a detailed background,** create a [CARTO basemap key](https://carto.com/basemaps/apikey/) and save it under **Workspace → API keys**. CARTO sees your connection and the area you view, but not the IP addresses in your case. In December 2026, its free tier covered up to 5 million map requests a month for non-commercial use, or 1 million for a business. Check the current terms.
+
+A hollow dot means that only the country is known, so it sits in the middle of that country.
 
 Locations are estimates. They often show an internet provider, a hosting company or a VPN, not the person.
 
@@ -140,7 +144,8 @@ The NYSED and DHSES reports are off by default. Turn them on under **Workspace �
 | What | Where on Windows |
 |---|---|
 | Cases, logs and evidence | `%APPDATA%\LogLens\Cases`, or the folder you choose |
-| Playbooks, API keys, GeoLite2 database, report template | `%APPDATA%\LogLens`, the settings folder |
+| API keys, GeoLite2 database, report template | `%APPDATA%\LogLens`, the settings folder |
+| Playbooks | The settings folder, or a shared folder you choose |
 | Theme, layout, columns and map key | Your browser |
 
 On Linux, LogLens uses a folder named `data` inside the folder you start it from.
@@ -165,9 +170,9 @@ Several people can use one shared folder, either a network share or one that a s
 
 **Know the limit:** LogLens can only combine changes that have finished syncing. If two PCs save the same case before that, the sync service keeps a second file, such as `case-PC2.json`, and the dashboard marks the case **Sync conflict**. Compare the two files before you delete either.
 
-Everyone must use version 0.1.0 or later. Copies built before that overwrite each other's changes.
+Update everyone together. An older version still opens the same cases, but saving one with it drops newer details such as saved lookups.
 
-The Knowledge Base can be shared too, under **Workspace → Data folder**. Playbooks, the IOC Registry and API keys stay on each PC.
+The Knowledge Base and playbooks can be shared too, under **Workspace → Data folder**. When two people change playbooks, their changes are combined. The IOC Registry and API keys stay on each PC.
 
 ## Hand a case to someone else
 
