@@ -16,6 +16,8 @@ export interface EventRow {
   event: string;
   ip: string;
   summary: string;
+  /** Values of the requested columns, in the same order. */
+  extra: string[];
 }
 
 export const FACETS = ["types", "sources", "events", "actors", "ips"] as const;
@@ -47,21 +49,28 @@ export type Filters = Record<FacetName, string[]> & {
   oldest_first: boolean;
 };
 
+export type RowQuery = Filters & { columns: string[] };
+
 export const NO_FILTERS: Filters = {
   q: "", from: null, to: null, oldest_first: false,
   types: [], sources: [], events: [], actors: [], ips: [],
 };
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function send(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(`/api${path}`, init);
   if (!response.ok) {
     throw new Error((await response.text()) || (response.status === 404 ? "This case or log set no longer exists." : `Request failed (${response.status}).`));
   }
-  return response.json() as Promise<T>;
+  return response;
 }
 
-const post = <T>(path: string, body: unknown, signal?: AbortSignal) =>
-  request<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+const request = async <T>(path: string, init?: RequestInit) => (await send(path, init)).json() as Promise<T>;
+
+const json = (body: unknown): RequestInit => ({
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+
+const post = <T>(path: string, body: unknown, signal?: AbortSignal) => request<T>(path, { ...json(body), signal });
 
 const caseUrl = (caseId: string) => `/cases/${encodeURIComponent(caseId)}`;
 
@@ -73,8 +82,14 @@ export const getLogSets = async (caseId: string) =>
 export const getSummary = (caseId: string, repo: string, filters: Filters, signal: AbortSignal) =>
   post<EventSummary>(`${caseUrl(caseId)}/events/summary`, { ...filters, repo }, signal);
 
-export const getPage = (caseId: string, repo: string, filters: Filters, offset: number, limit: number, signal: AbortSignal) =>
-  post<EventRow[]>(`${caseUrl(caseId)}/events/page`, { ...filters, repo, offset, limit }, signal);
+export const getPage = (caseId: string, repo: string, query: RowQuery, offset: number, limit: number, signal: AbortSignal) =>
+  post<EventRow[]>(`${caseUrl(caseId)}/events/page`, { ...query, repo, offset, limit }, signal);
 
 export const getEvent = (caseId: string, repo: string, id: number) =>
   request<EventDetails | null>(`${caseUrl(caseId)}/events/${id}?repo=${encodeURIComponent(repo)}`);
+
+export const getFieldNames = (caseId: string, repo: string) =>
+  request<{ value: string; count: number }[]>(`${caseUrl(caseId)}/events/fields?repo=${encodeURIComponent(repo)}`);
+
+export const getCsv = async (caseId: string, repo: string, query: RowQuery) =>
+  (await send(`${caseUrl(caseId)}/events/export`, json({ ...query, repo }))).blob();

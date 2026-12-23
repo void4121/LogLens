@@ -1,10 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
-import { FACETS, NO_FILTERS, getSummary, type EventRow, type EventSummary, type FacetName, type Filters } from "./api";
+import { FACETS, NO_FILTERS, getCsv, getPage, getSummary, type EventRow, type EventSummary, type FacetName, type Filters } from "./api";
+import ColumnPicker from "./ColumnPicker";
 import EventDetail from "./EventDetail";
 import EventTable from "./EventTable";
 import FacetPanel from "./FacetPanel";
 import TimeChart from "./TimeChart";
 import { formatTime } from "./time";
+import { getPins, pinEvents, unpinEvent } from "./timeline";
+
+/** Larger sets are better narrowed first: a timeline is meant to be read. */
+const PIN_ALL_LIMIT = 200;
+const COLUMNS_KEY = "ll-next-columns";
+
+function savedColumns(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter(name => typeof name === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 /** Searches and browses one log set. */
 export default function LogView({ caseId, repo }: { caseId: string; repo: string }) {
@@ -14,6 +29,10 @@ export default function LogView({ caseId, repo }: { caseId: string; repo: string
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const [selected, setSelected] = useState<EventRow | null>(null);
+  const [columns, setColumns] = useState(savedColumns);
+  const [pins, setPins] = useState(new Map<number, string>());
+  const [working, setWorking] = useState(false);
+  const query = useMemo(() => ({ ...filters, columns }), [filters, columns]);
 
   const change = (part: Partial<Filters>) => setFilters(current => ({ ...current, ...part }));
 
@@ -37,11 +56,59 @@ export default function LogView({ caseId, repo }: { caseId: string; repo: string
     return () => controller.abort();
   }, [caseId, repo, countKey]);
 
+  useEffect(() => {
+    // Read again on return to this tab, because the timeline may have changed in the case.
+    const load = () => { getPins(caseId).then(setPins).catch((reason: Error) => setError(reason.message)); };
+    load();
+    addEventListener("focus", load);
+    return () => removeEventListener("focus", load);
+  }, [caseId]);
+
+  const run = async (work: () => Promise<void>) => {
+    setWorking(true);
+    setError("");
+    try {
+      await work();
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setWorking(false);
+    }
+  };
+  const togglePin = (event: EventRow) => {
+    if (pins.get(event.id) && !confirm("Remove this event and its note from the timeline?")) return;
+    void run(async () => setPins(pins.has(event.id) ? await unpinEvent(caseId, event.id) : await pinEvents(caseId, repo, [event])));
+  };
+  const pinAll = () => {
+    if (!summary || !confirm(`Pin all ${summary.total} matching events to the case timeline?`)) return;
+    void run(async () => {
+      const events = await getPage(caseId, repo, query, 0, PIN_ALL_LIMIT, new AbortController().signal);
+      setPins(await pinEvents(caseId, repo, events));
+    });
+  };
+  const exportCsv = () => run(async () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await getCsv(caseId, repo, query));
+    link.download = "events.csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  });
+  const changeColumns = (names: string[]) => {
+    setColumns(names);
+    try {
+      localStorage.setItem(COLUMNS_KEY, JSON.stringify(names));
+    } catch {
+      // Storage is blocked: the choice lasts until the page closes.
+    }
+  };
+
   const toggle = (name: FacetName, value: string) => {
     const chosen = filters[name];
     change({ [name]: chosen.includes(value) ? chosen.filter(item => item !== value) : [...chosen, value] });
   };
   const filtered = countKey !== JSON.stringify(NO_FILTERS);
+
+  const button = "rounded-md border border-line bg-raised px-3 py-1.5 hover:border-accent disabled:opacity-40";
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -53,15 +120,20 @@ export default function LogView({ caseId, repo }: { caseId: string; repo: string
             placeholder="Search every field" aria-label="Search every field"
             className="min-w-56 flex-1 rounded-md border border-line bg-raised px-3 py-1.5"
           />
-          <button type="button" onClick={() => change({ oldest_first: !filters.oldest_first })} className="rounded-md border border-line bg-raised px-3 py-1.5 hover:border-accent">
+          <button type="button" onClick={() => change({ oldest_first: !filters.oldest_first })} className={button}>
             {filters.oldest_first ? "Oldest first" : "Newest first"}
           </button>
-          <button type="button" disabled={!filtered && !text} onClick={() => { setText(""); setFilters({ ...NO_FILTERS, oldest_first: filters.oldest_first }); }} className="rounded-md border border-line bg-raised px-3 py-1.5 hover:border-accent disabled:opacity-40">
+          <button type="button" disabled={!filtered && !text} onClick={() => { setText(""); setFilters({ ...NO_FILTERS, oldest_first: filters.oldest_first }); }} className={button}>
             Clear filters
           </button>
+          <ColumnPicker caseId={caseId} repo={repo} columns={columns} onChange={changeColumns} />
+          <button type="button" disabled={working || !summary?.total} onClick={exportCsv} className={button}>Export CSV</button>
+          {filtered && !busy && summary !== null && summary.total > 0 && summary.total <= PIN_ALL_LIMIT && (
+            <button type="button" disabled={working} onClick={pinAll} className={button}>Pin all {summary.total}</button>
+          )}
           <span role="status" className="w-full text-muted sm:w-auto">
             {summary ? `${summary.total.toLocaleString()} events${summary.undated ? `, ${summary.undated.toLocaleString()} without a time` : ""}` : ""}
-            {busy ? " · Loading…" : ""}
+            {busy ? " · Loading…" : working ? " · Working…" : ""}
           </span>
         </div>
         {error && <p role="alert" className="border-b border-line px-4 py-2 text-danger">{error}</p>}
@@ -77,10 +149,10 @@ export default function LogView({ caseId, repo }: { caseId: string; repo: string
           <TimeChart bars={summary.bars} width={summary.bar_ms} onSelect={(from, to) => change({ from, to })} />
         )}
         {summary && (
-          <EventTable caseId={caseId} repo={repo} filters={filters} total={summary.total} selectedId={selected?.id ?? null} onSelect={setSelected} onError={setError} />
+          <EventTable caseId={caseId} repo={repo} query={query} pins={pins} total={summary.total} selectedId={selected?.id ?? null} onSelect={setSelected} onError={setError} />
         )}
       </main>
-      {selected && <EventDetail caseId={caseId} repo={repo} event={selected} onClose={() => setSelected(null)} />}
+      {selected && <EventDetail caseId={caseId} repo={repo} event={selected} pinned={pins.has(selected.id)} busy={working} onPin={() => togglePin(selected)} onClose={() => setSelected(null)} />}
     </div>
   );
 }

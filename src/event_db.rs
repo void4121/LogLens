@@ -7,11 +7,12 @@ use duckdb::{params, params_from_iter, types::Value, Connection};
 use std::path::Path as FsPath;
 
 /// Bump when the table layout changes, so that older copies are rebuilt.
-const LAYOUT: i64 = 1;
+const LAYOUT: i64 = 2;
 const FACET_LIMIT: usize = 12;
 const CHART_BARS: i64 = 80;
 /// Log sets kept open at once. Reopening a copy is quick, and each open one uses memory.
 const OPEN_COPIES: usize = 4;
+const MAX_COLUMNS: usize = 40;
 
 const SCHEMA: &str = "
 CREATE TABLE source (layout BIGINT, stamp VARCHAR);
@@ -21,7 +22,8 @@ CREATE TABLE events (
   fields VARCHAR,      -- every original field, as JSON
   techniques VARCHAR,  -- analyst tags, as a JSON list
   search VARCHAR       -- lowercase text that the search box looks through
-);";
+);
+CREATE TABLE field_names (name VARCHAR, uses UBIGINT);";
 
 /// Open copies, by case and log set. Each has its own lock, so one slow import does not block other cases.
 #[derive(Default)]
@@ -55,6 +57,9 @@ pub(crate) struct EventQuery {
     pub(crate) events: Vec<String>,
     #[serde(default)]
     pub(crate) oldest_first: bool,
+    /// Imported fields to show as extra columns.
+    #[serde(default)]
+    pub(crate) columns: Vec<String>,
     #[serde(default)]
     pub(crate) offset: usize,
     pub(crate) limit: Option<usize>,
@@ -71,6 +76,8 @@ pub(crate) struct EventRow {
     pub(crate) event: String,
     pub(crate) ip: String,
     pub(crate) summary: String,
+    /// Values of the requested `columns`, in the same order.
+    pub(crate) extra: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -219,12 +226,34 @@ impl EventDatabases {
         case_folder: &FsPath,
         query: &EventQuery,
     ) -> Result<Vec<EventRow>, String> {
+        self.rows(
+            case_id,
+            case_folder,
+            query,
+            query.limit.unwrap_or(200).min(2000),
+        )
+    }
+
+    fn rows(
+        &self,
+        case_id: &str,
+        case_folder: &FsPath,
+        query: &EventQuery,
+        limit: usize,
+    ) -> Result<Vec<EventRow>, String> {
+        if query.columns.len() > MAX_COLUMNS {
+            return Err(format!("Choose at most {MAX_COLUMNS} extra columns."));
+        }
+        let fields = if query.columns.is_empty() {
+            "''"
+        } else {
+            "fields"
+        };
         let (condition, values) = conditions(query, None);
         let direction = if query.oldest_first { "ASC" } else { "DESC" };
         let sql = format!(
-            "SELECT id, ts, log_type, source, file, actor, event, ip, summary FROM events
-             WHERE {condition} ORDER BY ts {direction} NULLS LAST, id {direction} LIMIT {} OFFSET {}",
-            query.limit.unwrap_or(200).min(2000),
+            "SELECT id, ts, log_type, source, file, actor, event, ip, summary, {fields} FROM events
+             WHERE {condition} ORDER BY ts {direction} NULLS LAST, id {direction} LIMIT {limit} OFFSET {}",
             query.offset
         );
         self.with_copy(case_id, repo(query), case_folder, |connection| {
@@ -240,6 +269,73 @@ impl EventDatabases {
                     event: row.get(6)?,
                     ip: row.get(7)?,
                     summary: row.get(8)?,
+                    extra: pick_columns(&row.get::<_, String>(9)?, &query.columns),
+                })
+            })?;
+            rows.collect()
+        })
+    }
+
+    /// Every matching event as CSV, with the same columns and order as the page.
+    pub(crate) fn export(
+        &self,
+        case_id: &str,
+        case_folder: &FsPath,
+        query: &EventQuery,
+    ) -> Result<Vec<u8>, String> {
+        let rows = self.rows(case_id, case_folder, query, i64::MAX as usize)?;
+        let mut csv = csv::Writer::from_writer(vec![]);
+        let names = [
+            "time_utc", "log_type", "source", "file", "actor", "event", "ip", "summary",
+        ];
+        let header = names
+            .into_iter()
+            .chain(query.columns.iter().map(String::as_str));
+        let failed = |error: csv::Error| format!("Could not write the CSV file: {error}");
+        csv.write_record(header.map(|name| csv_cell(name).into_owned()))
+            .map_err(failed)?;
+        for row in rows {
+            let time = row
+                .ts
+                .and_then(chrono::DateTime::from_timestamp_millis)
+                .map(|time| time.format("%Y-%m-%d %H:%M:%S%.3f").to_string())
+                .unwrap_or_default();
+            let cells = [
+                &time,
+                &row.log_type,
+                &row.source,
+                &row.file,
+                &row.actor,
+                &row.event,
+                &row.ip,
+                &row.summary,
+            ];
+            csv.write_record(
+                cells
+                    .into_iter()
+                    .chain(&row.extra)
+                    .map(|cell| csv_cell(cell).into_owned()),
+            )
+            .map_err(failed)?;
+        }
+        csv.into_inner()
+            .map_err(|error| format!("Could not write the CSV file: {error}"))
+    }
+
+    /// Imported field names, most used first.
+    pub(crate) fn field_names(
+        &self,
+        case_id: &str,
+        case_folder: &FsPath,
+        repo_id: &str,
+    ) -> Result<Vec<FacetValue>, String> {
+        self.with_copy(case_id, repo_id, case_folder, |connection| {
+            let mut statement = connection
+                .prepare("SELECT name, uses FROM field_names ORDER BY uses DESC, name")?;
+            let rows = statement.query_map([], |row| {
+                Ok(FacetValue {
+                    value: row.get(0)?,
+                    count: row.get(1)?,
                 })
             })?;
             rows.collect()
@@ -302,6 +398,26 @@ impl EventDatabases {
     }
 }
 
+/// Stops spreadsheet programs from running a log value as a formula.
+fn csv_cell(value: &str) -> std::borrow::Cow<'_, str> {
+    if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{value}").into()
+    } else {
+        value.into()
+    }
+}
+
+fn pick_columns(fields: &str, columns: &[String]) -> Vec<String> {
+    if columns.is_empty() {
+        return vec![];
+    }
+    let mut fields: HashMap<String, String> = serde_json::from_str(fields).unwrap_or_default();
+    columns
+        .iter()
+        .map(|name| fields.remove(name).unwrap_or_default())
+        .collect()
+}
+
 fn repo(query: &EventQuery) -> &str {
     query.repo.as_deref().unwrap_or("default")
 }
@@ -338,6 +454,17 @@ fn fill(connection: &mut Connection, events: &[Event], stamp: &str) -> duckdb::R
             ])?;
         }
         rows.flush()?;
+    }
+    {
+        let mut uses: BTreeMap<&str, u64> = BTreeMap::new();
+        for name in events.iter().flat_map(|event| event.fields.keys()) {
+            *uses.entry(name.as_ref()).or_default() += 1;
+        }
+        let mut names = transaction.appender("field_names")?;
+        for (name, count) in uses {
+            names.append_row(params![name, count])?;
+        }
+        names.flush()?;
     }
     // Written last, inside the same transaction, so a half-built copy is never trusted.
     transaction.execute("INSERT INTO source VALUES (?, ?)", params![LAYOUT, stamp])?;
@@ -453,11 +580,24 @@ fn summarize(connection: &Connection, query: &EventQuery) -> duckdb::Result<Even
 // ---------- endpoints for the new log view ----------
 
 /// Runs a database read off the async threads, after checking the case and log set exist.
-async fn read_events<T: Serialize + Send + 'static>(
+async fn read_events<T: Serialize + 'static>(
     app: Shared,
     id: String,
     repo_id: String,
     read: impl FnOnce(&App, &str, &FsPath) -> Result<T, String> + Send + 'static,
+) -> Response {
+    read_events_as(app, id, repo_id, read, |result| {
+        Json(result).into_response()
+    })
+    .await
+}
+
+async fn read_events_as<T: 'static>(
+    app: Shared,
+    id: String,
+    repo_id: String,
+    read: impl FnOnce(&App, &str, &FsPath) -> Result<T, String> + Send + 'static,
+    respond: impl FnOnce(T) -> Response + Send + 'static,
 ) -> Response {
     let work = tokio::task::spawn_blocking(move || {
         if let Some(error) = refresh_case(&app, &id) {
@@ -473,7 +613,7 @@ async fn read_events<T: Serialize + Send + 'static>(
             }
         };
         match read(&app, &id, &folder) {
-            Ok(result) => Json(result).into_response(),
+            Ok(result) => respond(result),
             Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
         }
     });
@@ -502,6 +642,35 @@ pub(crate) async fn events_summary(
     read_events(app, id, repo_id, move |app, id, folder| {
         app.event_databases.summary(id, folder, &query)
     })
+    .await
+}
+
+pub(crate) async fn event_fields(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    Query(selection): Query<RepoSelection>,
+) -> Response {
+    let repo_id = selection.repo.unwrap_or_else(|| "default".into());
+    let wanted = repo_id.clone();
+    read_events(app, id, repo_id, move |app, id, folder| {
+        app.event_databases.field_names(id, folder, &wanted)
+    })
+    .await
+}
+
+pub(crate) async fn events_export(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    Json(query): Json<EventQuery>,
+) -> Response {
+    let repo_id = repo(&query).to_string();
+    read_events_as(
+        app,
+        id,
+        repo_id,
+        move |app, id, folder| app.event_databases.export(id, folder, &query),
+        |csv| ([(header::CONTENT_TYPE, "text/csv; charset=utf-8")], csv).into_response(),
+    )
     .await
 }
 
@@ -698,6 +867,34 @@ mod tests {
             );
             assert!(f.databases.open.lock().unwrap().len() <= OPEN_COPIES);
         }
+    }
+
+    #[test]
+    fn extra_columns_appear_in_pages_and_exports() {
+        let f = fixture("columns", &sample());
+        let names = f.databases.field_names("c1", &f.root, "default").unwrap();
+        assert_eq!((names[0].value.as_str(), names[0].count), ("detail", 3));
+        let query = EventQuery {
+            q: "it's".into(),
+            columns: vec!["missing".into(), "detail".into()],
+            limit: Some(1),
+            ..Default::default()
+        };
+        let rows = f.databases.page("c1", &f.root, &query).unwrap();
+        assert_eq!(rows[0].extra, ["", "it's 100% \"fine\""]);
+        let csv = String::from_utf8(f.databases.export("c1", &f.root, &query).unwrap()).unwrap();
+        assert_eq!(
+            csv,
+            "time_utc,log_type,source,file,actor,event,ip,summary,missing,detail\n\
+             1970-01-02 01:00:00.000,login,identity,signin.csv,sam,SignIn,203.0.113.7,,,\"it's 100% \"\"fine\"\"\"\n"
+        );
+        // The page limit does not apply to exports.
+        let all = EventQuery {
+            limit: Some(1),
+            ..Default::default()
+        };
+        let csv = f.databases.export("c1", &f.root, &all).unwrap();
+        assert_eq!(csv.iter().filter(|byte| **byte == b'\n').count(), 4);
     }
 
     #[test]

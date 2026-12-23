@@ -2,8 +2,18 @@ import { useEffect, useState } from "react";
 import { getEvent, type EventDetails, type EventRow } from "./api";
 import { formatTime, zone } from "./time";
 
+interface Props {
+  caseId: string;
+  repo: string;
+  event: EventRow;
+  pinned: boolean;
+  busy: boolean;
+  onPin: () => void;
+  onClose: () => void;
+}
+
 /** Every original field of the chosen event. */
-export default function EventDetail({ caseId, repo, event, onClose }: { caseId: string; repo: string; event: EventRow; onClose: () => void }) {
+export default function EventDetail({ caseId, repo, event, pinned, busy, onPin, onClose }: Props) {
   const [details, setDetails] = useState<EventDetails | null>(null);
   const [error, setError] = useState("");
 
@@ -24,6 +34,9 @@ export default function EventDetail({ caseId, repo, event, onClose }: { caseId: 
       </div>
       <p className="mt-1 tabular-nums text-muted">{formatTime(event.ts)} {zone}</p>
       <p className="text-muted wrap-anywhere">{event.source}{event.file !== event.source && ` · ${event.file}`}</p>
+      <button type="button" disabled={busy} onClick={onPin} className="mt-3 rounded-md border border-line bg-raised px-3 py-1.5 hover:border-accent disabled:opacity-40">
+        {pinned ? "Remove from timeline" : "Pin to timeline"}
+      </button>
       {error && <p role="alert" className="mt-3 text-danger">{error}</p>}
       {details?.id === event.id && (
         <>
