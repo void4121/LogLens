@@ -4,6 +4,13 @@ import { addEntity, addIoc, hasEntity, hasIoc, type CaseFile } from "./caseFile"
 import { formatTime, zone } from "./time";
 
 const TECHNIQUE = /^T\d{4}(\.\d{3})?$/i;
+/** The Windows event ID, from a field such as `EventID` or from the event name of a Windows log. */
+function windowsEventId(event: EventRow, fields: Record<string, string>): string | null {
+  const field = Object.entries(fields).find(([name, value]) => name.toLowerCase().replace(/[^a-z0-9]/g, "").endsWith("eventid") && value.trim());
+  const id = (field ? field[1] : event.log_type.toLowerCase().includes("windows") ? event.event : "").trim();
+  return /^\d+$/.test(id) ? id : null;
+}
+
 const action = "rounded border border-line bg-raised px-2 py-1 hover:border-accent disabled:opacity-40";
 
 interface Props {
@@ -42,6 +49,7 @@ export default function EventDetail({ caseId, repo, event, caseFile, pinned, bus
       setError((reason as Error).message);
     }
   };
+  const windowsId = details?.id === event.id ? windowsEventId(event, details.fields) : null;
   const indicators = [["ip", event.ip, "IP"], ["user", event.actor, "actor"]] as const;
 
   return (
@@ -52,6 +60,11 @@ export default function EventDetail({ caseId, repo, event, caseFile, pinned, bus
       </div>
       <p className="mt-1 tabular-nums text-muted">{formatTime(event.ts)} {zone}</p>
       <p className="text-muted wrap-anywhere">{event.source}{event.file !== event.source && ` · ${event.file}`}</p>
+      {windowsId && (
+        <a href={`https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-${windowsId}`} target="_blank" rel="noopener" className="text-accent hover:underline">
+          Windows event {windowsId} on Microsoft Learn
+        </a>
+      )}
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={onPin} className={action}>{pinned ? "Remove from timeline" : "Pin to timeline"}</button>
         {indicators.filter(([, value]) => value.trim()).map(([kind, value, name]) => {

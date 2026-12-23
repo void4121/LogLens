@@ -56,7 +56,7 @@ export default function EventTable({ caseId, repo, query, pins, total, selectedI
 
   const template = { gridTemplateColumns: `${WIDTHS} ${`${EXTRA_WIDTH}px `.repeat(query.columns.length)}` };
 
-  if (!total) return <p className="p-10 text-center text-muted">No events match. Clear a filter, or import logs from the case.</p>;
+  if (!total) return <p className="p-10 text-center text-muted">No events match. Clear a filter, or use Import to add logs.</p>;
 
   const open = (index: number) => {
     const row = rows?.get(Math.floor(index / PAGE))?.[index % PAGE];
