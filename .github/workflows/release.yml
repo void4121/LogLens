@@ -7,7 +7,8 @@ on:
     branches: [main]
     paths: [".github/workflows/release.yml", "Cargo.toml", "docs/release-notes.md"]
   pull_request:
-    paths: [".github/workflows/release.yml", "build.rs", "Cargo.toml"]
+    # Anything that changes the program, so that each pull request has a download to try.
+    paths: [".github/workflows/release.yml", "build.rs", "Cargo.toml", "Cargo.lock", "src/**", "static/**", "assets/**", "web/dist/**"]
   workflow_dispatch:
 
 permissions:
@@ -60,15 +61,38 @@ jobs:
         shell: bash
     env:
       RUSTFLAGS: ${{ matrix.rustflags }}
+      # The registry includes the DuckDB source: unpacking it again would look like a change to it.
+      COMPILED: |
+        ~/.cargo/registry
+        target/release/.fingerprint
+        target/release/build
+        target/release/deps
     steps:
       - uses: actions/checkout@v7
       - name: Install Linux libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwayland-dev pkg-config
+      - name: Find the compiler version
+        id: rust
+        run: echo "version=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      # Compiling DuckDB takes most of an hour, and it only changes with its version or the compiler's.
+      - name: Restore compiled dependencies
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.COMPILED }}
+          key: compiled-${{ matrix.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: compiled-${{ matrix.os }}-${{ steps.rust.outputs.version }}-
       - name: Test
         run: cargo test --release --locked
       - name: Build
         run: cargo build --release --locked
+      - name: Save compiled dependencies
+        if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.COMPILED }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Start the program and check it answers
         run: |
           export LOGLENS_DATA="$RUNNER_TEMP/loglens" LOGLENS_PORT=8799
