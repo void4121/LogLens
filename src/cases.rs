@@ -235,21 +235,34 @@ pub(crate) async fn report_docx(State(app): State<Shared>, Path(id): Path<String
     if let Some(error) = refresh_case(&app, &id) {
         return error;
     }
-    let g = app.cases.read().unwrap();
-    let Some(d) = g.get(&id) else {
+    // Evidence is hashed for the report, so the case list is released first.
+    let found = {
+        let cases = app.cases.read().unwrap();
+        cases
+            .get(&id)
+            .map(|data| (data.case.clone(), data.folder.join("evidence")))
+    };
+    let Some((case, evidence_dir)) = found else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let tpl = fs::read(app.settings_dir.join("ir_template.docx"))
         .unwrap_or_else(|_| include_bytes!("../assets/ir_template.docx").to_vec());
-    match report::build(&d.case, &tpl, &d.folder.join("evidence")) {
+    let built = tokio::task::spawn_blocking(move || {
+        let built = report::build(&case, &tpl, &evidence_dir);
+        (case, built)
+    })
+    .await;
+    let Ok((case, built)) = built else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    match built {
         Ok(bytes) => {
-            let base = d
-                .case
+            let base = case
                 .fields
                 .get("snow")
                 .filter(|s| !s.trim().is_empty())
                 .cloned()
-                .unwrap_or_else(|| d.case.title.clone());
+                .unwrap_or_else(|| case.title.clone());
             let safe: String = base
                 .chars()
                 .map(|c| {

@@ -6,6 +6,7 @@ mod filters;
 mod geolocation;
 mod graph;
 mod guard;
+mod integrity;
 mod intel;
 mod library;
 mod log_sets;
@@ -192,6 +193,7 @@ async fn main() {
             get(ev_get).delete(ev_del).patch(ev_patch),
         )
         .route("/api/cases/:id/evidence/:eid/preview", get(ev_preview))
+        .route("/api/cases/:id/evidence/:eid/check", get(ev_check))
         .route("/api/cases/:id/related", get(related))
         .route("/api/cases/:id/graph", get(graph))
         .route("/api/search", get(search))
