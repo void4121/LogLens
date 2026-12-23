@@ -90,6 +90,30 @@ function landRings(svg){
 /* Who supplied the facts in a row of the location table. */
 const providerNames=(results,local)=>[...new Set([...results.map(result=>result.provider),...(local?["GeoLite2 City (local)"]:[])])].filter(Boolean).join(", ");
 
+/* ---------- playbooks ---------- */
+/* Moves one item of a list, in place. Returns false when there is nowhere to move it. */
+function moveItem(list,from,to){
+ if(from===to||from<0||to<0||from>=list.length||to>=list.length)return false;
+ list.splice(to,0,...list.splice(from,1));return true
+}
+/* What the playbook editor works on. Nothing here is shared with the saved playbook, so a cancelled edit leaves no trace. */
+function playbookDraft(playbook,suggestions){
+ return{label:playbook.label||"",desc:playbook.desc||"",intake:(playbook.intake||[]).map(([key,label])=>[key,label]),
+  tasks:(playbook.checklist||[]).map(task=>({text:task.text,kind:task.level?"sub":task.bold?"bold":""})),
+  suggestions:Object.fromEntries(Object.entries(suggestions).map(([key,list])=>[key,[...list]]))}
+}
+/* The playbook to save. Empty rows are dropped, and a new intake field gets a key made from its label. */
+function playbookFromDraft(draft,makeKey){
+ const used=new Set(draft.intake.map(([key])=>key).filter(Boolean));
+ return{label:draft.label.trim()||"Untitled",desc:draft.desc.trim(),
+  intake:draft.intake.map(([key,label])=>[key,label.trim()]).filter(([,label])=>label).map(([key,label])=>{
+   if(!key){const first=makeKey(label);key=first;for(let n=2;used.has(key);n++)key=first+"_"+n;used.add(key)}
+   return[key,label]
+  }),
+  checklist:draft.tasks.filter(task=>task.text.trim()).map(task=>({text:task.text.trim(),done:false,level:task.kind=="sub"?1:0,bold:task.kind=="bold"})),
+  responseAttributes:Object.fromEntries(Object.entries(draft.suggestions).map(([key,list])=>[key,list.filter(text=>text.trim())]))}
+}
+
 /* ---------- saved lookups ---------- */
 const LOOKUP_FAILED=["Error","Skipped","Rate limited"];
 const sameIndicator=(ioc,result)=>result.kind==ioc.kind&&String(result.indicator).trim().toLowerCase()==ioc.value.trim().toLowerCase();
@@ -123,6 +147,6 @@ function indicatorText({kind,value},results){
  lines.push(`Sources: ${[...new Set(results.map(result=>result.provider))].join(", ")}`);
  return lines.join("\n")
 }
-const exported={draftResponse,wallClock,wallText,momentOf,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,landRings,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
+const exported={moveItem,playbookDraft,playbookFromDraft,draftResponse,wallClock,wallText,momentOf,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,landRings,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);

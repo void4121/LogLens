@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { draftResponse, wallClock, wallText, momentOf, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, landRings, providerNames, lookupsToSave, savedLookups, indicatorText } = require("../static/case-tools.js");
+const { moveItem, playbookDraft, playbookFromDraft, draftResponse, wallClock, wallText, momentOf, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, landRings, providerNames, lookupsToSave, savedLookups, indicatorText } = require("../static/case-tools.js");
 
 test("a write-up is drafted from case details and findings", () => {
   const draft = draftResponse({ category: "phishing", fields: {
@@ -96,4 +96,21 @@ test("only finished lookups of the indicator are saved, with the time", () => {
   assert.equal(savedLookups({ kind: "ip", value: "192.0.2.1", lookups }).length, 1);
   assert.equal(savedLookups({ kind: "ip", value: "192.0.2.9", lookups }).length, 0);
   assert.deepEqual(savedLookups({ kind: "ip", value: "192.0.2.1" }), []);
+});
+
+test("editing a playbook keeps what was not touched and leaves the original alone", () => {
+  const original = { label: "Test", desc: "", intake: [["host", "Host"]], checklist: [{ text: "One", level: 0, bold: true, done: false }, { text: "Two", level: 1, bold: false, done: false }], responseAttributes: { detection: ["A"] } };
+  const makeKey = label => label.toLowerCase();
+  const draft = playbookDraft(original, original.responseAttributes);
+  assert.deepEqual(playbookFromDraft(draft, makeKey), original);
+  assert.equal(moveItem(draft.tasks, 1, 0), true);
+  assert.equal(moveItem(draft.tasks, 0, -1), false);
+  draft.tasks.push({ text: "  ", kind: "" }, { text: " Three ", kind: "" });
+  draft.intake.push(["", "Host"], ["", ""]);
+  draft.suggestions.detection.push("");
+  const saved = playbookFromDraft(draft, makeKey);
+  assert.deepEqual(saved.checklist.map(t => [t.text, t.level, t.bold]), [["Two", 1, false], ["One", 0, true], ["Three", 0, false]]);
+  assert.deepEqual(saved.intake, [["host", "Host"], ["host_2", "Host"]]);
+  assert.deepEqual(saved.responseAttributes, { detection: ["A"] });
+  assert.equal(original.checklist[0].text, "One");
 });
