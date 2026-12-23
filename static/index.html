@@ -417,16 +417,19 @@ header,#v-cases,#v-play,#v-config,#v-case{position:relative;z-index:1}
 #v-play.knowledge-base-view .knowledge-sidebar-heading>div{display:flex;gap:5px}
 #v-play.knowledge-base-view .knowledge-sidebar-heading button{display:grid;place-items:center;width:34px;height:32px;padding:5px;border-radius:7px}
 #v-play.knowledge-base-view .knowledge-sidebar-heading button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#v-play.knowledge-base-view .knowledge-tree{padding:7px 0 16px}
+#v-play.knowledge-base-view .knowledge-tree{--kb-line:color-mix(in srgb,var(--mut) 55%,var(--line));padding:7px 0 16px}
 #v-play.knowledge-base-view .knowledge-tree-root,.knowledge-tree-folder-button,.knowledge-tree-page{display:flex;align-items:center;gap:8px;width:100%;min-width:0;height:29px;margin:0;padding:3px 6px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--tx);text-align:left;font-size:13px;font-weight:500;box-shadow:none}
 #v-play.knowledge-base-view .knowledge-tree-root{padding-left:4px;font-weight:650}
 #v-play.knowledge-base-view .knowledge-tree-root.selected,.knowledge-tree-folder-row.selected,.knowledge-tree-page-row.selected{background:color-mix(in srgb,var(--acc) 13%,var(--pan2));color:var(--tx)}
 #v-play.knowledge-base-view .knowledge-tree-root:hover,.knowledge-tree-folder-row:hover,.knowledge-tree-page-row:hover{background:var(--surface-hover)}
 #v-play.knowledge-base-view .kb-home-icon{width:18px;height:18px;flex:none;padding:2px;border-radius:4px;background:var(--pan2);fill:none;stroke:var(--mut);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-#v-play.knowledge-base-view .knowledge-tree-root-children,.knowledge-tree-children{position:relative;margin-left:10.5px;padding-left:14px}
-#v-play.knowledge-base-view .knowledge-tree-root-children.has-folder-children::before,.knowledge-tree-children.has-folder-children::before{content:"";position:absolute;top:var(--knowledge-tree-spine-top,14.5px);bottom:var(--knowledge-tree-spine-bottom,14.5px);left:0;border-left:3px solid color-mix(in srgb,var(--mut) 52%,var(--line))}
+#v-play.knowledge-base-view .knowledge-tree-children{position:relative;margin-left:9px;padding-left:16px}
+#v-play.knowledge-base-view .knowledge-tree-root-children{position:relative;margin-left:13px;padding-left:16px}
+/* Each folder and page draws its own part of the line, so the lines always meet, whatever is open or how wide the menu is. */
+#v-play.knowledge-base-view :is(.knowledge-tree-folder,.knowledge-tree-page-row)::before{content:"";position:absolute;top:0;bottom:0;left:-16px;border-left:1px solid var(--kb-line);pointer-events:none}
+#v-play.knowledge-base-view :is(.knowledge-tree-folder,.knowledge-tree-page-row):last-child::before{bottom:auto;height:15px}
+#v-play.knowledge-base-view :is(.knowledge-tree-folder,.knowledge-tree-page-row)::after{content:"";position:absolute;top:14px;left:-15px;width:12px;border-top:1px solid var(--kb-line);pointer-events:none}
 #v-play.knowledge-base-view .knowledge-tree-folder,.knowledge-tree-page-row{position:relative;margin:0;padding:0;border:0}
-#v-play.knowledge-base-view .knowledge-tree-folder-row::before{content:"";position:absolute;top:calc(50% - 1.5px);left:-14px;width:14px;height:0;border-bottom:3px solid color-mix(in srgb,var(--mut) 52%,var(--line));pointer-events:none}
 #v-play.knowledge-base-view .knowledge-tree-folder-row,.knowledge-tree-page-row{display:flex;align-items:center;position:relative;min-width:0;height:29px;margin:0;padding:0;border-radius:5px}
 #v-play.knowledge-base-view .knowledge-tree-folder-button,.knowledge-tree-page{flex:1;min-width:0;justify-content:flex-start;overflow:hidden;padding-left:0}
 #v-play.knowledge-base-view .knowledge-tree-folder-button:hover,.knowledge-tree-page:hover{border-color:transparent;background:transparent;color:var(--tx)}
@@ -2122,16 +2125,6 @@ function knowledgeFolderTreeMarkup(parentId=""){
   return `<div class="knowledge-tree-folder" data-kb-folder-drop="${esc(folder.id)}" draggable="true" data-kb-folder-drag="${esc(folder.id)}"><div class="knowledge-tree-folder-row ${knowledgeSelectedFolder==folder.id&&!knowledgeSelectedPage?"selected":""}"><button type="button" class="knowledge-tree-folder-button" data-kb-folder="${esc(folder.id)}"><svg class="kb-folder-icon" viewBox="0 0 20 16" aria-hidden="true"><path d="M1.5 4a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M1.5 6h17"/></svg><span class="knowledge-tree-label">${esc(folder.name)}</span></button><button type="button" class="knowledge-tree-folder-toggle" data-kb-folder-toggle="${esc(folder.id)}" aria-label="${collapsed?"Expand":"Collapse"} ${esc(folder.name)}" aria-expanded="${!collapsed}"><svg class="${collapsed?"collapsed":""}" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button></div>${collapsed||!children?"":`<div class="knowledge-tree-children">${children}</div>`}</div>`
  }).join("")+pages.map(page=>`<div class="knowledge-tree-page-row ${knowledgeSelectedPage==page.id?"selected":""}" draggable="true" data-kb-page-drag="${esc(page.id)}"><button type="button" class="knowledge-tree-page" data-kb-page="${esc(page.id)}"><svg class="kb-page-icon" viewBox="0 0 16 18" aria-hidden="true"><path d="M3 1.5h6l4 4v11H3z"/><path d="M9 1.5v4h4M5.5 9h5M5.5 12h5"/></svg><span class="knowledge-tree-label">${esc(page.title)}</span></button></div>`).join("")
 }
-function setupKnowledgeTreeConnectors(){
- $("v-play").querySelectorAll(".knowledge-tree-root-children,.knowledge-tree-children").forEach(group=>{
-  const rows=[...group.children].filter(item=>item.classList.contains("knowledge-tree-folder")).map(item=>item.querySelector(":scope > .knowledge-tree-folder-row")).filter(Boolean);
-  group.classList.toggle("has-folder-children",rows.length>0);
-  if(!rows.length){group.style.setProperty("--knowledge-tree-spine-top","0px");group.style.setProperty("--knowledge-tree-spine-bottom","100%");return}
-  const bounds=group.getBoundingClientRect(),first=rows[0].getBoundingClientRect(),last=rows[rows.length-1].getBoundingClientRect();
-  group.style.setProperty("--knowledge-tree-spine-top",`${first.top+first.height/2-bounds.top}px`);
-  group.style.setProperty("--knowledge-tree-spine-bottom",`${bounds.bottom-last.top-last.height/2}px`)
- })
-}
 function bindKnowledgeDrag(){
  $("v-play").querySelectorAll("[data-kb-folder-drag],[data-kb-page-drag]").forEach(item=>item.ondragstart=e=>{
   e.stopPropagation();const source=e.currentTarget,kind=source.dataset.kbFolderDrag?"folder":"page",id=source.dataset.kbFolderDrag||source.dataset.kbPageDrag;
@@ -2236,7 +2229,7 @@ function renderKnowledgeBase(){
   }
   try{await saveKnowledgeBase();renderKnowledgeBase()}catch(error){toast("Could not delete Knowledge Base item: "+error.message)}
  };
- setupKnowledgeTreeConnectors();
+
  setupKnowledgeSidebarResize();
  bindKnowledgeDrag();
  if(selected){
