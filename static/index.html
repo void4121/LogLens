@@ -29,8 +29,8 @@ nav.tabs{display:flex;gap:2px;padding:0 12px;background:var(--pan);border-bottom
 nav.tabs a{padding:11px 14px;color:var(--mut);border-bottom:2px solid transparent;transition:color .12s,border-color .12s}nav.tabs a.on{color:var(--tx);border-color:var(--acc)}
 .case-transfer-nav{margin:5px 0 5px auto;padding:5px 9px;font-size:12px;white-space:nowrap}.overview-case-actions{display:flex;justify-content:flex-end;margin:0 0 10px}.overview-case-actions button{white-space:nowrap}
 #panes{flex:1;min-height:0;overflow:auto;position:relative}#panes.report-scroll-layout{overflow:hidden}#v-cases{flex:1;min-height:0;overflow:auto}.pane{display:none;padding:18px 22px;max-width:1100px}.pane.on{display:block}
-#p-overview.on,#p-tasks.on,#p-timeline.on{margin:0 auto}
-body[data-layout="wide"] #p-overview.on,body[data-layout="wide"] #p-tasks.on,body[data-layout="wide"] #p-timeline.on,body[data-layout="wide"] #p-report.on,body[data-layout="wide"] #p-iocs.on,body[data-layout="wide"] .global-page,body[data-layout="wide"] .settings-content{max-width:none}
+#p-overview.on,#p-tasks.on,#p-timeline.on,#p-guide.on{margin:0 auto}
+body[data-layout="wide"] #p-overview.on,body[data-layout="wide"] #p-tasks.on,body[data-layout="wide"] #p-guide.on,body[data-layout="wide"] #p-timeline.on,body[data-layout="wide"] #p-report.on,body[data-layout="wide"] #p-iocs.on,body[data-layout="wide"] .global-page,body[data-layout="wide"] .settings-content{max-width:none}
 #p-logs.on{display:grid;grid-template-columns:290px minmax(0,1fr);grid-template-rows:minmax(0,1fr);padding:0;max-width:none;position:absolute;inset:0;overflow:clip}
 #p-logs .lmain{height:100%;min-height:0;overflow:hidden}
 #p-logs .tbl{flex:1;min-height:0;overflow:auto}
@@ -379,6 +379,19 @@ header,#v-cases,#v-play,#v-config,#v-case{position:relative;z-index:1}
  #p-logs .page-footer-actions button{padding:5px 7px;font-size:11px}
 }
 #p-evidence.on{max-width:none;width:100%;min-height:100%}
+.guide-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:16px}.guide-heading h2{margin:0;font-size:21px}.guide-heading p{margin:6px 0 0}
+.guide-counts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.guide-card{margin:0 0 14px;padding:16px 18px;background:var(--pan);border:1px solid var(--line-soft);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)}.guide-card h3{margin:0 0 4px}.guide-card>p{margin:4px 0 10px}
+.guide-tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px;margin:10px 0}.guide-tools label{display:flex;align-items:center;gap:9px;padding:5px 0;cursor:pointer}
+.guide-card summary{cursor:pointer;color:var(--mut);font-weight:600}.guide-card details{margin:8px 0}.guide-card details>:is(ol,p){margin:8px 0}.guide-card ol{padding-left:22px}
+.guide-keeps,.guide-unconfirmed{font-size:13px}.guide-unconfirmed{padding:8px 11px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--pan2)}
+.guide-log{padding:13px 0;border-top:1px solid var(--line-soft)}.guide-log-top{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}.guide-log-top p{margin:3px 0 0}.guide-log-top button{flex:none}
+.guide-log dl{display:grid;grid-template-columns:82px minmax(0,1fr);gap:3px 10px;margin:9px 0 0;font-size:13px}.guide-log dt{color:var(--mut)}.guide-log dd{margin:0;overflow-wrap:anywhere}
+.guide-request{display:grid;grid-template-columns:minmax(170px,1.6fr) 150px 150px 135px minmax(110px,1fr) auto;gap:8px;align-items:end;margin-top:10px;padding:10px 11px;border:1px solid var(--line-soft);border-left:3px solid var(--mut);border-radius:var(--radius-sm)}.guide-request[data-status="requested"]{border-left-color:#e39319}.guide-request[data-status="received"]{border-left-color:#269b62}
+.guide-request label{display:block;color:var(--mut);font-size:12px;font-weight:600}.guide-request :is(input,select){margin:3px 0 0;padding:7px 9px;font-weight:400}.guide-request>.x{border:0;background:transparent;box-shadow:none;font-size:18px}
+.guide-add{display:grid;gap:9px;max-width:560px;margin-top:10px}.guide-add textarea{min-height:76px}.guide-add button{justify-self:start}
+@media(max-width:980px){.guide-request{grid-template-columns:1fr 1fr}.guide-request>label:first-child{grid-column:1/-1}}
+@media(max-width:600px){.guide-heading,.guide-log-top{display:block}.guide-counts{justify-content:flex-start;margin-top:8px}.guide-log-top button{margin-top:8px}}
 .evidence-table-wrap{width:100%;min-width:0;overflow-x:auto}
 .evidence-table{width:100%;min-width:900px;table-layout:fixed}
 .evidence-table th,.evidence-table td{overflow-wrap:anywhere;vertical-align:top}
@@ -560,7 +573,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
    </aside>
   </section>
   <section class="pane" id="p-iocs"></section>
-  <section class="pane" id="p-tasks"></section><section class="pane" id="p-graph"></section><section class="pane" id="p-evidence"></section>
+  <section class="pane" id="p-tasks"></section><section class="pane" id="p-guide"></section><section class="pane" id="p-graph"></section><section class="pane" id="p-evidence"></section>
  </div>
 </div>
 <dialog id="case-notes-dialog" aria-labelledby="case-notes-title">
@@ -655,6 +668,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 <div id="detail"></div><div id="detail-resize-grip" class="panel-resize-grip panel-resize-left" data-panel-resize="detail" role="separator" aria-label="Resize event details" tabindex="0" hidden></div><div id="toast"></div>
 <script src="/merge.js"></script>
 <script src="/case-tools.js"></script>
+<script src="/log-guide.js"></script>
 <script>
 const $=id=>document.getElementById(id),PAL=["#6fb1ff","#f2b05e","#7ad6a0","#e78ac3","#b79cff","#ff8f7a","#5fd3d3","#d6d36b","#a0aec0","#c58b5a"];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -795,7 +809,7 @@ let IOC_LOOKUPS={},IOC_LOOKUP_STATUS={},IOC_LOOKUP_ERRORS={},iocBulkEnrichmentCo
 const col=t=>colors[t]||(colors[t]=PAL[Object.keys(colors).length%PAL.length]);
 const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","crowdstrike","checkpoint-harmony","unknown"];
 TYPES.forEach(t=>$("ltype").add(new Option("Log type: "+t,t)));
-const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["logs","Logs"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"]];
+const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["guide","Log guide"],["logs","Logs"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"]];
 
 /* ---------- incident categories ---------- */
 const L=a=>a.map(t=>({text:t.replace(/^(> |\* )/,""),done:false,level:t.startsWith("> ")?1:0,bold:t.startsWith("* ")}));
@@ -991,7 +1005,7 @@ function showCase(){C.iocs=C.iocs||[];C.entities=C.entities||[];C.iocs.forEach(i
  $("case-notes-open").onclick=openCaseNotes;
  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id=="p-"+TAB));
  if(TAB=="logs"&&window._pq){$("q").value=window._pq;window._pq=null}
- ({overview:rOverview,report:rReport,tasks:rTasks,timeline:rTimeline,logs:load,iocs:rIocs,graph:rGraph,evidence:rEvidence})[TAB]()}
+ ({overview:rOverview,report:rReport,tasks:rTasks,timeline:rTimeline,guide:rGuide,logs:load,iocs:rIocs,graph:rGraph,evidence:rEvidence})[TAB]()}
 $("ctitle").oninput=e=>{C.title=e.target.value;dirty();if(TAB=="report")refreshReportEditor()};
 
 /* ---------- working on a case at the same time as someone else ---------- */
@@ -1535,6 +1549,66 @@ function rTasks(){const T=C.checklist,n=T.filter(k=>k.done).length,today=new Dat
  $("cb").onclick=()=>{const t=$("cn").value.trim();if(!t)return;C.checklist.push({text:t,done:false,level:$("cl").checked?1:0,bold:false});dirty();rTasks()};
  $("cn").onkeydown=e=>{if(e.key=="Enter")$("cb").click()};
  $("tpb").onclick=()=>{const d=CATS[C.category||"phishing"]||CATS.other,have=new Set(T.map(t=>t.text));let a=0;(d.checklist||[]).forEach(t=>{if(!have.has(t.text)){T.push({...t,done:false});a++}});toast(a+" task(s) added");dirty();rTasks()}}
+
+/* ---------- log guide ---------- */
+/* Tools the analyst added are kept in the browser too, so that they are offered in other cases. */
+const GUIDE_TOOLS_KEY="ll-log-guide-tools";
+function savedGuideTools(){try{const saved=JSON.parse(localStorage.getItem(GUIDE_TOOLS_KEY)||"[]");return Array.isArray(saved)?saved.filter(tool=>tool&&typeof tool.id=="string"&&typeof tool.name=="string"&&Array.isArray(tool.logs)):[]}catch(error){return[]}}
+function saveGuideTools(change){try{localStorage.setItem(GUIDE_TOOLS_KEY,JSON.stringify(change(savedGuideTools())))}catch(error){toast("Could not keep this tool for other cases: "+error.message)}}
+const openGuideDetails=new Set();
+function guideRequestMarkup(request){
+ const id=esc(request.id),field=(key,label,type)=>`<label>${label}<input type="${type}" autocomplete="off" data-guide-field="${key}" value="${esc(request[key]||"")}"></label>`;
+ return `<div class="guide-request" data-guide-request="${id}" data-status="${esc(request.status)}">${field("targets","Who","text")}${field("from","From","date")}${field("to","To","date")}<label>Status<select data-guide-field="status">${REQUEST_STATES.map(([value,label])=>`<option value="${value}" ${request.status==value?"selected":""}>${label}</option>`).join("")}</select></label>${field("note","Note","text")}<button type="button" class="x" data-guide-remove title="Remove this request" aria-label="Remove this request">×</button></div>`
+}
+const guideLink=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+function guideLogMarkup(tool,log){
+ const facts=[["Where",log.where],["Search for",log.filter],["Who",GUIDE_WHO[log.who]]].filter(([,text])=>text&&!tool.custom);
+ return `<div class="guide-log" data-guide-tool="${esc(tool.id)}" data-guide-log="${esc(log.id)}"><div class="guide-log-top"><div><b>${esc(log.title)}</b>${log.why?`<p class="sub">${esc(log.why)}${log.docs?" "+guideLink(log.docs,"Documentation"):""}</p>`:""}</div><button type="button" data-guide-ask title="${log.requests.length?"Ask again for other people or dates":"Track this log, with the people and dates filled in from the case"}">${log.requests.length?"+ Ask for more":"+ Add request"}</button></div>
+  ${facts.length?`<dl>${facts.map(([name,text])=>`<dt>${name}</dt><dd>${esc(text)}</dd>`).join("")}</dl>`:""}${log.requests.map(guideRequestMarkup).join("")}</div>`
+}
+function guideDetails(key,summary,content){return `<details data-guide-details="${esc(key)}" ${openGuideDetails.has(key)?"open":""}><summary>${esc(summary)}</summary>${content}</details>`}
+function guideSectionMarkup({tool,suggested,others,loose},category){
+ const logs=list=>list.map(log=>guideLogMarkup(tool,log)).join(""),asked=others.filter(log=>log.requests.length),rest=others.filter(log=>!log.requests.length);
+ return `<section class="guide-card"><h3>${esc(tool.name)}</h3>
+  ${tool.keeps?`<p class="guide-keeps"><b>How long it is kept:</b> ${esc(tool.keeps)}</p>`:""}${tool.unconfirmed?`<p class="guide-unconfirmed">${esc(tool.unconfirmed)}</p>`:""}
+  ${tool.steps?guideDetails(tool.id+":steps","How to export",`<ol>${tool.steps.map(step=>`<li>${esc(step)}</li>`).join("")}</ol><p>${guideLink(tool.docs,"Official documentation")}</p>`):""}
+  ${tool.custom?guideDetails(tool.id+":edit","Edit this tool",`<div class="guide-add"><label class="f">Logs to pull, one per line<textarea data-guide-edit="${esc(tool.id)}">${esc(tool.logs.map(log=>log.title).join("\n"))}</textarea></label><button type="button" data-guide-save="${esc(tool.id)}">Save</button><button type="button" data-guide-delete="${esc(tool.id)}">Remove tool</button></div>`):""}
+  ${logs(suggested)}${logs(asked)}${loose.map(request=>`<div class="guide-log"><b>${esc(request.title)}</b>${guideRequestMarkup(request)}</div>`).join("")}
+  ${rest.length?guideDetails(tool.id+":others",suggested.length?`Not usually needed for ${category} (${rest.length})`:`Show its logs (${rest.length})`,logs(rest)):""}</section>`
+}
+function rGuide(){
+ const pane=$("p-guide"),guide=C.log_guide=C.log_guide||{};for(const key of ["tools","custom","requests"])guide[key]=guide[key]||[];
+ const offered=[...guide.custom,...savedGuideTools().filter(tool=>!guide.custom.some(own=>own.id==tool.id))],category=C.category||"phishing",label=C.category_label||CATS[category]?.label||"this incident type";
+ const {first,more}=guideTools(offered),{needed,extra,lost}=guideSections(guide,category);
+ const choices=list=>`<div class="guide-tools">${list.map(tool=>`<label><input type="checkbox" data-guide-choose="${esc(tool.id)}" ${guide.tools.includes(tool.id)?"checked":""}> ${esc(tool.name)}</label>`).join("")}</div>`;
+ const count=status=>guide.requests.filter(request=>request.status==status).length;
+ pane.innerHTML=`<div class="guide-heading"><div><h2>Log guide</h2><p class="sub">What to pull, who for and which dates. Suggestions follow the incident type: ${esc(label)}.</p></div><div class="guide-counts">${REQUEST_STATES.map(([status,name])=>`<span class="pill">${count(status)} ${name.toLowerCase()}</span>`).join("")}</div></div>
+ <section class="guide-card"><h3>Tools this customer uses</h3><p class="sub">Tick each one to see its logs.</p>${choices(first)}
+  ${more.length?guideDetails("more","More tools",choices(more)):""}
+  ${guideDetails("add","Add another tool",`<div class="guide-add"><label class="f">Name<input type="text" id="guide-new-name" autocomplete="off"></label><label class="f">Logs to pull, one per line<textarea id="guide-new-logs"></textarea></label><button type="button" id="guide-new-add">Add tool</button></div>`)}</section>
+ ${needed.map(section=>guideSectionMarkup(section,label)).join("")}
+ ${extra.length?`<h3>Not usually needed for ${esc(label)}</h3>`+extra.map(section=>guideSectionMarkup(section,label)).join(""):""}
+ ${lost.length?`<section class="guide-card"><h3>Other requests</h3>${lost.map(request=>`<div class="guide-log"><b>${esc(request.title)}</b>${guideRequestMarkup(request)}</div>`).join("")}</section>`:""}`;
+ const change=()=>{dirty();rGuide()},each=(selector,action)=>pane.querySelectorAll(selector).forEach(action);
+ each("[data-guide-details]",details=>details.ontoggle=()=>{if(details.open)openGuideDetails.add(details.dataset.guideDetails);else openGuideDetails.delete(details.dataset.guideDetails)});
+ each("[data-guide-choose]",box=>box.onchange=()=>{const id=box.dataset.guideChoose;
+  if(box.checked){guide.tools.push(id);const own=offered.find(tool=>tool.id==id);if(own&&!guide.custom.includes(own))guide.custom.push(own)}else guide.tools=guide.tools.filter(tool=>tool!=id);
+  change();pane.querySelector(`[data-guide-choose="${CSS.escape(id)}"]`)?.focus()});
+ each("[data-guide-ask]",button=>button.onclick=()=>{
+  const row=button.closest("[data-guide-log]"),tool=guideTools(guide.custom),entry=[...tool.first,...tool.more].find(tool=>tool.id==row.dataset.guideTool),log=entry.logs.find(log=>log.id==row.dataset.guideLog),id=uid();
+  guide.requests.push({id,tool:entry.id,log:log.id,title:`${entry.name}: ${log.title}`,targets:suggestedTargets(log.who,C.fields,C.iocs),...suggestedDates(C.fields,log.days,isoLocal(Date.now()).slice(0,10)),status:"todo",note:""});
+  change();pane.querySelector(`[data-guide-request="${id}"] input`)?.focus()});
+ each("[data-guide-request]",row=>{const request=guide.requests.find(request=>request.id==row.dataset.guideRequest);
+  row.querySelectorAll("[data-guide-field]").forEach(field=>field.oninput=()=>{request[field.dataset.guideField]=field.value;if(field.tagName!="SELECT"){dirty();return}change();pane.querySelector(`[data-guide-request="${CSS.escape(request.id)}"] select`)?.focus()});
+  row.querySelector("[data-guide-remove]").onclick=()=>{guide.requests=guide.requests.filter(other=>other!==request);change()}});
+ each("[data-guide-save]",button=>button.onclick=()=>{const own=guide.custom.find(tool=>tool.id==button.dataset.guideSave);own.logs=guideLines(pane.querySelector(`[data-guide-edit="${CSS.escape(own.id)}"]`).value);saveGuideTools(saved=>[...saved.filter(tool=>tool.id!=own.id),own]);change();toast("Saved")});
+ each("[data-guide-delete]",button=>button.onclick=()=>{const id=button.dataset.guideDelete;
+  if(!confirm("Remove this tool from this case and stop offering it in other cases? Its requests in this case are kept."))return;
+  guide.custom=guide.custom.filter(tool=>tool.id!=id);guide.tools=guide.tools.filter(tool=>tool!=id);saveGuideTools(saved=>saved.filter(tool=>tool.id!=id));change()});
+ $("guide-new-add").onclick=()=>{const name=$("guide-new-name").value.trim(),logs=guideLines($("guide-new-logs").value);
+  if(!name||!logs.length){toast(name?"Enter at least one log to pull.":"Enter the tool's name.");return}
+  const tool={id:"custom-"+uid(),name,logs};guide.custom.push(tool);guide.tools.push(tool.id);saveGuideTools(saved=>[...saved,tool]);openGuideDetails.delete("add");change()}
+}
 
 /* ---------- notes ---------- */
 const author=()=>{if(C&&C.fields&&C.fields.owner)return C.fields.owner;try{return localStorage.getItem("ll-author")||""}catch(e){return""}};
