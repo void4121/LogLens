@@ -1,6 +1,6 @@
 # 0003 - Move the interface to React, one screen at a time
 
-Date: 2026-12-23 · Status: accepted
+Date: 2026-12-23 · Status: replaced by [0005](./0005-one-log-view.md)
 
 ## Context
 The interface is one large HTML file without types or components, which makes changes slow and risky. Replacing all of it

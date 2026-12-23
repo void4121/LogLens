@@ -37,7 +37,6 @@ pub(crate) async fn query(
         Ok(filters) => filters,
         Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
     };
-    f.parsed_field_filter_groups = group_field_filters(&f.parsed_field_filters);
     let requested_field_facets = match parse_requested_field_facets(&f) {
         Ok(fields) => fields,
         Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
@@ -64,108 +63,80 @@ pub(crate) async fn query(
             filter_suggestions(&d.events, &f, field, f.filter_suggest_search.as_deref());
         return Json(json!({"filter_suggestions": suggestions})).into_response();
     }
-    let excluded_event_ids = match excluded_event_ids(&d.events, &f) {
-        Ok(ids) => ids,
+    let judged = match Judged::new(&d.events, &f) {
+        Ok(judged) => judged,
         Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
     };
-    let hits = if let Some(event_id) = f.event_id {
-        d.events
+    let hits = match f.event_id {
+        Some(event_id) => d
+            .events
             .iter()
             .filter(|event| event.id == event_id)
-            .collect::<Vec<_>>()
-    } else {
-        filtered(&d.events, &f, &excluded_event_ids)
+            .collect::<Vec<_>>(),
+        None => judged.shown(),
     };
-    let all_facets = f.all_facets.unwrap_or(false);
-    let common_facet_limit = if all_facets { usize::MAX } else { 50 };
-    let (types, type_count) = category_facet_values(
-        &d.events,
-        &f,
-        CategoryFacet::LogType,
-        common_facet_limit,
-        &excluded_event_ids,
-    );
-    let (sources, source_count) = category_facet_values(
-        &d.events,
-        &f,
-        CategoryFacet::Source,
-        common_facet_limit,
-        &excluded_event_ids,
-    );
-    let (actors, actor_count) = facet_values(
-        &d.events,
-        &f,
-        Facet::Actor,
-        f.find_actor.as_deref(),
-        if f.facet_all.as_deref() == Some("actor") {
+    let common_limit = if f.all_facets.unwrap_or(false) {
+        usize::MAX
+    } else {
+        50
+    };
+    let limit_for = |name: &str, search: Option<&str>| {
+        if f.facet_all.as_deref() == Some(name) {
             usize::MAX
-        } else if f.find_actor.as_deref().unwrap_or("").trim().is_empty() {
+        } else if search.unwrap_or("").trim().is_empty() {
             8
         } else {
             50
-        },
-        &excluded_event_ids,
-    );
-    let (ips, ip_count) = facet_values(
-        &d.events,
-        &f,
-        Facet::Ip,
-        f.find_ip.as_deref(),
-        if f.facet_all.as_deref() == Some("ip") {
-            usize::MAX
-        } else if f.find_ip.as_deref().unwrap_or("").trim().is_empty() {
-            8
-        } else {
-            50
-        },
-        &excluded_event_ids,
-    );
-    let (names, name_count) = facet_values(
-        &d.events,
-        &f,
-        Facet::Event,
-        f.find_event.as_deref(),
-        if f.facet_all.as_deref() == Some("event") {
-            usize::MAX
-        } else if f.find_event.as_deref().unwrap_or("").trim().is_empty() {
-            8
-        } else {
-            50
-        },
-        &excluded_event_ids,
-    );
-    let (field_values, field_count) = f.facet_field.as_deref().map_or_else(
-        || (Vec::new(), 0),
-        |field| {
-            let limit = if f.facet_all.as_deref() == Some("field") {
-                usize::MAX
-            } else if f.find_field.as_deref().unwrap_or("").trim().is_empty() {
-                8
-            } else {
-                50
-            };
-            field_facet_values(
-                &d.events,
-                &f,
-                field,
-                f.find_field.as_deref(),
-                limit,
-                &excluded_event_ids,
-            )
-        },
-    );
-    let mut field_facets = serde_json::Map::new();
-    for field in requested_field_facets {
-        let (values, count) = field_facet_values(
-            &d.events,
-            &f,
-            &field,
-            field_facet_searches.get(&field).map(String::as_str),
-            8,
-            &excluded_event_ids,
-        );
-        field_facets.insert(field, json!({"values": values, "count": count}));
+        }
+    };
+    let mut lists = vec![
+        (Column::LogType, None, common_limit),
+        (Column::Source, None, common_limit),
+        (
+            Column::Actor,
+            f.find_actor.as_deref(),
+            limit_for("actor", f.find_actor.as_deref()),
+        ),
+        (
+            Column::Ip,
+            f.find_ip.as_deref(),
+            limit_for("ip", f.find_ip.as_deref()),
+        ),
+        (
+            Column::Event,
+            f.find_event.as_deref(),
+            limit_for("event", f.find_event.as_deref()),
+        ),
+    ];
+    if let Some(field) = f.facet_field.as_deref() {
+        let search = f.find_field.as_deref();
+        lists.push((Column::Field(field), search, limit_for("field", search)));
     }
+    let fixed = lists.len();
+    lists.extend(requested_field_facets.iter().map(|field| {
+        (
+            Column::Field(field),
+            field_facet_searches.get(field).map(String::as_str),
+            8,
+        )
+    }));
+    let mut counted = judged.lists(&lists).into_iter();
+    let mut next = || counted.next().unwrap_or_default();
+    let (types, type_count) = next();
+    let (sources, source_count) = next();
+    let (actors, actor_count) = next();
+    let (ips, ip_count) = next();
+    let (names, name_count) = next();
+    let (field_values, field_count) = if fixed > 5 {
+        next()
+    } else {
+        Default::default()
+    };
+    let field_facets: serde_json::Map<_, _> = requested_field_facets
+        .iter()
+        .cloned()
+        .zip(counted.map(|(values, count)| json!({"values": values, "count": count})))
+        .collect();
     let stamped: Vec<(i64, &str)> = hits
         .iter()
         .filter_map(|e| e.ts.map(|t| (t, e.log_type.as_ref())))
@@ -195,7 +166,7 @@ pub(crate) async fn query(
         .skip(f.offset.unwrap_or(0))
         .take(f.limit.unwrap_or(200).min(2000))
         .collect();
-    let (field_names, field_examples) = log_field_names_and_examples(&d.events);
+    let (field_names, field_examples) = names_and_examples(&d.events);
     let facet_counts = json!({
         "types": type_count, "sources": source_count, "actors": actor_count,
         "ips": ip_count, "names": name_count
@@ -462,7 +433,6 @@ pub(crate) async fn export(
         Ok(filters) => filters,
         Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
     };
-    f.parsed_field_filter_groups = group_field_filters(&f.parsed_field_filters);
     let mut w = csv::Writer::from_writer(vec![]);
     let _ = w.write_record([
         "time_utc",
@@ -475,11 +445,11 @@ pub(crate) async fn export(
         "summary",
         "time_zone",
     ]);
-    let excluded_event_ids = match excluded_event_ids(&d.events, &f) {
-        Ok(ids) => ids,
+    let judged = match Judged::new(&d.events, &f) {
+        Ok(judged) => judged,
         Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
     };
-    for e in filtered(&d.events, &f, &excluded_event_ids) {
+    for e in judged.shown() {
         let t =
             e.ts.and_then(chrono::DateTime::from_timestamp_millis)
                 .map(|d| d.format("%Y-%m-%d %H:%M:%S%.3f").to_string())

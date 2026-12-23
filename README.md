@@ -16,7 +16,6 @@ A local incident-response case tracker and log timeline viewer. LogLens runs on 
 - Use the report live preview's paper background and formatting toolbar for bold, italic, underline, and alignment adjustments.
 - Edit report sections with a live content preview, section-level QA states, and version-aware finalization before exporting Word. The DOCX keeps the installed template's banner and follows the preview's section order, metadata table, response narrative, IOC list, timeline/evidence tables, and titled image figures; page breaks can differ.
 - Browse log events in separate per-case repositories so unrelated datasets can be switched without loading them together. The **New log set** is the active working set; **Manage** lets you switch repositories, save the working set with a name and optional description, rename or describe saved repositories, and delete them. Saving current logs stores them in a named repository, clears the working set, and leaves it selected for the next import. Repository selection, filters, and table settings stay local to each browser; timeline pins identify their repository and reopen the correct event. Configurable page sizes, direct page navigation, time-scaled charts, and facets across normalized and imported fields are available per repository. The default time window is all time; quick ranges cover the last hour through the last year, with custom ranges available. Search and removable active-filter chips stay visible above the table; a Search button sits beside the search field and Clear filters is at the far right. The Filters drawer contains Assisted field rules and Manual multiline include/exclude patterns. Add, remove, hide, and drag-reorder field facets; the Log data field picker searches imported field names in one dropdown and shows an example value from the logs. Select multiple values in any facet (OR within a facet, AND across fields and other filters) while keeping selected values visible and highlighted at the top of that facet's options. Resize the Logs sidebar, event details, and filter panel by dragging their side edges, including while pinned. The sidebar auto-fits field values to a capped width and remains manually resizable. Configure table columns in a dedicated picker with Recommended, Endpoint, Network, Files, Identity, and All fields presets; search imported fields, preview example values and population counts across the repository, and save reusable layouts. Reorder visible columns by dragging their headers. Use Assisted field rules (AND/OR, contains, not-contains, exact) or switch to Manual multiline include/exclude patterns. Pin the displayed page's unpinned events to the timeline or prepare a Copilot handoff from the Logs footer. Open an event to track any attribute as an entity. Source and log-type facets stay fixed below movable field facets, can be collapsed, and update from other active filters; counts reflect unique matching values. Log import, import settings, and repository-specific log clearing are grouped in a collapsible Data section.
-- Preview the new, faster log view from the link on the **Logs** tab. It has the tools of the current **Logs** tab, on its own page: import files, search, choose a time range, filter by rules or by the values of any field, zoom the timeline, show, hide and reorder columns, use column presets and saved layouts, step through events, pin events and list only the pinned ones, add IOCs, entities and ATT&CK tags, prepare a Copilot prompt, export CSV, and save, rename, clear or delete log sets.
 - Drag checklist tasks to reorder them. Assisted response suggestions disappear from the suggestions list after being added.
 - Show case status and severity with distinct colors on the dashboard and in case details; the dashboard highlights critical/high severity on each case card.
 - Phishing reports accept multiple affected accounts, subjects, and senders without assuming a single recipient or confirmed interaction.
@@ -53,7 +52,7 @@ Ready-made Windows and Linux programs are on the [releases page](https://github.
 
 3. Use a regular PowerShell window if the MSVC tools are on `PATH`. If `link.exe` or `rc.exe` cannot be found, open **Developer PowerShell for VS 2022** from the Start menu and run the build there.
 
-Node.js is not required to build LogLens, because the built web files are part of the repository. You only need it to change the new log view in `web/` (see [AGENTS.md](./AGENTS.md)). On the first build, Cargo downloads the Rust dependencies listed in `Cargo.lock`, so an internet connection is needed. The first build also compiles the DuckDB database, which can take 10 minutes or more. Later builds reuse it.
+On the first build, Cargo downloads the Rust dependencies listed in `Cargo.lock`, so an internet connection is needed. The first build takes a few minutes. Later builds only recompile LogLens.
 
 ### Compile and launch
 
@@ -64,6 +63,8 @@ cargo test
 cargo build --release
 .\target\release\loglens.exe
 ```
+
+To try changes often on your own computer, use `cargo build --profile local` instead. It rebuilds faster than a release build. The program is then `target/local/loglens.exe`.
 
 The app runs at `http://127.0.0.1:8787` without opening a browser automatically. Keep the command window open while using it; press **Ctrl+C** there to stop the app.
 
@@ -83,14 +84,13 @@ LogLens/
 ├── build.rs                 Embeds the Windows icon using the Windows SDK
 ├── src/
 │   ├── main.rs              HTTP server and route list; see ARCHITECTURE.md for the other modules
-│   ├── event_db.rs          Local DuckDB copy of each log set, for fast log queries
+│   ├── log_query.rs         Log search, filters and value lists, on every processor core
 │   ├── parse.rs             CSV/JSON/XML/EVTX ingestion and event normalization
 │   ├── sources.rs           Columns and time zone rules of each vendor's export
 │   ├── times.rs             Reading times and working out their time zone
 │   ├── report.rs            Word/DOCX report generation from case data and template
 │   └── intel.rs             Manual threat-intelligence lookups and key protection
-├── static/index.html        Current browser UI
-├── web/                     New React UI, starting with the log view (built files in web/dist)
+├── static/index.html        Browser UI
 ├── docs/adr/                Design decisions
 ├── assets/                  DOCX template, icon, screenshots, and map artwork
 ├── samples/                 Small sample log files for local testing
@@ -141,7 +141,7 @@ LogLens accepts CSV, JSON, JSONL, XML, and Windows EVTX. For arbitrary sources, 
 | Windows EVTX | Always UTC. Exports made with Event Viewer or PowerShell use the PC's local time, so they are unknown. |
 | Anything else | Unknown, unless a column name such as `Date (UTC)`, a time zone column, or a second time column in the same file settles it. |
 
-A time that states its zone or offset, or is a Unix or Windows file time, is always exact. When the zone is unknown, the time is shown as if it were UTC, the event is marked `UNKNOWN`, and `LogLens time as logged` keeps what the log said. If you know the zone, choose it during import, or set it afterwards for each file under **Import and time zones** in the new log view. That also works for logs imported before this version, follows daylight saving time, and moves the file's timeline entries. A zone you choose never overrides one that the log states.
+A time that states its zone or offset, or is a Unix or Windows file time, is always exact. When the zone is unknown, the time is shown as if it were UTC, the event is marked `UNKNOWN`, and `LogLens time as logged` keeps what the log said. If you know the zone, choose it during import, or set it afterwards for each file under **Time zones** in the Log data panel's **Data** section. That also works for logs imported before this version, follows daylight saving time, and moves the file's timeline entries. A zone you choose never overrides one that the log states.
 
 To find an unknown zone, look for an event whose real time you know, such as your own sign-in. Do not open a CrowdStrike export in Excel before importing it: Excel rounds its times, and they cannot be recovered.
 
