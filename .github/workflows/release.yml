@@ -1,0 +1,126 @@
+# Builds LogLens for Windows and Linux. On main, a version in Cargo.toml that has no release yet is
+# also published, so changing the version number is all it takes to make a new release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/release.yml", "Cargo.toml", "docs/release-notes.md"]
+  pull_request:
+    paths: [".github/workflows/release.yml", "build.rs", "Cargo.toml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      build: ${{ steps.check.outputs.build }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        name: Check whether this version still needs a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          releases=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          publish=false
+          if [ "$GITHUB_REF" = refs/heads/main ] && ! grep -qxF "$tag" <<< "$releases"; then publish=true; fi
+          build=$publish
+          if [ "$GITHUB_EVENT_NAME" != push ]; then build=true; fi
+          printf 'tag=%s\nbuild=%s\npublish=%s\n' "$tag" "$build" "$publish" | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            package: loglens-windows-x64.zip
+            # Links the C runtime in, so the program runs on a PC without Visual C++ installed.
+            rustflags: -C target-feature=+crt-static
+          - os: ubuntu-22.04
+            package: loglens-linux-x64.tar.gz
+            rustflags: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev pkg-config
+      - name: Test
+        run: cargo test --release --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Start the program and check it answers
+        run: |
+          export LOGLENS_DATA="$RUNNER_TEMP/loglens" LOGLENS_PORT=8799
+          url=http://127.0.0.1:8799
+          start() {
+            ./target/release/loglens & pid=$!
+            curl -sSf --retry 20 --retry-delay 1 --retry-connrefused -o "$RUNNER_TEMP/page.html" "$url/"
+            grep -q LogLens "$RUNNER_TEMP/page.html"
+          }
+          start
+          curl -sSf "$url/api/cases"
+          if [ "$RUNNER_OS" = Windows ]; then
+            curl -sSf -X PUT -H "Content-Type: application/json" -d '{"otx_key":"not-a-real-key"}' "$url/api/intel/settings"
+            kill $pid; wait $pid || true
+            if grep -q not-a-real-key "$LOGLENS_DATA/intel-settings.json"; then echo "The key was saved unprotected"; exit 1; fi
+            start
+            curl -sSf -o "$RUNNER_TEMP/settings.json" "$url/api/intel/settings"
+            grep -q '"otx":{"configured":true}' "$RUNNER_TEMP/settings.json"
+          fi
+          kill $pid
+      - name: Package for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive target/release/loglens.exe, install-startup.ps1, README.md ${{ matrix.package }}
+      - name: Package for Linux
+        if: runner.os == 'Linux'
+        run: |
+          mkdir loglens
+          cp target/release/loglens README.md loglens/
+          tar -czf ${{ matrix.package }} loglens
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.package }}
+          path: ${{ matrix.package }}
+          if-no-files-found: error
+
+  publish:
+    if: needs.version.outputs.publish == 'true'
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          (cd packages && sha256sum loglens-* > SHA256SUMS.txt)
+          gh release create "$TAG" packages/* --target "$GITHUB_SHA" --title "LogLens $TAG" --notes-file docs/release-notes.md
