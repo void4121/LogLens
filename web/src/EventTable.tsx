@@ -7,7 +7,7 @@ const PAGE = 200;
 const ROW_HEIGHT = 30;
 // Browsers cannot scroll a taller page than this many rows. Narrow the search to reach the rest.
 const MAX_ROWS = 500_000;
-const WIDTHS = "215px 120px minmax(140px,1.2fr) minmax(140px,1fr) 150px minmax(160px,1.6fr)";
+const WIDTHS = "240px 120px minmax(140px,1.2fr) minmax(140px,1fr) 150px minmax(160px,1.6fr)";
 const EXTRA_WIDTH = 180;
 const COLUMNS = "grid gap-x-3 px-4";
 
@@ -83,7 +83,7 @@ export default function EventTable({ caseId, repo, query, pins, total, selectedI
         if (step) { event.preventDefault(); move(step); }
       }}
     >
-      <div style={{ minWidth: 980 + query.columns.length * (EXTRA_WIDTH + 12) }}>
+      <div style={{ minWidth: 1030 + query.columns.length * (EXTRA_WIDTH + 12) }}>
         <div role="row" className={`${COLUMNS} sticky top-0 z-10 border-b border-line bg-raised py-1.5 font-semibold`} style={template}>
           {[`Time (${zone})`, "Type", "Event", "Actor", "IP address", "Detail", ...query.columns].map((name, column) => <span key={column} role="columnheader" title={name} className="truncate">{name}</span>)}
         </div>
