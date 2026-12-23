@@ -643,7 +643,9 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 <script src="/merge.js"></script>
 <script>
 const $=id=>document.getElementById(id),PAL=["#6fb1ff","#f2b05e","#7ad6a0","#e78ac3","#b79cff","#ff8f7a","#5fd3d3","#d6d36b","#a0aec0","#c58b5a"];
-const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// Case ids can come from another PC or an imported package, so links are always encoded.
+const caseHref=id=>`#/case/${encodeURIComponent(id??"")}`;
 const TIME_DISPLAY_KEY="ll-time-display";
 let timeDisplay="utc";
 try{timeDisplay=localStorage.getItem(TIME_DISPLAY_KEY)==="local"?"local":"utc"}catch(error){}
@@ -833,7 +835,8 @@ const DEF_CATS={
 let PB={},CATS={...DEF_CATS},PB_REPLACE_DEFAULTS=false;
 Object.values(DEF_CATS).forEach(category=>category.responseAttributes=copyResponseAttributes());
 DEF_CATS.phishing.responseAttributes=phishingResponseAttributes();
-async function loadPB(){try{PB=await (await api("/playbooks")).json();PB_REPLACE_DEFAULTS=PB.__replaceDefaults===true;delete PB.__replaceDefaults;if(PB_REPLACE_DEFAULTS)CATS={};for(const[k,saved]of Object.entries(PB)){const base=CATS[k]||{};CATS[k]={...base,...saved,responseAttributes:copyResponseAttributes(saved.responseAttributes||base.responseAttributes||DEFAULT_RESPONSE_ATTRIBUTES)}}}catch(e){}}
+let PB_LOAD_ERROR="";
+async function loadPB(){PB_LOAD_ERROR="";try{const response=await api("/playbooks");if(!response.ok)throw Error(await response.text()||"Could not load playbooks.");PB=await response.json();PB_REPLACE_DEFAULTS=PB.__replaceDefaults===true;delete PB.__replaceDefaults;if(PB_REPLACE_DEFAULTS)CATS={};for(const[k,saved]of Object.entries(PB)){const base=CATS[k]||{};CATS[k]={...base,...saved,responseAttributes:copyResponseAttributes(saved.responseAttributes||base.responseAttributes||DEFAULT_RESPONSE_ATTRIBUTES)}}}catch(error){PB_LOAD_ERROR=error.message;toast(error.message)}}
 const THEME_OPTIONS=[
  ["light","Light",["#f3f5f8","#ffffff","#1a6fd6"]],
  ["dark","Dark",["#10151c","#1e2733","#6fb1ff"]],
@@ -909,7 +912,7 @@ $("caselist").onclick=async event=>{const button=event.target.closest("[data-cas
 let gst;$("gs").oninput=()=>{clearTimeout(gst);gst=setTimeout(async()=>{const q=$("gs").value.trim();$("caselist").classList.toggle("hide",q.length>1);
  if(q.length<2){$("sres").innerHTML="";return}try{const response=await api("/search?q="+encodeURIComponent(q));if(!response.ok)throw Error(await response.text()||"Search failed.");const R=await response.json();
   const tab={events:"logs",warning:"logs",ioc:"iocs",timeline:"timeline",note:"notes",field:"overview",title:"overview"};
-  $("sres").innerHTML=R.length?R.map(c=>`<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(c.title)}</b> <span class="sub">${esc(c.category)}</span><div>`+c.hits.map(h=>`<a class="pill" href="#/case/${c.id}/${tab[h.k]||"overview"}${h.repo?"?repo="+encodeURIComponent(h.repo):""}" onclick="window._pq=${h.k=="events"?"$('gs').value":"null"}">${h.k}: ${esc(h.t)}</a>`).join("")+"</div></div>").join(""):'<div class="empty">No case contains that.</div>'
+  $("sres").innerHTML=R.length?R.map(c=>`<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(c.title)}</b> <span class="sub">${esc(c.category)}</span><div>`+c.hits.map(h=>`<a class="pill" href="${caseHref(c.id)}/${tab[h.k]||"overview"}${h.repo?"?repo="+encodeURIComponent(h.repo):""}" onclick="window._pq=${h.k=="events"?"$('gs').value":"null"}">${esc(h.k)}: ${esc(h.t)}</a>`).join("")+"</div></div>").join(""):'<div class="empty">No case contains that.</div>'
  }catch(error){$("sres").innerHTML=`<div class="empty">Search failed: ${esc(error.message)}</div>`}},300)};
 $("dashboard-import").onclick=()=>$("dashboard-import-file").click();
 $("dashboard-import-file").onchange=async event=>{const file=event.target.files[0];if(!file)return;try{const imported=await importCasePackage(file);toast("Case imported.");location.hash="#/case/"+encodeURIComponent(imported.id)}catch(error){toast("Case import failed: "+error.message)}finally{event.target.value=""}};
@@ -1176,10 +1179,11 @@ $("response-copilot-import").onclick=importResponseCopilot;
 async function linksUI(){C.links=C.links||[];const box=document.createElement("div");$("p-overview").appendChild(box);
  const [all,rel]=await Promise.all([api("/cases").then(r=>r.json()),api(`/cases/${CID}/related`).then(r=>r.json())]);
  const name=id=>(all.find(c=>c.id==id)||{}).title||id;const linked=new Set(C.links.map(l=>l.id));
- box.innerHTML=`<h3>Linked cases</h3>`+(C.links.length?C.links.map((l,i)=>`<div class="row"><a href="#/case/${l.id}">${esc(name(l.id))}</a><input type="text" value="${esc(l.note)}" placeholder="How are they related?" style="margin-left:10px;flex:1" oninput="C.links[${i}].note=this.value;dirty()"><span class="x" onclick="C.links.splice(${i},1);dirty();rOverview()">×</span></div>`).join(""):'<div class="sub">None linked.</div>')+
- `<div class="row" style="margin-top:8px"><select id="lsel" style="max-width:360px"><option value="">Link another case…</option>${all.filter(c=>c.id!=CID&&!linked.has(c.id)).map(c=>`<option value="${c.id}">${esc(c.title)}</option>`).join("")}</select><button id="ladd">Link</button></div>`+
- (rel.related.length?`<h3>Shares indicators with</h3>`+rel.related.map(r=>`<div class="row"><a href="#/case/${r.id}">${esc(r.title)}</a><span class="sub">${esc(r.shared.join(", "))}</span>${linked.has(r.id)?"":`<button onclick="C.links.push({id:'${r.id}',note:'Shared: '+${JSON.stringify(r.shared.join(", ")).replace(/"/g,"&quot;")}});dirty();rOverview()">Link</button>`}</div>`).join(""):"")+
- (rel.linked_by.length?`<div class="sub" style="margin-top:8px">Linked from: ${rel.linked_by.map(r=>`<a href="#/case/${r.id}">${esc(r.title)}</a>`).join(", ")}</div>`:"");
+ box.innerHTML=`<h3>Linked cases</h3>`+(C.links.length?C.links.map((l,i)=>`<div class="row"><a href="${caseHref(l.id)}">${esc(name(l.id))}</a><input type="text" value="${esc(l.note)}" placeholder="How are they related?" style="margin-left:10px;flex:1" oninput="C.links[${i}].note=this.value;dirty()"><span class="x" onclick="C.links.splice(${i},1);dirty();rOverview()">×</span></div>`).join(""):'<div class="sub">None linked.</div>')+
+ `<div class="row" style="margin-top:8px"><select id="lsel" style="max-width:360px"><option value="">Link another case…</option>${all.filter(c=>c.id!=CID&&!linked.has(c.id)).map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select><button id="ladd">Link</button></div>`+
+ (rel.related.length?`<h3>Shares indicators with</h3>`+rel.related.map((r,i)=>`<div class="row"><a href="${caseHref(r.id)}">${esc(r.title)}</a><span class="sub">${esc(r.shared.join(", "))}</span>${linked.has(r.id)?"":`<button type="button" data-link-related="${i}">Link</button>`}</div>`).join(""):"")+
+ (rel.linked_by.length?`<div class="sub" style="margin-top:8px">Linked from: ${rel.linked_by.map(r=>`<a href="${caseHref(r.id)}">${esc(r.title)}</a>`).join(", ")}</div>`:"");
+ box.querySelectorAll("[data-link-related]").forEach(button=>button.onclick=()=>{const r=rel.related[+button.dataset.linkRelated];C.links.push({id:r.id,note:"Shared: "+r.shared.join(", ")});dirty();rOverview()});
  $("ladd").onclick=()=>{const v=$("lsel").value;if(v){C.links.push({id:v,note:""});dirty();rOverview()}}}
 
 /* ---------- timeline ---------- */
@@ -1346,7 +1350,7 @@ async function copyIocSummary(index){
  catch(error){if(status)status.textContent="Could not copy automatically."}
 }
 async function rIocs(){rIocs0();const r=await api(`/cases/${CID}/related`).then(r=>r.json());if(TAB!="iocs"||!r.related.length)return;
- $("p-iocs").insertAdjacentHTML("afterbegin",`<div style="border:1px solid var(--acc);border-radius:6px;padding:8px 12px;margin-bottom:14px"><b>Seen in other cases</b>`+r.related.map(x=>`<div class="row"><a href="#/case/${x.id}">${esc(x.title)}</a><span class="sub mono">${esc(x.shared.join(", "))}</span></div>`).join("")+"</div>")}
+ $("p-iocs").insertAdjacentHTML("afterbegin",`<div style="border:1px solid var(--acc);border-radius:6px;padding:8px 12px;margin-bottom:14px"><b>Seen in other cases</b>`+r.related.map(x=>`<div class="row"><a href="${caseHref(x.id)}">${esc(x.title)}</a><span class="sub mono">${esc(x.shared.join(", "))}</span></div>`).join("")+"</div>")}
 let iocSearch="",iocKindFilter="all",observedEntitiesExpanded=false;
 function renderCaseEntities(){
  const entities=C.entities||[];
@@ -1441,11 +1445,11 @@ function rNotes(target=$("notes-content")){C.notes_log=C.notes_log||[];
 /* ---------- evidence ---------- */
 const sz=n=>n>1e6?(n/1e6).toFixed(1)+" MB":n>1e3?(n/1e3).toFixed(1)+" KB":n+" B";
 function evidenceRow(e){const image=/\.(png|jpe?g|gif)$/i.test(e.name);
- const preview=`/api/cases/${CID}/evidence/${e.id}/preview`;
+ const preview=`/api/cases/${CID}/evidence/${encodeURIComponent(e.id)}/preview`;
  const file=image?`<button type="button" class="evidence-preview-trigger" data-evidence-id="${esc(e.id)}" data-evidence-name="${esc(e.name)}" onclick="openEvidencePreview(this)" title="Preview ${esc(e.name)}"><img src="${preview}" alt="${esc(e.name)}"></button>`:"";
  const name=`<button type="button" class="evidence-preview-trigger" data-evidence-id="${esc(e.id)}" data-evidence-name="${esc(e.name)}" onclick="openEvidencePreview(this)" title="${image?"Preview":"Download or close"}">${esc(e.name)}</button>`;
- const title=image?`<input type="text" aria-label="Optional report figure title" placeholder="${esc(e.name)}" value="${esc(e.title||"")}" onchange="patchEv('${e.id}',{title:this.value})"><span class="sub">Blank uses the uploaded filename.</span>`:"—";
- return `<tr><td>${file}${name}</td><td>${title}</td><td class="mono" style="word-break:break-all;font-size:11px">${esc(e.sha256)}</td><td>${sz(e.size)}</td><td>${fmt(e.added).slice(0,19)}</td><td><div class="sub">${esc(e.by)}</div><input type="text" value="${esc(e.note)}" onchange="patchEv('${e.id}',{note:this.value})"></td><td><input type="checkbox" ${e.skip?"":"checked"} onchange="patchEv('${e.id}',{skip:!this.checked})"></td><td><span class="x" onclick="delEv('${e.id}')">×</span></td></tr>`}
+ const title=image?`<input type="text" aria-label="Optional report figure title" placeholder="${esc(e.name)}" value="${esc(e.title||"")}" onchange="patchEv(this.closest('tr').dataset.evidenceRow,{title:this.value})"><span class="sub">Blank uses the uploaded filename.</span>`:"—";
+ return `<tr data-evidence-row="${esc(e.id)}"><td>${file}${name}</td><td>${title}</td><td class="mono" style="word-break:break-all;font-size:11px">${esc(e.sha256)}</td><td>${sz(e.size)}</td><td>${fmt(e.added).slice(0,19)}</td><td><div class="sub">${esc(e.by)}</div><input type="text" value="${esc(e.note)}" onchange="patchEv(this.closest('tr').dataset.evidenceRow,{note:this.value})"></td><td><input type="checkbox" ${e.skip?"":"checked"} onchange="patchEv(this.closest('tr').dataset.evidenceRow,{skip:!this.checked})"></td><td><span class="x" onclick="delEv(this.closest('tr').dataset.evidenceRow)">×</span></td></tr>`}
 function rEvidence(){const E=C.evidence||[];
  const table=E.length?`<div class="evidence-table-wrap"><table class="evidence-table"><colgroup><col style="width:28%"><col style="width:17%"><col style="width:17%"><col style="width:7%"><col style="width:11%"><col style="width:13%"><col style="width:4%"><col style="width:3%"></colgroup><thead><tr><th>File</th><th>Optional report figure title</th><th>SHA-256</th><th>Size</th><th>Added (${esc(timeZoneLabel())})</th><th>Caption / note</th><th title="Images and the file list are added to the .docx">In report</th><th></th></tr></thead><tbody>`+E.map(evidenceRow).join("")+"</tbody></table></div>":'<div class="empty">No evidence attached. Files and hashes appear in the report, and screenshots (PNG, JPG, GIF) are embedded as images.</div>';
  $("p-evidence").innerHTML=`<div class="drop" id="edrop" tabindex="0">Drop evidence files here or click to browse<br><small>Screenshots, EML files, exports, memory/disk artifacts. Each file is stored in the case folder and SHA-256 hashed on arrival.</small></div><input type="file" id="efile" multiple hidden>
@@ -1834,11 +1838,11 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  function runGraphFrame(){graphFrame=0;if(TAB!="graph"||!cv.isConnected)return;const simulating=alpha>=.003||target!==0;if(simulating)tick();draw();if(alpha>=.003||target!==0)renderGraph()}
  const fitGraph=()=>{if(!N.length)return;let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;N.forEach(n=>{const r=rad(n)+18;minX=Math.min(minX,n.x-r);minY=Math.min(minY,n.y-r);maxX=Math.max(maxX,n.x+r);maxY=Math.max(maxY,n.y+r)});const padding=52,scale=Math.min((W-padding*2)/Math.max(1,maxX-minX),(H-padding*2)/Math.max(1,maxY-minY));k=Math.max(.15,Math.min(3,scale));tx=(W-k*(minX+maxX))/2;ty=(H-k*(minY+maxY))/2;draw()};
  function side(){const p=$("gside");if(!sel){p.classList.add("hide");return}p.classList.remove("hide");const ns=nb(sel.id),me=C.edges.map((e,i)=>({e,i})).filter(x=>x.e.a==sel.id||x.e.b==sel.id);
-  p.innerHTML=`<div style="display:flex;gap:6px;align-items:center"><span class="tag" style="background:${KC[sel.kind]||KC.other}">${sel.kind=="net"?"network":sel.kind}</span><span class="x" style="margin-left:auto" data-a="close">×</span></div><div class="mono" style="word-break:break-all;margin:8px 0">${esc(lab(sel))}</div>
+  p.innerHTML=`<div style="display:flex;gap:6px;align-items:center"><span class="tag" style="background:${KC[sel.kind]||KC.other}">${sel.kind=="net"?"network":esc(sel.kind)}</span><span class="x" style="margin-left:auto" data-a="close">×</span></div><div class="mono" style="word-break:break-all;margin:8px 0">${esc(lab(sel))}</div>
   <div class="sub">${sel.n?sel.n+" log events":""}${sel.ioc?"":" · seen in logs, not an IOC"}</div>${(sel.fields||[]).length?`<div class="sub">Observed as: ${esc(sel.fields.join(", "))}</div>`:""}<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap">`+
   (sel.kind=="case"?`<button data-a="opencase">Open case</button>`:`${sel.ioc||sel.kind=="net"||sel.kind=="entity"?"":`<button class="pri" data-a="ioc">Add to IOCs</button>`}<button data-a="logs">Open in logs</button>${sel.kind=="net"?"":`<button data-a="link">${linking?"Pick target…":"Link to…"}</button>`}<button data-a="pin">${sel.fx!=null?"Unpin":"Pin"}</button>`)+`</div>`+
   (sel.kind=="net"?`<h2>Addresses in this network</h2><div class="mono" style="font-size:11px;word-break:break-all">${(sel.members||[]).map(esc).join("<br>")}</div>`:"")+
-  (ns.length?`<h2>Connected to</h2>`+ns.map(n=>`<div class="lnk" data-a="go" data-id="${esc(n.id)}"><span>${esc(lab(n))}</span><span class="n">${n.kind}</span></div>`).join(""):"")+
+  (ns.length?`<h2>Connected to</h2>`+ns.map(n=>`<div class="lnk" data-a="go" data-id="${esc(n.id)}"><span>${esc(lab(n))}</span><span class="n">${esc(n.kind)}</span></div>`).join(""):"")+
   (me.length?`<h2>Your links</h2>`+me.map(x=>`<div class="row"><span>${esc(byId[x.e.a==sel.id?x.e.b:x.e.a]?.value||"")} <span class="sub">${esc(x.e.label)}</span></span><span class="x" data-a="unlink" data-i="${x.i}">×</span></div>`).join(""):"")}
  const qval=n=>n.kind=="net"?(n.value.includes(":")?n.value.replace("::/48",":"):n.value.replace(/0\/24$/,"")):n.value;
  $("gside").onclick=ev=>{const t=ev.target.closest("[data-a]");if(!t)return;const a=t.dataset.a;
@@ -1862,14 +1866,21 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
 let registryRecords=[],registrySearch="",registryTypeFilter="all",registryClassificationFilter="all",registryAddOpen=false,registryOpenKey="";
 let registryLookupStatus={},registryLookupErrors={},registryLookupResults={};
 const registryKey=record=>`${record.kind}::${record.value.trim().toLowerCase()}`;
-async function saveRegistry(){
+async function putRegistry(){
  const response=await api("/ioc-registry",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({records:registryRecords})});
  if(!response.ok)throw Error(await response.text()||"Could not save IOC Registry.");
+}
+// One save runs at a time. Edits made meanwhile share a single follow-up save, so the newest text lands last.
+let registrySaveActive=Promise.resolve(),registrySaveNext=null;
+function saveRegistry(){
+ if(!registrySaveNext)registrySaveNext=registrySaveActive=registrySaveActive.catch(()=>{}).then(()=>{registrySaveNext=null;return putRegistry()});
+ return registrySaveNext
 }
 async function showRegistry(){
  $("v-play").classList.remove("knowledge-base-view");
  closeDetail();["v-cases","v-case","v-config"].forEach(id=>$(id).classList.add("hide"));$("v-play").classList.remove("hide");["ctitle","saved"].forEach(id=>$(id).classList.add("hide"));
  try{
+  await registrySaveActive.catch(()=>{});
   const response=await api("/ioc-registry");if(!response.ok)throw Error(await response.text()||"Could not load IOC Registry.");
   registryRecords=(await response.json()).records||[];renderRegistry()
  }catch(error){$("v-play").innerHTML=`<div class="global-page"><h1>IOC Registry</h1><p class="sub">Could not load: ${esc(error.message)}</p></div>`}
@@ -2181,8 +2192,10 @@ function renderPlaybookAttributeRows(key){
  add.onclick=()=>{playAttributeDraft[key].push("");renderPlaybookAttributeRows(key);box.querySelector(`[data-playbook-attribute="${key}"][data-index="${playAttributeDraft[key].length-1}"]`).focus()}
 }
 async function savePlaybookLibrary(playbooks){
+ // Saving now would replace the analyst's playbooks with the built-in ones shown in their place.
+ if(PB_LOAD_ERROR)throw new Error(`${PB_LOAD_ERROR} Reload LogLens once that is fixed.`);
  const response=await api("/playbooks",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(playbooks)});
- if(!response.ok)throw new Error(`server returned ${response.status}`)
+ if(!response.ok)throw new Error(await response.text()||`server returned ${response.status}`)
 }
 const playbookPayload=(playbooks,replaceDefaults=PB_REPLACE_DEFAULTS)=>replaceDefaults?{...playbooks,__replaceDefaults:true}:playbooks;
 function collectPlaybookForm(){
@@ -3003,7 +3016,7 @@ function chart(){const b=D.buckets;if(!b.length){$("chart").innerHTML='<div clas
  const t0=b[0].t,t1=b[b.length-1].t+D.bucket_ms,span=Math.max(1,t1-t0),bucketWidth=Math.max(1,D.bucket_ms/span*W),plotBottom=H;
  const tickTime=t=>{const d=new Date(t),pad=n=>String(n).padStart(2,"0"),year=String(timeDisplay=="local"?d.getFullYear():d.getUTCFullYear()).slice(-2),month=pad((timeDisplay=="local"?d.getMonth():d.getUTCMonth())+1),day=pad(timeDisplay=="local"?d.getDate():d.getUTCDate()),hour=pad(timeDisplay=="local"?d.getHours():d.getUTCHours()),minute=pad(timeDisplay=="local"?d.getMinutes():d.getUTCMinutes()),second=pad(timeDisplay=="local"?d.getSeconds():d.getUTCSeconds());if(innerWidth<=680)return span<5*60*1000?`${hour}:${minute}:${second}`:span<24*60*60*1000?`${hour}:${minute}`:`${month}/${day} ${hour}`;return span<5*60*1000?`${month}/${day}/${year} ${hour}:${minute}:${second}${timeDisplay=="local"?"":"Z"}`:`${month}/${day}/${year} ${hour}:${minute}${timeDisplay=="local"?"":"Z"}`};
  const labels=Array.from({length:tickCount},(_,i)=>{const p=(i+1)/(tickCount+1),x=p*W;grid+=`<line class="time-gridline" x1="${x}" y1="0" x2="${x}" y2="${plotBottom}"/>`;return`<span style="left:${p*100}%;width:${100/(tickCount+1)}%">${esc(tickTime(t0+p*(t1-t0)))}</span>`}).join("");
- b.forEach(x=>{let y=plotBottom;const xPos=(x.t-t0)/span*W;for(const[t,n]of Object.entries(x.c)){const h=n/mx*(H-24);y-=h;s+=`<rect x="${xPos+.5}" y="${y}" width="${Math.max(Math.min(bucketWidth-1,W-xPos),1)}" height="${h}" fill="${col(t)}"><title>${fmtInDisplayZone(x.t)} · ${t}: ${n}</title></rect>`}});
+ b.forEach(x=>{let y=plotBottom;const xPos=(x.t-t0)/span*W;for(const[t,n]of Object.entries(x.c)){const h=n/mx*(H-24);y-=h;s+=`<rect x="${xPos+.5}" y="${y}" width="${Math.max(Math.min(bucketWidth-1,W-xPos),1)}" height="${h}" fill="${col(t)}"><title>${fmtInDisplayZone(x.t)} · ${esc(t)}: ${n}</title></rect>`}});
  $("chart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" id="svg" aria-label="Hover for exact time; drag to filter a time range">${grid}${s}<line id="chart-crosshair" class="time-crosshair" x1="0" y1="0" x2="0" y2="${plotBottom}" visibility="hidden"/><rect id="selr" y="0" height="${plotBottom}" fill="var(--acc)" opacity=".25" width="0"/></svg><div class="chart-axis-labels">${labels}</div><div id="chart-tip" role="status" aria-live="polite"></div>`;
  const svg=$("svg"),tip=$("chart-tip"),crosshair=$("chart-crosshair");let x0=null;const px=e=>{const r=svg.getBoundingClientRect();return Math.min(Math.max((e.clientX-r.left)/r.width,0),1)},timeAt=x=>Math.round(t0+x*(t1-t0));
  const showTip=(e,text)=>{tip.textContent=text;tip.style.display="block";const bounds=$("chart").getBoundingClientRect();tip.style.left=Math.max(2,Math.min(e.clientX-bounds.left+8,bounds.width-tip.offsetWidth-6))+"px"};
