@@ -215,7 +215,8 @@ dialog#handoff::backdrop,dialog#response-copilot::backdrop,dialog#facet-picker::
 .theme-option:hover{transform:translateY(-1px);box-shadow:var(--shadow-sm)}
 .config-provider-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px}
 .config-provider{padding:16px;background:var(--pan);border:1px solid var(--line-soft);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)}
-.config-provider input[type=password]{width:100%}
+/* Hides API keys on screen. These are not password boxes, or browsers offer to save the key as a login. */
+.secret-input{-webkit-text-security:disc}
 .config-provider p{margin:10px 0 14px}
 :is(input[type=password],input[type=email],input[type=search],input[type=url],input[type=tel]){width:100%;min-height:40px;background:color-mix(in srgb,var(--pan2) 76%,var(--bg));color:var(--tx);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:9px 11px;font:inherit}
 :focus-visible{outline-offset:3px}
@@ -2397,7 +2398,7 @@ async function showConfig(){
   <div class="storage-card"><h2 style="margin-top:0">CARTO light basemap</h2>
    <p class="sub">The IP map uses CARTO light tiles with OpenStreetMap data. Create a CARTO basemap key to enable the detailed map. The free tier includes up to 5 million tile requests per month for non-commercial use; check CARTO's current plan terms for your use.</p>
    <p><a href="https://carto.com/basemaps/apikey/" target="_blank" rel="noopener">Get a CARTO basemap API key</a></p>
-   <label class="f" for="carto-key">CARTO basemap API key</label><input id="carto-key" type="password" autocomplete="new-password" placeholder="Paste your CARTO key" value="${esc(cartoBasemapKey())}">
+   <label class="f" for="carto-key">CARTO basemap API key</label><input id="carto-key" type="text" class="secret-input" autocomplete="off" spellcheck="false" placeholder="${cartoBasemapKey()?"Saved; enter a new key to replace it":"Paste your CARTO key"}">
    <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><button type="button" class="pri" id="carto-save">Save key</button><button type="button" id="carto-clear" ${cartoBasemapKey()?"":"disabled"}>Remove key</button><span id="carto-msg" class="sub" aria-live="polite">Saved in this browser only.</span></div>
    <p class="sub">Map tiles are fetched from CARTO and disclose your connection and requested map area. The tile requests do not contain case IP indicators; GeoLite2 lookups remain local. The key is stored in this browser's local storage and is sent to CARTO with tile requests.</p>
   </div>
@@ -2441,7 +2442,7 @@ async function showConfig(){
     $("cfgmsg").textContent=config.error?`Your saved API keys could not be read (${config.error}). Enter them again to replace them.`:"Configure a key to enable that provider.";
     $("cfgproviders").innerHTML=`<div class="config-provider-grid">${providers.map(([id,label,desc,site])=>`<div class="config-provider">
      <div style="display:flex;align-items:center;gap:8px"><b style="font-size:14px">${label}</b><span id="cfgstatus-${id}" class="badge">${config[id].configured?"Configured":"Not configured"}</span><a class="sub" href="https://${site}" target="_blank" rel="noopener">Get API key</a></div>
-     <p class="sub">${desc}</p><label class="f" for="cfgkey-${id}">API key</label><input id="cfgkey-${id}" type="password" autocomplete="new-password" placeholder="${config[id].configured?"Saved; enter a new key to replace it":"Paste API key"}">
+     <p class="sub">${desc}</p><label class="f" for="cfgkey-${id}">API key</label><input id="cfgkey-${id}" type="text" class="secret-input" autocomplete="off" spellcheck="false" placeholder="${config[id].configured?"Saved; enter a new key to replace it":"Paste API key"}">
      <div style="display:flex;gap:8px;margin-top:8px"><button class="pri" data-save-key="${id}">Save key</button><button data-clear-key="${id}" ${config[id].configured?"":"disabled"}>Remove key</button></div>
     </div>`).join("")}</div>`;
     $("cfgproviders").onclick=async event=>{
@@ -2457,11 +2458,11 @@ async function showConfig(){
   }
  $("carto-save").onclick=()=>{
   const key=$("carto-key").value.trim();if(!key){$("carto-msg").textContent="Enter a CARTO key, or use Remove key.";return}
-  try{localStorage.setItem(CARTO_KEY_STORAGE,key);$("carto-msg").textContent="Key saved in this browser. Open the IP locations map to use it.";$("carto-clear").disabled=false}
+  try{localStorage.setItem(CARTO_KEY_STORAGE,key);$("carto-key").value="";$("carto-key").placeholder="Saved; enter a new key to replace it";$("carto-msg").textContent="Key saved in this browser. Open the IP locations map to use it.";$("carto-clear").disabled=false}
   catch(error){$("carto-msg").textContent="Could not save CARTO key in this browser: "+error}
  };
  $("carto-clear").onclick=()=>{
-  try{localStorage.removeItem(CARTO_KEY_STORAGE);$("carto-key").value="";$("carto-msg").textContent="CARTO key removed. The IP locations map will not load tiles until you add one.";$("carto-clear").disabled=true}
+  try{localStorage.removeItem(CARTO_KEY_STORAGE);$("carto-key").value="";$("carto-key").placeholder="Paste your CARTO key";$("carto-msg").textContent="CARTO key removed. The IP locations map will not load tiles until you add one.";$("carto-clear").disabled=true}
   catch(error){$("carto-msg").textContent="Could not remove CARTO key: "+error}
  };
  try{
