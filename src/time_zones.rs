@@ -74,6 +74,71 @@ fn list_zones(events: &[Event]) -> Vec<FileZones> {
     files.into_values().collect()
 }
 
+/// Why the time of a timeline entry cannot be called UTC, by entry ID.
+pub(crate) type TimeMarks = HashMap<String, &'static str>;
+
+/// Finds the timeline entries whose event has no confirmed time zone. Entries typed in by an analyst, or
+/// whose time an analyst corrected, are not marked. This reads every log set that the timeline uses.
+pub(crate) fn timeline_marks(case: &Case, folder: &std::path::Path) -> TimeMarks {
+    let mut pins: BTreeMap<&str, HashMap<u64, Vec<&Tl>>> = BTreeMap::new();
+    for pin in case.timeline.iter().filter(|pin| pin.ts.is_some()) {
+        let Some(id) = pin.ev else { continue };
+        let repo = if pin.repo.is_empty() {
+            "default"
+        } else {
+            &pin.repo
+        };
+        pins.entry(repo)
+            .or_default()
+            .entry(id)
+            .or_default()
+            .push(pin);
+    }
+    let mut marks = TimeMarks::new();
+    for (repo, mut pins) in pins {
+        for event in read_repository_events(folder, repo).unwrap_or_default() {
+            let Some(pins) = pins.remove(&event.id) else {
+                continue;
+            };
+            let mark = match timing(&event) {
+                Some(timed) if timed.label == times::UNKNOWN_LABEL => "time zone unknown",
+                Some(_) => continue,
+                None => "time zone not checked",
+            };
+            for pin in pins.into_iter().filter(|pin| pin.ts == event.ts) {
+                marks.insert(pin.id.clone(), mark);
+            }
+        }
+        // The logs were removed or cannot be read, so nothing backs these times up.
+        for pin in pins.into_values().flatten() {
+            marks.insert(pin.id.clone(), "time zone not checked");
+        }
+    }
+    marks
+}
+
+pub(crate) async fn list_timeline_marks(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+) -> Response {
+    if let Some(error) = refresh_case(&app, &id) {
+        return error;
+    }
+    let found = {
+        let cases = app.cases.read().unwrap();
+        cases
+            .get(&id)
+            .map(|data| (data.case.clone(), data.folder.clone()))
+    };
+    let Some((case, folder)) = found else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match tokio::task::spawn_blocking(move || timeline_marks(&case, &folder)).await {
+        Ok(marks) => Json(marks).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
 /// What a zone change did.
 #[derive(Serialize, PartialEq, Debug)]
 pub(crate) struct ZoneChanged {
@@ -267,6 +332,17 @@ mod tests {
             source: "src".into(),
             zone: zone.into(),
         };
+        let marked = |set_events: &[Event], case: &Case, folder: &std::path::Path| {
+            save_repository_events(folder, "default", set_events).unwrap();
+            let mut ids: Vec<_> = timeline_marks(case, folder).into_keys().collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(
+            marked(&data.events, &data.case, &folder),
+            ["follows", "other file"]
+        );
+        assert_eq!(marked(&[], &data.case, &folder).len(), 3);
         let mut set = |zone: &str| {
             let zone_value = times::chosen_zone(zone).unwrap();
             let done = change_zone(&mut data, &change(zone), "default", zone_value).unwrap();
@@ -293,6 +369,10 @@ mod tests {
         let (_, events, _) = set("");
         assert_eq!(events[0].ts, Some(NOON));
         assert_eq!(events[0].fields[ZONE_FIELD], times::UNKNOWN_LABEL);
+        assert_eq!(timeline_marks(&data.case, &folder).len(), 2);
+        let zone = times::chosen_zone("Europe/Berlin").unwrap();
+        change_zone(&mut data, &change("Europe/Berlin"), "default", zone).unwrap();
+        assert!(!timeline_marks(&data.case, &folder).contains_key("follows"));
         let _ = fs::remove_dir_all(root);
     }
 }

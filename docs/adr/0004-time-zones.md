@@ -26,4 +26,5 @@ Nothing on screen or in the report showed it.
 ## Consequences
 - Imports from Google and Check Point often warn until the analyst sets a zone. That is intended.
 - Events imported by older versions are read again when their zones are listed. They are labelled only once a zone is set.
-- Reports still print timeline times as UTC without the label.
+- The Timeline tab, the report preview and Word reports mark timeline entries whose event has no confirmed time zone, or
+  whose logs are gone. That is looked up from the logs each time, so setting a zone clears the mark everywhere.

@@ -241,15 +241,20 @@ pub(crate) async fn report_docx(State(app): State<Shared>, Path(id): Path<String
         let cases = app.cases.read().unwrap();
         cases
             .get(&id)
-            .map(|data| (data.case.clone(), data.folder.join("evidence")))
+            .map(|data| (data.case.clone(), data.folder.clone()))
     };
-    let Some((case, evidence_dir)) = found else {
+    let Some((case, folder)) = found else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let tpl = fs::read(app.settings_dir.join("ir_template.docx"))
         .unwrap_or_else(|_| include_bytes!("../assets/ir_template.docx").to_vec());
     let built = tokio::task::spawn_blocking(move || {
-        let built = report::build(&case, &tpl, &evidence_dir);
+        let built = report::build(
+            &case,
+            &tpl,
+            &folder.join("evidence"),
+            &timeline_marks(&case, &folder),
+        );
         (case, built)
     })
     .await;
