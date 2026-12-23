@@ -891,7 +891,8 @@ function caseStatusBadge(value,archived=false){
 function caseSeverityBadge(value){
  return`<span class="severity-badge ${severityClass(value)}">${esc(value)||"Undetermined"}</span>`
 }
-function caseLogCountLabel(c){return c.events==null?(c.has_logs?"Logs not loaded":"0"):`${Number(c.events).toLocaleString()}`}
+/* The number covers every log set of the case, while the Logs page shows one set at a time. */
+function caseLogCountLabel(c,unit=""){return(c.events==null?(c.has_logs?"Logs not loaded":"0"+unit):`${Number(c.events).toLocaleString()}${unit}`)+(c.log_sets>1?` in ${c.log_sets} log sets`:"")}
 const conflictCopyBadge=c=>(c.conflict_copies||[]).length?` <span class="conflict-copy" title="The sync service kept a second version because two PCs saved at once. Compare these files in the case folder: ${esc(c.conflict_copies.join(", "))}">⚠ Sync conflict</span>`:"";
 function renderCaseDashboard(){
  const open=caseRows.filter(c=>!c.archived&&String(c.status||"Open").toLowerCase()!="closed"),closed=caseRows.filter(c=>!c.archived&&String(c.status||"Open").toLowerCase()=="closed"),archived=caseRows.filter(c=>c.archived);
@@ -908,7 +909,7 @@ function renderCaseDashboard(){
    rows.map(c=>`<tr class="click" data-case-open="${esc(c.id)}"><td><b>${esc(c.title)||"Untitled"}</b>${conflictCopyBadge(c)}</td><td>${caseModeLabel(c.mode)}</td><td>${esc(c.category)||"—"}</td><td>${esc(c.owner)||"Unassigned"}</td><td>${caseSeverityBadge(c.severity)}</td><td>${caseStatusBadge(c.status,c.archived)}</td><td>${c.timeline||0}</td><td>${c.iocs||0}</td><td>${caseLogCountLabel(c)}</td><td class="sub">${fmt(c.updated).slice(0,16)}</td><td><div class="case-card-actions">${actionButtons(c)}</div></td></tr>`).join("")+"</tbody></table>";
  }else{
   $("caselist").innerHTML=rows.map(c=>{
-   return `<article class="case-card" data-severity="${severityClass(c.severity)}" data-mode="${c.mode=="investigation"?"investigation":"incident"}" data-case-open="${esc(c.id)}"><div class="case-card-head">${caseStatusBadge(c.status,c.archived)}${conflictCopyBadge(c)}<span class="case-card-mode">${caseModeLabel(c.mode)}</span><span class="case-card-ref">${esc(c.reference||"")}</span><div class="case-card-actions">${actionButtons(c)}</div></div><div class="case-card-content"><div class="case-card-category">${esc(c.category)||"Uncategorized playbook"}</div><h2>${esc(c.title)||"Untitled"}</h2><div class="case-card-stats"><span>Lead: ${esc(c.owner)||"Unassigned"}</span><span class="case-severity-stat">Severity: ${caseSeverityBadge(c.severity)}</span><span>${c.timeline||0} timeline entries</span><span>${c.iocs||0} IOCs</span><span>${caseLogCountLabel(c)} log events</span></div></div><div class="case-card-footer"><span>${c.archived?"Archived":caseModeLabel(c.mode)}</span><span>Updated ${fmt(c.updated).slice(0,16)}</span></div></article>`
+   return `<article class="case-card" data-severity="${severityClass(c.severity)}" data-mode="${c.mode=="investigation"?"investigation":"incident"}" data-case-open="${esc(c.id)}"><div class="case-card-head">${caseStatusBadge(c.status,c.archived)}${conflictCopyBadge(c)}<span class="case-card-mode">${caseModeLabel(c.mode)}</span><span class="case-card-ref">${esc(c.reference||"")}</span><div class="case-card-actions">${actionButtons(c)}</div></div><div class="case-card-content"><div class="case-card-category">${esc(c.category)||"Uncategorized playbook"}</div><h2>${esc(c.title)||"Untitled"}</h2><div class="case-card-stats"><span>Lead: ${esc(c.owner)||"Unassigned"}</span><span class="case-severity-stat">Severity: ${caseSeverityBadge(c.severity)}</span><span>${c.timeline||0} timeline entries</span><span>${c.iocs||0} IOCs</span><span>${caseLogCountLabel(c," log events")}</span></div></div><div class="case-card-footer"><span>${c.archived?"Archived":caseModeLabel(c.mode)}</span><span>Updated ${fmt(c.updated).slice(0,16)}</span></div></article>`
   }).join("")
  }
 }
@@ -1030,6 +1031,8 @@ async function checkForCaseChanges(){
 }
 setInterval(()=>checkForCaseChanges().catch(()=>{}),15000);
 window.addEventListener("focus",()=>checkForCaseChanges().catch(()=>{}));
+/* Logs may have been imported in another tab, or in the log view just left with the Back button. */
+for(const name of ["focus","pageshow"])window.addEventListener(name,event=>{if((name=="focus"||event.persisted)&&!$("v-cases").classList.contains("hide"))showCases()});
 
 /* ---------- autosave ---------- */
 function dirty(){$("saved").textContent="Saving…";saveVersion++;clearTimeout(saveT);saveT=setTimeout(()=>flush().catch(error=>{ $("saved").textContent="Save failed";toast("Could not save case: "+error.message) }),500)}

@@ -1,94 +1,115 @@
 import { useState } from "react";
-import { deleteLayout, fieldsOf, layoutExists, matchingPresets, readLayouts, saveLayout } from "./columnSets";
+import type { FieldName } from "./api";
+import {
+  DEFAULT_COLUMNS, MAIN_COLUMNS, MAX_FIELDS, columnLabel, deleteLayout, fieldColumn, importedField, layoutExists, matchingPresets, readLayouts, saveLayout,
+} from "./columnSets";
 import Popover from "./Popover";
 
 const SHOWN = 100;
-const MAX = 40;
 
 interface Props {
-  fields: { value: string; count: number }[];
+  fields: FieldName[];
   columns: string[];
   onOpen: () => void;
   onChange: (columns: string[]) => void;
 }
 
-/** Adds any imported field to the table and to CSV exports. */
+/** Chooses and orders the columns of the table. Imported fields shown here are also in CSV exports. */
 export default function ColumnPicker({ fields, columns, onOpen, onChange }: Props) {
   const [text, setText] = useState("");
-  const matches = fields.filter(({ value }) => !columns.includes(value) && value.toLowerCase().includes(text.trim().toLowerCase()));
-  const row = "flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-raised";
+  const about = new Map(fields.map(field => [fieldColumn(field.name), field]));
+  const everything = [...Object.keys(MAIN_COLUMNS), ...about.keys()];
+  const wanted = text.trim().toLowerCase();
+  const matches = everything.filter(column =>
+    !columns.includes(column) && `${columnLabel(column)} ${about.get(column)?.example ?? ""}`.toLowerCase().includes(wanted));
+  const full = columns.filter(column => importedField(column) !== null).length >= MAX_FIELDS;
+  const move = (index: number, step: number) => {
+    const next = [...columns];
+    next.splice(index + step, 0, ...next.splice(index, 1));
+    onChange(next);
+  };
+  const limited = (names: string[]) => {
+    let left = MAX_FIELDS;
+    onChange(names.filter(column => importedField(column) === null || left-- > 0));
+  };
+  const row = "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-raised";
+  const arrow = "px-1 text-muted hover:text-ink disabled:opacity-30";
   return (
-    <Popover label={`Columns${columns.length ? ` (${columns.length} added)` : ""}`} onOpen={onOpen}>
-      <Layouts fieldNames={fields.map(field => field.value)} columns={columns} onChange={names => onChange(names.slice(0, MAX))} />
+    <Popover label="Columns" onOpen={onOpen}>
+      <Layouts fields={fields} columns={columns} everything={everything} onChange={limited} />
+      <p className="px-1 text-xs text-muted">Time is always shown. You can also drag the headings in the table.</p>
+      {columns.map((column, index) => (
+        <div key={column} className="flex items-center">
+          <label title={columnLabel(column)} className={row}>
+            <input type="checkbox" checked onChange={() => onChange(columns.filter(other => other !== column))} className="accent-accent" />
+            <span className="truncate">{columnLabel(column)}</span>
+          </label>
+          <button type="button" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Move ${columnLabel(column)} left`} className={arrow}>↑</button>
+          <button type="button" disabled={index === columns.length - 1} onClick={() => move(index, 1)} aria-label={`Move ${columnLabel(column)} right`} className={arrow}>↓</button>
+        </div>
+      ))}
       <input
-        type="search" autoFocus value={text} onChange={event => setText(event.target.value)}
-        placeholder="Find an imported field" aria-label="Find an imported field"
-        className="mb-2 rounded-md border border-line bg-raised px-2 py-1.5"
+        type="search" value={text} onChange={event => setText(event.target.value)}
+        placeholder="Find a column by name or example" aria-label="Find a column"
+        className="my-2 rounded-md border border-line bg-raised px-2 py-1.5"
       />
-      {columns.map(name => (
-        <label key={name} title={name} className={row}>
-          <input type="checkbox" checked onChange={() => onChange(columns.filter(column => column !== name))} className="accent-accent" />
-          <span className="truncate">{name}</span>
-        </label>
-      ))}
-      {columns.length > 0 && <hr className="my-1 border-line" />}
-      {matches.slice(0, SHOWN).map(({ value, count }) => (
-        <label key={value} title={value} className={row}>
-          <input type="checkbox" checked={false} disabled={columns.length >= MAX} onChange={() => onChange([...columns, value])} className="accent-accent" />
-          <span className="min-w-0 flex-1 truncate">{value}</span>
-          <span className="tabular-nums text-muted">{count.toLocaleString()}</span>
-        </label>
-      ))}
+      {matches.slice(0, SHOWN).map(column => {
+        const field = about.get(column);
+        return (
+          <label key={column} title={field?.example} className={row}>
+            <input type="checkbox" checked={false} disabled={full && field !== undefined} onChange={() => onChange([...columns, column])} className="accent-accent" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{columnLabel(column)}</span>
+              {field && <span className="block truncate text-xs text-muted">{field.example ? `Example: ${field.example}` : "No values in these logs"}</span>}
+            </span>
+            {field && <span title="Events with a value" className="tabular-nums text-muted">{field.count.toLocaleString()}</span>}
+          </label>
+        );
+      })}
       {matches.length > SHOWN && <p className="px-1 text-xs text-muted">{matches.length - SHOWN} more. Type to narrow them.</p>}
-      {matches.length === 0 && <p className="px-1 text-muted">No other fields match.</p>}
+      {matches.length === 0 && <p className="px-1 text-muted">No other columns match.</p>}
     </Popover>
   );
 }
 
 interface LayoutProps {
-  fieldNames: string[];
+  fields: FieldName[];
   columns: string[];
+  everything: string[];
   onChange: (columns: string[]) => void;
 }
 
 /** Presets that suit these logs, and the analyst's own saved layouts. */
-function Layouts({ fieldNames, columns, onChange }: LayoutProps) {
+function Layouts({ fields, columns, everything, onChange }: LayoutProps) {
   const [layouts, setLayouts] = useState(readLayouts);
   const [name, setName] = useState("");
-  const [error, setError] = useState("");
-  const presets = matchingPresets(fieldNames);
+  const presets = matchingPresets(fields.map(field => field.name));
   const small = "rounded-md border border-line bg-raised px-2 py-1 hover:border-accent disabled:opacity-40";
-  const store = (work: () => void) => {
-    try {
-      work();
-      setError("");
-    } catch {
-      setError("This browser would not save the layout.");
-    }
-    setLayouts(readLayouts());
-  };
   const save = () => {
     const wanted = name.trim();
     if (!wanted || (layoutExists(wanted) && !confirm(`Replace the saved "${wanted}" layout?`))) return;
-    store(() => saveLayout(wanted, columns));
+    saveLayout(wanted, columns);
+    setLayouts(readLayouts());
     setName("");
   };
   return (
     <div className="mb-3 space-y-2 border-b border-line pb-3">
       <div role="group" aria-label="Column presets" className="flex flex-wrap gap-1">
         {presets.map((preset, index) => (
-          <button key={preset.name} type="button" title={preset.columns.join(", ")} onClick={() => onChange(preset.columns)} className={small}>
+          <button key={preset.name} type="button" title={preset.columns.map(columnLabel).join(", ")} onClick={() => onChange(preset.columns)} className={small}>
             {preset.name}{index === 0 && " (best match)"}
           </button>
         ))}
-        <button type="button" disabled={!columns.length} onClick={() => onChange([])} className={small}>None</button>
+        <button type="button" onClick={() => onChange(DEFAULT_COLUMNS)} className={small}>Main columns</button>
+        <button type="button" onClick={() => onChange(everything)} className={small}>All fields</button>
+        <button type="button" onClick={() => onChange([])} className={small}>Time only</button>
       </div>
       {layouts.map(layout => (
         <div key={layout.name} className="flex items-center gap-1">
-          <button type="button" onClick={() => onChange(fieldsOf(layout))} className={`${small} min-w-0 flex-1 truncate text-left`}>{layout.name}</button>
+          <button type="button" onClick={() => onChange(layout.columns)} className={`${small} min-w-0 flex-1 truncate text-left`}>{layout.name}</button>
           <button
             type="button" aria-label={`Delete the ${layout.name} layout`} className="px-1.5 text-muted hover:text-ink"
-            onClick={() => { if (confirm(`Delete the saved "${layout.name}" layout?`)) store(() => deleteLayout(layout.name)); }}
+            onClick={() => { if (confirm(`Delete the saved "${layout.name}" layout?`)) { deleteLayout(layout.name); setLayouts(readLayouts()); } }}
           >×</button>
         </div>
       ))}
@@ -96,7 +117,6 @@ function Layouts({ fieldNames, columns, onChange }: LayoutProps) {
         <input value={name} onChange={event => setName(event.target.value)} maxLength={80} placeholder="Save these columns as…" aria-label="Layout name" className="min-w-0 flex-1 rounded-md border border-line bg-raised px-2 py-1" />
         <button type="submit" disabled={!name.trim()} className={small}>Save</button>
       </form>
-      {error && <p role="alert" className="text-danger">{error}</p>}
     </div>
   );
 }

@@ -1,4 +1,6 @@
-/** Ready-made column choices, and the layouts an analyst saves. The current interface uses the same saved layouts. */
+/** The columns of the event table: ready-made choices, and those an analyst saves. The current interface shares both. */
+import type { EventRow } from "./api";
+import { readSaved, save } from "./saved";
 
 /** For each kind of column, the field names it may have, best match first. */
 const ALIASES = {
@@ -40,55 +42,81 @@ const PRESETS: Record<string, Kind[]> = {
 /** Ignores case and punctuation, so `File.SHA256` and `file_sha256` count as the same name. */
 const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+const FIELD = "field:";
+export const fieldColumn = (name: string) => FIELD + name;
+/** The imported field a column shows, or null for a main column. */
+export const importedField = (column: string) => (column.startsWith(FIELD) ? column.slice(FIELD.length) : null);
+
+/** Main columns, named as the current interface saves them. The time is always shown first. */
+export const TIME = "time";
+export const MAIN_COLUMNS: Record<string, { label: string; width: string; value: (event: EventRow) => string }> = {
+  type: { label: "Type", width: "130px", value: event => event.log_type },
+  event: { label: "Event", width: "minmax(150px,1.2fr)", value: event => event.event },
+  actor: { label: "Actor", width: "minmax(150px,1fr)", value: event => event.actor },
+  ip: { label: "IP address", width: "150px", value: event => event.ip },
+  detail: { label: "Detail", width: "minmax(180px,1.6fr)", value: event => event.summary },
+  source: { label: "Source", width: "minmax(150px,1fr)", value: event => event.source },
+  file: { label: "File", width: "minmax(150px,1fr)", value: event => event.file },
+};
+export const DEFAULT_COLUMNS = ["type", "event", "actor", "ip", "detail"];
+/** The server returns at most this many imported fields. */
+export const MAX_FIELDS = 200;
+
+export const columnLabel = (column: string) => importedField(column) ?? MAIN_COLUMNS[column]?.label ?? column;
+
 /** The presets that find at least one field in this log set, with the best match first. */
 export function matchingPresets(fieldNames: string[]) {
   const known = new Map([...fieldNames].reverse().map(name => [plain(name), name]));
   return Object.entries(PRESETS)
     .map(([name, kinds]) => {
       const found = kinds.map(kind => ALIASES[kind].map(alias => known.get(plain(alias))).find(Boolean));
-      return { name, columns: [...new Set(found.filter(field => field !== undefined))] };
+      return { name, fields: [...new Set(found.filter(field => field !== undefined))] };
     })
-    .filter(preset => preset.columns.length > 0)
-    .sort((left, right) => right.columns.length - left.columns.length);
+    .filter(preset => preset.fields.length > 0)
+    .sort((left, right) => right.fields.length - left.fields.length)
+    .map(({ name, fields }) => ({ name, columns: ["type", "event", "actor", "ip", ...fields.map(fieldColumn)] }));
 }
+
+const CHOICE_KEY = "ll-log-columns";
+const isColumn = (column: unknown): column is string =>
+  typeof column === "string" && (column in MAIN_COLUMNS || (column.startsWith(FIELD) && column.length > FIELD.length));
+/** Without the time, which is always shown. */
+const clean = (columns: unknown[]) => [...new Set(columns.filter(isColumn))];
+
+/** The columns last chosen here or in the current interface, or null if none were chosen yet. */
+export function readColumns(): string[] | null {
+  const saved = readSaved(CHOICE_KEY);
+  return Array.isArray(saved) ? clean(saved) : null;
+}
+
+export const saveColumns = (columns: string[]) => save(CHOICE_KEY, [TIME, ...columns]);
 
 export interface Layout {
   name: string;
-  /** Main columns by key, such as `actor`, and imported fields as `field:<name>`. */
   columns: string[];
 }
 
-const KEY = "ll-log-column-layouts";
-/** The columns this view always shows, as the current interface names them. */
-const MAIN = ["time", "type", "event", "actor", "ip", "detail"];
-const FIELD = "field:";
-
-export function readLayouts(): Layout[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    return Array.isArray(saved)
-      ? saved.filter(layout => typeof layout?.name === "string" && Array.isArray(layout.columns) && layout.columns.every((column: unknown) => typeof column === "string"))
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-const write = (layouts: Layout[]) => localStorage.setItem(KEY, JSON.stringify(layouts));
+const LAYOUTS_KEY = "ll-log-column-layouts";
 const sameName = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
+export function readLayouts(): Layout[] {
+  const saved = readSaved(LAYOUTS_KEY);
+  return Array.isArray(saved)
+    ? saved.filter(layout => typeof layout?.name === "string" && Array.isArray(layout.columns)).map(({ name, columns }) => ({ name, columns: clean(columns) }))
+    : [];
+}
+
+const write = (layouts: Layout[]) =>
+  save(LAYOUTS_KEY, layouts.map(({ name, columns }) => ({ name, columns: [TIME, ...columns] })));
+
 /** Saves the shown columns, replacing a layout with the same name. */
-export function saveLayout(name: string, fields: string[]) {
-  const layout = { name, columns: [...MAIN, ...fields.map(field => FIELD + field)] };
+export function saveLayout(name: string, columns: string[]) {
   const layouts = readLayouts();
   const existing = layouts.findIndex(saved => sameName(saved.name, name));
+  const layout = { name, columns };
   write(existing < 0 ? [...layouts, layout] : layouts.map((saved, index) => (index === existing ? layout : saved)));
 }
 
 export const deleteLayout = (name: string) => write(readLayouts().filter(layout => layout.name !== name));
 
 export const layoutExists = (name: string) => readLayouts().some(layout => sameName(layout.name, name));
-
-/** The imported fields of a layout. This view always shows the main columns. */
-export const fieldsOf = (layout: Layout) =>
-  layout.columns.filter(column => column.startsWith(FIELD)).map(column => column.slice(FIELD.length));
