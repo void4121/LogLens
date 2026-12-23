@@ -480,16 +480,13 @@ pub fn build(
             } else {
                 ioc.value.trim().to_string()
             };
-            bullet(
-                4,
-                0,
-                &run(
-                    &format!("{}: {value}", ioc.kind.to_uppercase()),
-                    false,
-                    false,
-                    20,
-                ),
-            )
+            let mut text = format!("{}: {value}", ioc.kind.to_uppercase());
+            let note = ioc.note.trim();
+            if !note.is_empty() {
+                text += " - ";
+                text += note;
+            }
+            bullet(4, 0, &run(&text, false, false, 20))
         })
         .collect();
     if indicators.is_empty() {
@@ -1339,6 +1336,34 @@ mod tests {
         assert!(table.contains("203.0.113.7"));
         assert!(table.contains("First instance of the malicious IP"));
         assert!(table.contains("Investigator notes"));
+    }
+
+    #[test]
+    fn full_report_shows_indicator_notes_only_where_there_are_some() {
+        let document = |note: &str| {
+            let mut case = Case::default();
+            case.iocs.push(crate::Ioc {
+                kind: "ip".into(),
+                value: "198.51.100.27".into(),
+                note: note.into(),
+                ..Default::default()
+            });
+            let template = include_bytes!("../assets/ir_template.docx");
+            let output = build(&case, template, Path::new("missing"), &TimeMarks::new()).unwrap();
+            let mut archive = zip::ZipArchive::new(Cursor::new(output)).unwrap();
+            let mut xml = String::new();
+            archive
+                .by_name("word/document.xml")
+                .unwrap()
+                .read_to_string(&mut xml)
+                .unwrap();
+            xml
+        };
+        assert!(document("Made-up <note>\u{b}\nsecond line").contains(
+            "IP: 198.51.100.27 - Made-up &lt;note&gt;</w:t><w:br/><w:t xml:space=\"preserve\">second line</w:t>"
+        ));
+        assert!(document("").contains(">IP: 198.51.100.27</w:t>"));
+        assert_eq!(document(""), document(" \n "));
     }
 
     #[test]
