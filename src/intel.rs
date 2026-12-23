@@ -6,12 +6,17 @@ use serde_json::{json, Value};
 use std::{fs, net::IpAddr, path::Path, time::Duration};
 
 const SETTINGS_FILE: &str = "intel-settings.json";
+const DAMAGED_SETTINGS_FILE: &str = "intel-settings.damaged.json";
+/// Verdict, summary and details, or why the lookup failed.
+type Finding = Result<(String, String, Vec<String>), String>;
 
 #[derive(Clone, Default)]
 pub struct Settings {
     pub virustotal_key: String,
     pub abuseipdb_key: String,
     pub otx_key: String,
+    /// Set when saved keys exist but could not be read, until new ones are saved.
+    pub load_error: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -43,7 +48,15 @@ pub struct LookupResult {
     pub reference: &'static str,
 }
 
-pub fn load(dir: &Path) -> Result<Settings, String> {
+/// Unreadable keys only cost the lookups, so LogLens starts without them and says why.
+pub fn load(dir: &Path) -> Settings {
+    read_settings(dir).unwrap_or_else(|error| Settings {
+        load_error: Some(error),
+        ..Settings::default()
+    })
+}
+
+fn read_settings(dir: &Path) -> Result<Settings, String> {
     let path = dir.join(SETTINGS_FILE);
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
@@ -56,6 +69,7 @@ pub fn load(dir: &Path) -> Result<Settings, String> {
         virustotal_key: unprotect(&stored.virustotal_key)?,
         abuseipdb_key: unprotect(&stored.abuseipdb_key)?,
         otx_key: unprotect(&stored.otx_key)?,
+        load_error: None,
     })
 }
 
@@ -67,7 +81,12 @@ pub fn save(dir: &Path, settings: &Settings) -> Result<(), String> {
     };
     let bytes = serde_json::to_vec_pretty(&stored)
         .map_err(|e| format!("could not serialize intel settings: {e}"))?;
-    fs::write(dir.join(SETTINGS_FILE), bytes)
+    let path = dir.join(SETTINGS_FILE);
+    if settings.load_error.is_some() && path.exists() {
+        fs::copy(&path, dir.join(DAMAGED_SETTINGS_FILE))
+            .map_err(|e| format!("could not back up the unreadable intel settings: {e}"))?;
+    }
+    crate::sync::write_atomic(&path, |writer| writer.write_all(&bytes))
         .map_err(|e| format!("could not save intel settings: {e}"))
 }
 
@@ -75,7 +94,8 @@ pub fn public_settings(settings: &Settings) -> Value {
     json!({
         "virustotal": {"configured": !settings.virustotal_key.is_empty()},
         "abuseipdb": {"configured": !settings.abuseipdb_key.is_empty()},
-        "otx": {"configured": !settings.otx_key.is_empty()}
+        "otx": {"configured": !settings.otx_key.is_empty()},
+        "error": settings.load_error
     })
 }
 
@@ -542,33 +562,62 @@ fn virus_total_details(kind: &str, attributes: &Value) -> Vec<String> {
     details
 }
 
-async fn request_json(request: reqwest::RequestBuilder) -> Result<(StatusCode, Value), String> {
+struct ProviderError {
+    status: Option<StatusCode>,
+    message: String,
+}
+
+impl From<ProviderError> for String {
+    fn from(error: ProviderError) -> Self {
+        match error.status {
+            Some(status) => format!("HTTP {status}: {}", error.message),
+            None => error.message,
+        }
+    }
+}
+
+/// "No record" and "too many lookups" are answers an analyst acts on, not failures.
+fn finding_from_error(provider: &str, error: ProviderError) -> Finding {
+    match error.status {
+        Some(StatusCode::NOT_FOUND) => Ok((
+            "Unknown".into(),
+            format!("{provider} has no record of this indicator"),
+            Vec::new(),
+        )),
+        Some(StatusCode::TOO_MANY_REQUESTS) => Ok((
+            "Rate limited".into(),
+            format!(
+                "Not checked: your {provider} key reached its lookup limit. \
+                 Run enrichment for this indicator again later."
+            ),
+            Vec::new(),
+        )),
+        _ => Err(error.into()),
+    }
+}
+
+async fn request_json(request: reqwest::RequestBuilder) -> Result<Value, ProviderError> {
+    let failed = |status, message| ProviderError { status, message };
     let response = request
         .send()
         .await
-        .map_err(|e| format!("request failed: {e}"))?;
+        .map_err(|e| failed(None, format!("request failed: {e}")))?;
     let status = response.status();
-    let body = response
-        .json::<Value>()
-        .await
-        .map_err(|e| format!("invalid provider response: {e}"))?;
+    let body = response.json::<Value>().await;
     if !status.is_success() {
+        let body = body.unwrap_or_default();
         let message = body
-            .get("error")
-            .and_then(|v| v.get("message").or(Some(v)))
+            .pointer("/errors/0/detail")
+            .or_else(|| body.pointer("/error/message"))
+            .or_else(|| body.get("error"))
             .and_then(Value::as_str)
             .unwrap_or("provider rejected the request");
-        return Err(format!("HTTP {status}: {message}"));
+        return Err(failed(Some(status), message.into()));
     }
-    Ok((status, body))
+    body.map_err(|e| failed(None, format!("invalid provider response: {e}")))
 }
 
-async fn virustotal(
-    client: &Client,
-    key: &str,
-    kind: &str,
-    value: &str,
-) -> Result<(String, String, Vec<String>), String> {
+async fn virustotal(client: &Client, key: &str, kind: &str, value: &str) -> Finding {
     let category = match kind {
         "ip" => "ip_addresses",
         "domain" => "domains",
@@ -582,7 +631,10 @@ async fn virustotal(
         encode_path_segment(value)
     };
     let url = format!("https://www.virustotal.com/api/v3/{category}/{id}");
-    let (_, body) = request_json(client.get(url).header("x-apikey", key)).await?;
+    let body = match request_json(client.get(url).header("x-apikey", key)).await {
+        Ok(body) => body,
+        Err(error) => return finding_from_error("VirusTotal", error),
+    };
     let attributes = body
         .pointer("/data/attributes")
         .ok_or("provider response omitted attributes")?;
@@ -602,12 +654,7 @@ async fn virustotal(
     ))
 }
 
-async fn abuseipdb(
-    client: &Client,
-    key: &str,
-    kind: &str,
-    value: &str,
-) -> Result<(String, String, Vec<String>), String> {
+async fn abuseipdb(client: &Client, key: &str, kind: &str, value: &str) -> Finding {
     if kind != "ip" {
         return Ok((
             "Unsupported".into(),
@@ -615,25 +662,15 @@ async fn abuseipdb(
             Vec::new(),
         ));
     }
-    let response = client
+    let request = client
         .get("https://api.abuseipdb.com/api/v2/check")
         .query(&[("ipAddress", value), ("maxAgeInDays", "90")])
         .header("Key", key)
-        .header("Accept", "application/json")
-        .send()
-        .await
-        .map_err(|e| format!("request failed: {e}"))?;
-    let status = response.status();
-    let body = response
-        .json::<Value>()
-        .await
-        .map_err(|e| format!("invalid provider response: {e}"))?;
-    if !status.is_success() {
-        let message = body["errors"][0]["detail"]
-            .as_str()
-            .unwrap_or("provider rejected the request");
-        return Err(format!("HTTP {status}: {message}"));
-    }
+        .header("Accept", "application/json");
+    let body = match request_json(request).await {
+        Ok(body) => body,
+        Err(error) => return finding_from_error("AbuseIPDB", error),
+    };
     let data = body.get("data").ok_or("provider response omitted data")?;
     let score = required_count(data, "abuseConfidenceScore")?;
     let reports = required_count(data, "totalReports")?;
@@ -670,12 +707,7 @@ async fn abuseipdb(
     ))
 }
 
-async fn otx(
-    client: &Client,
-    key: &str,
-    kind: &str,
-    value: &str,
-) -> Result<(String, String, Vec<String>), String> {
+async fn otx(client: &Client, key: &str, kind: &str, value: &str) -> Finding {
     let indicator_type = match kind {
         "ip" if value.contains(':') => "IPv6",
         "ip" => "IPv4",
@@ -688,7 +720,10 @@ async fn otx(
         "https://otx.alienvault.com/api/v1/indicators/{indicator_type}/{}/general",
         encode_path_segment(value)
     );
-    let (_, body) = request_json(client.get(url).header("X-OTX-API-KEY", key)).await?;
+    let body = match request_json(client.get(url).header("X-OTX-API-KEY", key)).await {
+        Ok(body) => body,
+        Err(error) => return finding_from_error("AlienVault OTX", error),
+    };
     let pulse_info = &body["pulse_info"];
     let pulses = required_count(pulse_info, "count")?;
     let mut details = Vec::new();
@@ -843,7 +878,7 @@ fn add_result(
     reference: &'static str,
     kind: &str,
     value: &str,
-    result: Result<(String, String, Vec<String>), String>,
+    result: Finding,
 ) {
     let (verdict, summary, details) = match result {
         Ok((verdict, summary, details)) => (verdict, summary, details),
@@ -901,6 +936,46 @@ mod tests {
         assert!(details.iter().any(|detail| detail == "City: Example City"));
         assert!(details.iter().any(|detail| detail == "Latitude: 12.5"));
         assert!(details.iter().any(|detail| detail == "Longitude: -41.25"));
+    }
+
+    #[tokio::test]
+    async fn missing_records_and_rate_limits_are_not_errors() {
+        async fn lookup(status: u16, body: &'static str) -> Finding {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let router = axum::Router::new().fallback(move || async move {
+                (axum::http::StatusCode::from_u16(status).unwrap(), body)
+            });
+            tokio::spawn(async move { axum::serve(listener, router).await });
+            let client = Client::builder().no_proxy().build().unwrap();
+            match request_json(client.get(format!("http://{address}/"))).await {
+                Ok(_) => panic!("status {status} should not succeed"),
+                Err(error) => finding_from_error("VirusTotal", error),
+            }
+        }
+        let missing = lookup(
+            404,
+            r#"{"error":{"code":"NotFoundError","message":"none"}}"#,
+        )
+        .await;
+        assert_eq!(missing.unwrap().0, "Unknown");
+        assert_eq!(lookup(429, "slow down").await.unwrap().0, "Rate limited");
+        let denied = lookup(401, r#"{"error":{"message":"Wrong API key"}}"#).await;
+        assert_eq!(denied.unwrap_err(), "HTTP 401 Unauthorized: Wrong API key");
+        let denied = lookup(422, r#"{"errors":[{"detail":"Bad address"}]}"#).await;
+        assert!(denied.unwrap_err().ends_with("Bad address"));
+    }
+
+    #[test]
+    fn unreadable_saved_keys_do_not_stop_startup() {
+        let dir = std::env::temp_dir().join(format!("loglens-intel-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        assert!(load(&dir).load_error.is_none());
+        fs::write(dir.join(SETTINGS_FILE), b"{\"virustotal_key\": \"ab").unwrap();
+        let settings = load(&dir);
+        assert!(settings.virustotal_key.is_empty());
+        assert!(public_settings(&settings)["error"].is_string());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
