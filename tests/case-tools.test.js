@@ -6,12 +6,12 @@ const { moveItem, playbookDraft, playbookFromDraft, draftResponse, wallClock, wa
 
 test("a write-up is drafted from case details and findings", () => {
   const draft = draftResponse({ category: "phishing", fields: {
-    rep_date: "2026-11-05", rep_name: "Pat Example", rep_org: "Example Company", snow: "INC1",
+    rep_date: "2026-11-05", rep_name: "Pat Example", rep_org: "Example Company", snow: "TICKET-1",
     comp_user: "a@example.org\nb@example.org", phish_title: "Invoice", outcome: "both accounts are secured",
     findings: "a@example.org opened the shared document. Sessions were revoked. The inbox rule was removed.\nno other mailbox received it",
   } });
   assert.deepEqual(draft, {
-    detection: ["Reported by Pat Example at Example Company on 2026-11-05 (ticket INC1)."],
+    detection: ["Reported by Pat Example at Example Company on 2026-11-05 (ticket TICKET-1)."],
     analysis: ["Affected accounts: a@example.org and b@example.org.", "Reported email subject: Invoice.", "No other mailbox received it."],
     attack_vector: ["a@example.org opened the shared document."],
     containment: ["Sessions were revoked."],

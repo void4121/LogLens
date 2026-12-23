@@ -2807,7 +2807,7 @@ async function showConfig(){
    <span id="knowledge-storage-msg" class="sub" aria-live="polite"></span>
   </div>
   <div class="storage-card"><h2 style="margin-top:0">Shared playbooks folder</h2>
-   <p class="sub">Playbooks can live in the same SharePoint-synced parent folder as cases, so the team works from one set. If the folder already has playbooks, those are used and your own stay in your settings folder.</p>
+   <p class="sub">Playbooks can live in the same shared or synced parent folder as cases, so the team works from one set. If the folder already has playbooks, those are used and your own stay in your settings folder.</p>
    <p><b>Current playbooks folder:</b> <code id="playbook-storage-current">Loading…</code></p>
    <button type="button" class="pri" id="playbook-storage-move">Choose shared folder…</button>
    <span id="playbook-storage-msg" class="sub" aria-live="polite"></span>
@@ -2894,7 +2894,7 @@ async function showConfig(){
   const storage=await response.json(),button=$("playbook-storage-move"),message=$("playbook-storage-msg");$("playbook-storage-current").textContent=storage.path;
   if(!storage.configurable){button.disabled=true;message.textContent="The playbooks folder is controlled by LOGLENS_DATA."}
   else button.onclick=async()=>{
-   button.disabled=true;message.textContent="Choose a SharePoint-synced parent folder…";
+   button.disabled=true;message.textContent="Choose a shared or synced parent folder…";
    try{
     const picked=await api("/knowledge-storage/pick");if(picked.status==204){message.textContent="Folder selection cancelled.";return}
     if(!picked.ok)throw Error(await picked.text());const selection=await picked.json();

@@ -19,12 +19,15 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 ## Included
 
-New in this version:
+**If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups.
 
-- **Logs** is a tab inside the case again. Version 0.4.0 opened it on its own page.
+New in 0.5.0:
 
-Added in 0.4.0:
-
-- In the time chart, hover over a bar to see the number of events of each log type, and click it to zoom in. Dragging still works. A custom time range is listed with your filters, so you can remove it from there.
-- In the event details, point at a value and choose **Only this** or **Hide** to filter the logs by it.
-- **Pinned only** lists just the events you pinned to the case timeline.
+- **Faster:** the graph opens right away instead of waiting for the logs of every other case. The moving background is smoother, most of all in Firefox.
+- **Map:** IP locations show on a built-in map with country borders and, for nine large countries, states or provinces. It needs no key and no internet connection. Addresses known only by country are hollow, so they aren't mistaken for exact places.
+- **Lookups are saved:** threat intelligence results stay with the case, with the time of the lookup. Choose **Look up again** to refresh one.
+- **Indicators:** a panel beside the list sums up every indicator in the case, and checked results copy as clean text. The full Word report includes the notes you write on them.
+- **Timeline:** times can be shown in Eastern time. Entries show their details and "Why is this meaningful?" without opening them.
+- **Write-up:** **Fill in from case details** drafts the response write-up, which you can then edit. Each incident type has its own recommendations.
+- **Playbooks** open as a readable page, and you edit them row by row. A team can keep them in a shared folder.
+- **Plain text logs** can be imported.
