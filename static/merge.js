@@ -34,6 +34,16 @@ function keyed(list){
  return items
 }
 const itemLabel=item=>isObject(item)?String(item.title||item.text||item.value||item.name||item.label||"").slice(0,60):"";
+/* Saved lookup results of one indicator: the newest from each provider. */
+function mergeLookups(...lists){
+ const newest=new Map();
+ for(const result of lists.flat())if(result){
+  const key=`${result.provider}|${iocId({kind:result.kind,value:result.indicator})}`,known=newest.get(key);
+  if(!known||(result.at||0)>(known.at||0))newest.set(key,result)
+ }
+ return[...newest.values()]
+}
+const withoutLookups=item=>{if(!isIoc(item))return item;const{lookups,...rest}=item;return rest};
 /* One person can correct an indicator to a value the other person added separately. */
 function dropRepeatedIocs(list){
  const seen=new Map();
@@ -44,6 +54,7 @@ function dropRepeatedIocs(list){
   if(first.note&&item.note&&first.note!==item.note)return true;
   first.note=first.note||item.note;
   first.source_entities=[...new Set([...(first.source_entities||[]),...(item.source_entities||[])])];
+  if(first.lookups||item.lookups)first.lookups=mergeLookups(first.lookups||[],item.lookups||[]);
   return false
  })
 }
@@ -52,8 +63,8 @@ function mergeList(base,mine,theirs,label,conflicts){
  for(const key of new Set([...M.keys(),...T.keys()])){
   const before=B.get(key),my=M.get(key),their=T.get(key);
   if(M.has(key)&&T.has(key))kept.set(key,mergeValue(before,my,their,[label,itemLabel(my)].filter(Boolean).join(" › "),conflicts));
-  /* Removed on one side: honour it unless the other side added or edited the item. */
-  else if(!B.has(key)||!same(before,M.has(key)?my:their))kept.set(key,M.has(key)?my:their)
+  /* Removed on one side: honour it unless the other side added or edited the item. Looking it up is not an edit. */
+  else if(!B.has(key)||!same(withoutLookups(before),withoutLookups(M.has(key)?my:their)))kept.set(key,M.has(key)?my:their)
  }
  const order=items=>[...items.keys()].filter(key=>B.has(key)).join("\n");
  const mineReordered=order(M)!==[...B.keys()].filter(key=>M.has(key)).join("\n");
@@ -75,6 +86,7 @@ function mergeValue(base,mine,theirs,label,conflicts){
   const from=isObject(base)?base:{},merged={};
   for(const key of new Set([...Object.keys(theirs),...Object.keys(mine)])){
    if(TIMES.has(key)){merged[key]=Math.max(Number(mine[key])||0,Number(theirs[key])||0);continue}
+   if(key==="lookups"&&isIoc(mine)){merged[key]=mergeLookups(mine[key]||[],theirs[key]||[]);continue}
    const before=conflicts.length,value=mergeValue(from[key],mine[key],theirs[key],[label,key.replaceAll("_"," ")].filter(Boolean).join(" › "),conflicts);
    if(value!==undefined)merged[key]=value;
    if(conflicts.length>before&&!conflicts[conflicts.length-1].apply)conflicts[conflicts.length-1].apply=choice=>{merged[key]=choice}
@@ -89,6 +101,6 @@ function mergeVersions(base,mine,theirs){
  const value=mergeValue(structuredClone(base),structuredClone(mine),structuredClone(theirs),"",conflicts);
  return{value,conflicts}
 }
-const exported={mergeVersions,sameContent:same,iocId};
+const exported={mergeVersions,sameContent:same,iocId,mergeLookups};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);

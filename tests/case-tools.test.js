@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { draftResponse, wallClock, wallText, momentOf, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, landRings, providerNames, indicatorText } = require("../static/case-tools.js");
+const { draftResponse, wallClock, wallText, momentOf, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, landRings, providerNames, lookupsToSave, savedLookups, indicatorText } = require("../static/case-tools.js");
 
 test("a write-up is drafted from case details and findings", () => {
   const draft = draftResponse({ category: "phishing", fields: {
@@ -86,4 +86,14 @@ test("provider names stay whole words", () => {
   assert.equal(providerNames([{ provider: "VirusTotal" }, { provider: "AbuseIPDB" }], true), "VirusTotal, AbuseIPDB, GeoLite2 City (local)");
   assert.equal(providerNames([], true), "GeoLite2 City (local)");
   assert.equal(providerNames([], false), "");
+});
+
+test("only finished lookups of the indicator are saved, with the time", () => {
+  const found = { provider: "VirusTotal", kind: "ip", indicator: "192.0.2.1", verdict: "No detections", summary: "0 detections", abuse_confidence: null, details: ["Country: US"], reference: "" };
+  const results = [found, { ...found, provider: "AbuseIPDB", verdict: "Error" }, { ...found, provider: "AlienVault OTX", verdict: "Rate limited" }, { ...found, indicator: "192.0.2.2" }];
+  const lookups = lookupsToSave({ kind: "ip", value: " 192.0.2.1 " }, results, 1000);
+  assert.deepEqual(lookups, [{ ...found, at: 1000 }]);
+  assert.equal(savedLookups({ kind: "ip", value: "192.0.2.1", lookups }).length, 1);
+  assert.equal(savedLookups({ kind: "ip", value: "192.0.2.9", lookups }).length, 0);
+  assert.deepEqual(savedLookups({ kind: "ip", value: "192.0.2.1" }), []);
 });

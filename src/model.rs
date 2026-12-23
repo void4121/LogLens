@@ -83,6 +83,24 @@ pub struct Ioc {
     pub note: String,
     #[serde(default)]
     pub source_entities: Vec<String>,
+    /// Results of finished threat intelligence lookups, the newest from each provider.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lookups: Vec<SavedLookup>,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct SavedLookup {
+    pub provider: String,
+    pub kind: String,
+    /// The value that was looked up, which may since have been corrected.
+    pub indicator: String,
+    pub verdict: String,
+    pub summary: String,
+    pub abuse_confidence: Option<u64>,
+    pub details: Vec<String>,
+    pub reference: String,
+    /// When it was looked up, in Unix milliseconds.
+    pub at: i64,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct RegistryCase {
@@ -113,6 +131,8 @@ pub struct RegistryRecord {
     pub tags: Vec<String>,
     #[serde(default)]
     pub cases: Vec<RegistryCase>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lookups: Vec<SavedLookup>,
     #[serde(default)]
     pub created_at: i64,
     #[serde(default)]
