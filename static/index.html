@@ -380,7 +380,7 @@ header,#v-cases,#v-play,#v-config,#v-case{position:relative;z-index:1}
  #p-logs .page-footer-actions button{padding:5px 7px;font-size:11px}
 }
 #p-evidence.on{max-width:none;width:100%;min-height:100%}
-.guide-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:16px}.guide-heading h2{margin:0;font-size:21px}.guide-heading p{margin:6px 0 0}
+.guide-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:16px}.guide-heading h2{margin:14px 0 0;font-size:21px}#log-guide-open{margin-left:auto}.guide-heading p{margin:6px 0 0}
 .guide-counts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 .guide-card{margin:0 0 14px;padding:16px 18px;background:var(--pan);border:1px solid var(--line-soft);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)}.guide-card h3{margin:0 0 4px}.guide-card>p{margin:4px 0 10px}
 .guide-tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px;margin:10px 0}.guide-tools label{display:flex;align-items:center;gap:9px;padding:5px 0;cursor:pointer}
@@ -549,7 +549,7 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
     <div class="bar"><button type="button" id="log-sidebar-open" aria-controls="log-sidebar" aria-expanded="true">Log data</button>
     <label class="sub" for="time-range">Time range</label><select id="time-range" class="log-range-select" aria-label="Time range">
      <option value="all" selected>All time</option><option value="last1h">Last hour</option><option value="last24h">Last 24 hours</option><option value="last7d">Last 7 days</option><option value="last30d">Last 30 days</option><option value="last90d">Last 90 days</option><option value="last6m">Last 6 months</option><option value="last12m">Last 12 months</option><option value="custom">Custom range</option>
-    </select><div id="custom-time-range" class="log-custom-range" hidden><label class="sub" for="from">From</label><input type="datetime-local" step="1" id="from" title="Start time in the selected display timezone"><label class="sub" for="to">To</label><input type="datetime-local" step="1" id="to" title="End time in the selected display timezone"></div><button type="button" id="chart-toggle" class="log-icon-button" aria-controls="chart" aria-expanded="true" title="Hide timeline chart" aria-label="Hide timeline chart"></button></div>
+    </select><div id="custom-time-range" class="log-custom-range" hidden><label class="sub" for="from">From</label><input type="datetime-local" step="1" id="from" title="Start time in the selected display timezone"><label class="sub" for="to">To</label><input type="datetime-local" step="1" id="to" title="End time in the selected display timezone"></div><button type="button" id="chart-toggle" class="log-icon-button" aria-controls="chart" aria-expanded="true" title="Hide timeline chart" aria-label="Hide timeline chart"></button><button type="button" id="log-guide-open" title="See which logs to pull, and track what you asked for">Log guide</button></div>
      <div id="chart" role="img" aria-label="Timeline of log events"></div>
     <section class="log-filter-summary" aria-label="Log search controls">
      <div class="log-search-row"><input type="search" id="q" placeholder="Search every field" aria-label="Search every field"><button type="button" id="log-search-button" title="Search logs">Search</button><span class="log-filter-count" id="log-filter-count"></span><button type="button" id="log-clear-all" title="Clear search and filters">Clear filters</button></div>
@@ -817,7 +817,7 @@ let IOC_LOOKUPS={},IOC_LOOKUP_STATUS={},IOC_LOOKUP_ERRORS={},iocBulkEnrichmentCo
 const col=t=>colors[t]||(colors[t]=PAL[Object.keys(colors).length%PAL.length]);
 const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","checkpoint-harmony","cloudtrail","crowdstrike","defender","duo","entra-id","proofpoint","unknown"];
 TYPES.forEach(t=>$("ltype").add(new Option("Log type: "+t,t)));
-const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["guide","Log guide"],["logs","Logs"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"]];
+const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["logs","Logs"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"]];
 
 /* ---------- incident categories ---------- */
 const L=a=>a.map(t=>({text:t.replace(/^(> |\* )/,""),done:false,level:t.startsWith("> ")?1:0,bold:t.startsWith("* ")}));
@@ -920,7 +920,7 @@ async function route(){const hash=location.hash||"#/";updateHeaderNavigation(has
  pendingTimelineEventId=hashParams.get("event")||null;
  if(m[1]!==CID){const r=await api("/cases/"+m[1]);if(!r.ok){location.hash="#/";return}adoptCase(await r.json(),revisionOf(r));CID=m[1];S=newS();D=null;logLoadSignature="";logRepos=[];logReposCaseId="";activeLogRepoId="default";colors={};useCaseLookups();selectedEventIndex=-1;timelineQuery="";timelineSourceFilter="all";iocSearch="";iocKindFilter="all";logExclusionsOpen=false;logSidebarOpen=false;$("upmsg").innerHTML="";
   ["q","include-patterns","exclude-patterns","from","to"].forEach(id=>$(id).value="");}
- const legacyNotes=m[2]=="notes";TAB=TABS.some(t=>t[0]==m[2])?m[2]:"overview";
+ const legacyNotes=m[2]=="notes";TAB=m[2]=="guide"||TABS.some(t=>t[0]==m[2])?m[2]:"overview";
  if(["logs","graph","timeline"].includes(TAB))await ensureLogRepositories(CID,hashParams.get("repo"));
  showCase();syncLogPanelResizeHandles();if(legacyNotes)openCaseNotes()}
 function defaultLogTimeWindow(){return{from:null,to:null,timeRange:"all"}}
@@ -1009,7 +1009,7 @@ $("newt").onkeydown=event=>{if(event.key=="Enter")$("mgo").click()};
 document.addEventListener("keydown",event=>{if(event.key=="Escape")$("modal").classList.add("hide")});
 function showCase(){C.iocs=C.iocs||[];C.entities=C.entities||[];C.iocs.forEach(ioc=>{if(!Array.isArray(ioc.source_entities))ioc.source_entities=[]});$("panes").classList.remove("report-scroll-layout");$("p-report").classList.remove("report-full-mode");$("v-cases").classList.add("hide");$("v-play").classList.add("hide");$("v-config").classList.add("hide");$("v-case").classList.remove("hide");if(TAB!="logs"){closeDetail();logExclusionsOpen=false;logSidebarOpen=false}syncLogExclusionDrawer();["ctitle","saved"].forEach(i=>$(i).classList.remove("hide"));
  $("ctitle").value=C.title;
- $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" class="${k==TAB?"on":""}">${l}</a>`).join("")+`<button type="button" id="case-notes-open" class="case-notes-nav" title="Open investigator notes" aria-label="Open investigator notes"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8.5 12h7M8.5 16h7"/></svg></button>`;
+ $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" class="${k==(TAB=="guide"?"logs":TAB)?"on":""}">${l}</a>`).join("")+`<button type="button" id="case-notes-open" class="case-notes-nav" title="Open investigator notes" aria-label="Open investigator notes"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8.5 12h7M8.5 16h7"/></svg></button>`;
  $("case-notes-open").onclick=openCaseNotes;
  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id=="p-"+TAB));
  if(TAB=="logs"&&window._pq){$("q").value=window._pq;window._pq=null}
@@ -1559,6 +1559,8 @@ function rTasks(){const T=C.checklist,n=T.filter(k=>k.done).length,today=new Dat
  $("tpb").onclick=()=>{const d=CATS[C.category||"phishing"]||CATS.other,have=new Set(T.map(t=>t.text));let a=0;(d.checklist||[]).forEach(t=>{if(!have.has(t.text)){T.push({...t,done:false});a++}});toast(a+" task(s) added");dirty();rTasks()}}
 
 /* ---------- log guide ---------- */
+/* Opened from the Logs tab, which keeps its filters while the guide is showing. */
+$("log-guide-open").onclick=()=>{location.hash=caseHref(CID)+"/guide"};
 /* Tools the analyst added are kept in the browser too, so that they are offered in other cases. */
 const GUIDE_TOOLS_KEY="ll-log-guide-tools";
 function savedGuideTools(){try{const saved=JSON.parse(localStorage.getItem(GUIDE_TOOLS_KEY)||"[]");return Array.isArray(saved)?saved.filter(tool=>tool&&typeof tool.id=="string"&&typeof tool.name=="string"&&Array.isArray(tool.logs)):[]}catch(error){return[]}}
@@ -1590,13 +1592,14 @@ function rGuide(){
  const {first,more}=guideTools(offered),{needed,extra,lost}=guideSections(guide,category);
  const choices=list=>`<div class="guide-tools">${list.map(tool=>`<label><input type="checkbox" data-guide-choose="${esc(tool.id)}" ${guide.tools.includes(tool.id)?"checked":""}> ${esc(tool.name)}</label>`).join("")}</div>`;
  const count=status=>guide.requests.filter(request=>request.status==status).length;
- pane.innerHTML=`<div class="guide-heading"><div><h2>Log guide</h2><p class="sub">What to pull, who for and which dates. Suggestions follow the incident type: ${esc(label)}.</p></div><div class="guide-counts">${REQUEST_STATES.map(([status,name])=>`<span class="pill">${count(status)} ${name.toLowerCase()}</span>`).join("")}</div></div>
+ pane.innerHTML=`<div class="guide-heading"><div><button type="button" id="guide-close">← Back to events</button><h2>Log guide</h2><p class="sub">What to pull, who for and which dates. Suggestions follow the incident type: ${esc(label)}.</p></div><div class="guide-counts">${REQUEST_STATES.map(([status,name])=>`<span class="pill">${count(status)} ${name.toLowerCase()}</span>`).join("")}</div></div>
  <section class="guide-card"><h3>Tools this customer uses</h3><p class="sub">Tick each one to see its logs.</p>${choices(first)}
   ${more.length?guideDetails("more","More tools",choices(more)):""}
   ${guideDetails("add","Add another tool",`<div class="guide-add"><label class="f">Name<input type="text" id="guide-new-name" autocomplete="off"></label><label class="f">Logs to pull, one per line<textarea id="guide-new-logs"></textarea></label><button type="button" id="guide-new-add">Add tool</button></div>`)}</section>
  ${needed.map(section=>guideSectionMarkup(section,label)).join("")}
  ${extra.length?`<h3>Not usually needed for ${esc(label)}</h3>`+extra.map(section=>guideSectionMarkup(section,label)).join(""):""}
  ${lost.length?`<section class="guide-card"><h3>Other requests</h3>${lost.map(request=>`<div class="guide-log"><b>${esc(request.title)}</b>${guideRequestMarkup(request)}</div>`).join("")}</section>`:""}`;
+ $("guide-close").onclick=()=>{location.hash=caseHref(CID)+"/logs"};
  const change=()=>{dirty();rGuide()},each=(selector,action)=>pane.querySelectorAll(selector).forEach(action);
  each("[data-guide-details]",details=>details.ontoggle=()=>{if(details.open)openGuideDetails.add(details.dataset.guideDetails);else openGuideDetails.delete(details.dataset.guideDetails)});
  each("[data-guide-choose]",box=>box.onchange=()=>{const id=box.dataset.guideChoose;
@@ -3251,7 +3254,7 @@ function deleteLogColumnLayout(){
 function logTimeWidth(){const pinned=new Set(C.timeline.map(item=>item.ev));return D?.events.some(event=>pinned.has(event.id)||unknownZoneMark(event))?285:190}
 function logColumnWidth(key){if(key=="time")return logTimeWidth();if(key=="type")return 130;if(key=="actor")return 220;if(key=="event")return 300;if(key=="ip")return 170;if(key=="detail")return 320;if(key=="source"||key=="file")return 240;return 240}
 function renderLogTable(){
- if(!D.all){$("tbl").innerHTML='<div class="empty">No logs in this case yet. Drop Workspace Investigation Tool exports into the sidebar.</div>';return}
+ if(!D.all){$("tbl").innerHTML=`<div class="empty">No logs in this case yet. Drop log files into the panel on the left.<br>Not sure what to pull? <a href="${esc(caseHref(CID))}/guide">Open the log guide</a>.</div>`;return}
  if(!D.total){$("tbl").innerHTML='<div class="empty">No events match these filters.</div>';return}
  const widths=logColumns.map(logColumnWidth),columnsWidth=widths.reduce((sum,width)=>sum+width,0),table=$("tbl"),styles=getComputedStyle(table);
  const availableWidth=Math.max(0,table.clientWidth-(parseFloat(styles.paddingLeft)||0)-(parseFloat(styles.paddingRight)||0)),tableWidth=Math.max(availableWidth,columnsWidth);
