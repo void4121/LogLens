@@ -1,0 +1,458 @@
+//! The case data model and the shared application state.
+use crate::*;
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Check {
+    pub text: String,
+    #[serde(default)]
+    pub done: bool,
+    #[serde(default)]
+    pub level: u8,
+    #[serde(default)]
+    pub bold: bool,
+    #[serde(default)]
+    pub owner: String,
+    #[serde(default)]
+    pub due: String,
+    #[serde(default)]
+    pub note: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Note {
+    pub id: String,
+    pub ts: i64,
+    #[serde(default)]
+    pub by: String,
+    pub text: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Evidence {
+    #[serde(default)]
+    pub skip: bool,
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub title: String,
+    pub size: u64,
+    pub sha256: String,
+    pub added: i64,
+    #[serde(default)]
+    pub by: String,
+    #[serde(default)]
+    pub note: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Link {
+    pub id: String,
+    #[serde(default)]
+    pub note: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Edge {
+    pub a: String,
+    pub b: String,
+    #[serde(default)]
+    pub label: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Tl {
+    pub id: String,
+    pub ts: Option<i64>,
+    pub title: String,
+    #[serde(default)]
+    pub ip: String,
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub ev: Option<u64>,
+    #[serde(default)]
+    pub repo: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Ioc {
+    pub kind: String,
+    pub value: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub source_entities: Vec<String>,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct RegistryCase {
+    #[serde(default)]
+    pub case_id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub added_at: i64,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct RegistryRecord {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub value: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default = "default_registry_classification")]
+    pub classification: String,
+    #[serde(default)]
+    pub confidence: u8,
+    #[serde(default)]
+    pub tlp: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub cases: Vec<RegistryCase>,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+pub(crate) fn default_registry_classification() -> String {
+    "unknown".into()
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct RegistryPayload {
+    #[serde(default)]
+    pub records: Vec<RegistryRecord>,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct KnowledgeFolder {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub order: u32,
+    #[serde(default)]
+    pub parent_id: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct KnowledgePage {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub folder_id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct KnowledgeBase {
+    #[serde(default)]
+    pub folders: Vec<KnowledgeFolder>,
+    #[serde(default)]
+    pub pages: Vec<KnowledgePage>,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct CaseEntity {
+    pub id: String,
+    pub field: String,
+    pub value: String,
+    #[serde(default)]
+    pub event_ids: Vec<u64>,
+    #[serde(default)]
+    pub note: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Intake {
+    pub key: String,
+    pub label: String,
+}
+pub(crate) fn default_response_mode() -> String {
+    "manual".into()
+}
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CaseMode {
+    Incident,
+    Investigation,
+}
+impl Default for CaseMode {
+    fn default() -> Self {
+        Self::Incident
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Case {
+    #[serde(default)]
+    pub mode: CaseMode,
+    #[serde(default)]
+    pub archived: bool,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub category_label: String,
+    #[serde(default)]
+    pub intake: Vec<Intake>,
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub created: i64,
+    #[serde(default)]
+    pub updated: i64,
+    #[serde(default)]
+    pub fields: BTreeMap<String, String>,
+    #[serde(default = "default_response_mode")]
+    pub response_mode: String,
+    #[serde(default)]
+    pub response_attributes: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    pub response_dismissed_suggestions: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    pub report_workflow: ReportWorkflow,
+    #[serde(default)]
+    pub short_reports: BTreeMap<String, ShortReportInput>,
+    #[serde(default)]
+    pub checklist: Vec<Check>,
+    #[serde(default)]
+    pub timeline: Vec<Tl>,
+    #[serde(default)]
+    pub iocs: Vec<Ioc>,
+    #[serde(default)]
+    pub entities: Vec<CaseEntity>,
+    #[serde(default)]
+    pub notes_log: Vec<Note>,
+    #[serde(default)]
+    pub evidence: Vec<Evidence>,
+    #[serde(default)]
+    pub links: Vec<Link>,
+    #[serde(default)]
+    pub edges: Vec<Edge>,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct ShortReportInput {
+    #[serde(default)]
+    pub fields: BTreeMap<String, String>,
+    #[serde(default)]
+    pub accounts: Vec<ShortReportAccount>,
+    #[serde(default)]
+    pub systems: Vec<ShortReportSystem>,
+    #[serde(default)]
+    pub actions: Vec<ShortReportAction>,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct ShortReportAccount {
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub account_type: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct ShortReportSystem {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub data_types: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct ShortReportAction {
+    #[serde(default)]
+    pub action: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub timestamp: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct ReportWorkflow {
+    #[serde(default)]
+    pub qa: BTreeMap<String, ReportSectionReview>,
+    #[serde(default)]
+    pub finalized_at: Option<i64>,
+    #[serde(default)]
+    pub finalized_by: String,
+    #[serde(default)]
+    pub finalized_hash: String,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct ReportSectionReview {
+    #[serde(default)]
+    pub state: String,
+    #[serde(default)]
+    pub content_hash: String,
+    #[serde(default)]
+    pub reviewed_at: Option<i64>,
+    #[serde(default)]
+    pub reviewed_by: String,
+}
+pub(crate) struct CaseData {
+    pub(crate) case: Case,
+    pub(crate) case_stamp: Option<sync::FileStamp>,
+    pub(crate) events: Vec<Event>,
+    pub(crate) events_loaded: bool,
+    /// The events file as it was when `events` last matched it.
+    pub(crate) events_stamp: Option<sync::FileStamp>,
+    pub(crate) loaded_repo_id: Option<String>,
+    pub(crate) event_count: Option<usize>,
+    pub(crate) has_logs: bool,
+    pub(crate) next_id: u64,
+    pub(crate) repositories: Vec<LogRepository>,
+    pub(crate) repository_next_event_id: u64,
+    pub(crate) repository_load_error: Option<String>,
+    pub(crate) folder: PathBuf,
+}
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub(crate) struct LogRepository {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) description: String,
+    #[serde(default)]
+    pub(crate) event_count: Option<usize>,
+    #[serde(default)]
+    pub(crate) has_logs: bool,
+}
+#[derive(Serialize, Deserialize)]
+pub(crate) struct LogRepositoriesFile {
+    pub(crate) repositories: Vec<LogRepository>,
+    #[serde(default)]
+    pub(crate) next_event_id: u64,
+}
+#[derive(Serialize, Deserialize)]
+pub(crate) struct CasePackage {
+    pub(crate) format: String,
+    pub(crate) version: u8,
+    pub(crate) case: Case,
+    pub(crate) events: Vec<Event>,
+    #[serde(default)]
+    pub(crate) repositories: Vec<LogRepository>,
+    #[serde(default)]
+    pub(crate) repository_events: HashMap<String, Vec<Event>>,
+    #[serde(default)]
+    pub(crate) repository_next_event_id: u64,
+}
+
+pub(crate) const CASE_PACKAGE_FORMAT: &str = "LogLensCasePackage";
+pub(crate) const CASE_PACKAGE_VERSION: u8 = 2;
+pub(crate) const MAX_CASE_PACKAGE_BYTES: usize = 1024 * 1024 * 1024;
+
+pub(crate) struct App {
+    pub(crate) dir: PathBuf,
+    pub(crate) settings_dir: PathBuf,
+    pub(crate) knowledge_dir: PathBuf,
+    pub(crate) storage_config: Option<PathBuf>,
+    pub(crate) knowledge_storage_config: Option<PathBuf>,
+    pub(crate) previous_case_dir: RwLock<Option<PathBuf>>,
+    pub(crate) cases: RwLock<HashMap<String, CaseData>>,
+    pub(crate) intel: RwLock<intel::Settings>,
+    pub(crate) geolocation: RwLock<geolocation::DatabaseState>,
+    /// Held while the Knowledge Base file is compared and replaced.
+    pub(crate) knowledge_write: Mutex<()>,
+    /// Held while the playbooks or IOC Registry file is checked and replaced.
+    pub(crate) settings_write: Mutex<()>,
+    pub(crate) event_databases: EventDatabases,
+}
+pub(crate) type Shared = Arc<App>;
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct StorageLocation {
+    pub(crate) path: PathBuf,
+    #[serde(default)]
+    pub(crate) previous_path: Option<PathBuf>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct StorageMoveRequest {
+    pub(crate) path: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct StorageMergeRequest {
+    #[serde(default)]
+    pub(crate) path: Option<String>,
+}
+
+pub(crate) const STORAGE_LOCATION_FILE: &str = ".loglens-storage.json";
+pub(crate) const KNOWLEDGE_LOCATION_FILE: &str = ".loglens-knowledge-storage.json";
+pub(crate) const MAX_GEOLOCATION_DATABASE_BYTES: usize = 256 * 1024 * 1024;
+pub(crate) static GEOLOCATION_UPLOAD_ID: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn now() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+pub(crate) fn default_checklist() -> Vec<Check> {
+    let c = |t: &str, level: u8| Check {
+        text: t.into(),
+        level,
+        ..Default::default()
+    };
+    vec![
+        c(
+            "Collected the original message, headers, links and attachments.",
+            0,
+        ),
+        c("Identified everyone who received the message.", 0),
+        c("Confirmed who clicked, replied or entered credentials.", 0),
+        c("Removed the message from affected mailboxes.", 0),
+        c("Blocked the sender, domain and links.", 0),
+        c("Reviewed sign-in activity for affected accounts.", 0),
+        c("Reset credentials and revoked sessions where needed.", 1),
+        c("Verified MFA methods.", 1),
+        c("Reviewed mailbox rules, forwarding and connected apps.", 0),
+        c("Searched for related messages and indicators.", 0),
+        c("Affected accounts and hosts identified and scoped.", 0),
+        c("IOCs recorded and blocked where possible.", 0),
+        c("Customer / stakeholders notified.", 0),
+        c("Lessons learned documented.", 0),
+    ]
+}
+
+#[cfg(test)]
+mod case_metadata_tests {
+    use super::*;
+
+    #[test]
+    fn case_mode_and_archive_state_default_and_round_trip() {
+        let legacy: Case =
+            serde_json::from_str(r#"{"title":"Legacy case"}"#).expect("legacy case should load");
+        assert!(matches!(legacy.mode, CaseMode::Incident));
+        assert!(!legacy.archived);
+        assert!(legacy.report_workflow.qa.is_empty());
+        assert!(legacy.report_workflow.finalized_at.is_none());
+        assert!(legacy.short_reports.is_empty());
+        assert!(legacy.response_dismissed_suggestions.is_empty());
+        assert_eq!(legacy.response_mode, "manual");
+
+        let manual: Case = serde_json::from_str(r#"{"response_mode":"manual"}"#)
+            .expect("explicit manual mode should load");
+        assert_eq!(manual.response_mode, "manual");
+
+        let archived: Case = serde_json::from_str(
+            r#"{"mode":"investigation","archived":true,"title":"Investigation","response_dismissed_suggestions":{"analysis":["Review authentication logs"]},"report_workflow":{"qa":{"timeline":{"state":"approved","content_hash":"abc","reviewed_at":123,"reviewed_by":"Analyst"}},"finalized_at":456,"finalized_by":"Analyst","finalized_hash":"def"}}"#,
+        )
+        .expect("case metadata should deserialize");
+        assert!(matches!(archived.mode, CaseMode::Investigation));
+        assert!(archived.archived);
+        let encoded = serde_json::to_vec(&archived).expect("case metadata should serialize");
+        let archived: Case =
+            serde_json::from_slice(&encoded).expect("case metadata should round-trip");
+        assert_eq!(archived.report_workflow.qa["timeline"].content_hash, "abc");
+        assert_eq!(archived.report_workflow.finalized_at, Some(456));
+        assert_eq!(
+            archived.response_dismissed_suggestions["analysis"],
+            ["Review authentication logs"]
+        );
+    }
+}

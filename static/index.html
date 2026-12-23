@@ -512,10 +512,11 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
       <div class="log-sidebar-upload"><h2>Import log files</h2><div class="drop" id="drop" tabindex="0">Drop log files here or click to browse<br><small>CSV, JSON, JSONL, XML, EVTX</small></div></div>
       <section class="log-sidebar-import" aria-label="Import data"><h2>Import data</h2>
        <select id="ltype" title="Log type"><option value="auto">Log type: detect automatically</option></select>
+       <select id="date-order" title="How dates such as 03/04/2026 are read" aria-label="Date order"><option value="auto">Dates like 03/04/2026: work out from the file</option><option value="month">Dates like 03/04/2026: month first</option><option value="day">Dates like 03/04/2026: day first</option></select>
        <input type="text" id="srcname" placeholder="Source label (e.g. Prod tenant)">
        <div id="upmsg" class="sub" style="margin-top:6px"></div>
       </section>
-      <div class="log-repo-control"><div class="log-repo-control-row"><div><span class="sub">Log repositories</span><strong id="log-repo-active-name">New log set</strong></div><button type="button" id="log-repo-manage">Manage</button></div><p class="sub">Switch, save, rename, describe, or delete repositories.</p></div>
+      <div class="log-repo-control"><div class="log-repo-control-row"><div><span class="sub">Log repositories</span><strong id="log-repo-active-name">New log set</strong></div><button type="button" id="log-repo-manage">Manage</button></div><a id="log-view-next" href="/next">Try the new, faster log view</a><p class="sub">Switch, save, rename, describe, or delete repositories.</p></div>
       <div class="log-sidebar-clear"><button id="clear">Clear this repository's logs</button></div>
      </div>
     </section>
@@ -891,7 +892,7 @@ function caseSeverityBadge(value){
  return`<span class="severity-badge ${severityClass(value)}">${esc(value)||"Undetermined"}</span>`
 }
 function caseLogCountLabel(c){return c.events==null?(c.has_logs?"Logs not loaded":"0"):`${Number(c.events).toLocaleString()}`}
-const conflictCopyBadge=c=>(c.conflict_copies||[]).length?` <span class="conflict-copy" title="OneDrive kept a second version because two PCs saved at once. Compare these files in the case folder: ${esc(c.conflict_copies.join(", "))}">⚠ Sync conflict</span>`:"";
+const conflictCopyBadge=c=>(c.conflict_copies||[]).length?` <span class="conflict-copy" title="The sync service kept a second version because two PCs saved at once. Compare these files in the case folder: ${esc(c.conflict_copies.join(", "))}">⚠ Sync conflict</span>`:"";
 function renderCaseDashboard(){
  const open=caseRows.filter(c=>!c.archived&&String(c.status||"Open").toLowerCase()!="closed"),closed=caseRows.filter(c=>!c.archived&&String(c.status||"Open").toLowerCase()=="closed"),archived=caseRows.filter(c=>c.archived);
  $("open-count").textContent=open.length;$("closed-count").textContent=closed.length;$("archived-count").textContent=archived.length;
@@ -1212,6 +1213,7 @@ async function linksUI(){C.links=C.links||[];const box=document.createElement("d
  box.innerHTML=`<h3>Linked cases</h3>`+(C.links.length?C.links.map((l,i)=>`<div class="row"><a href="${caseHref(l.id)}">${esc(name(l.id))}</a><input type="text" value="${esc(l.note)}" placeholder="How are they related?" style="margin-left:10px;flex:1" oninput="C.links[${i}].note=this.value;dirty()"><span class="x" onclick="C.links.splice(${i},1);dirty();rOverview()">×</span></div>`).join(""):'<div class="sub">None linked.</div>')+
  `<div class="row" style="margin-top:8px"><select id="lsel" style="max-width:360px"><option value="">Link another case…</option>${all.filter(c=>c.id!=CID&&!linked.has(c.id)).map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select><button id="ladd">Link</button></div>`+
  (rel.related.length?`<h3>Shares indicators with</h3>`+rel.related.map((r,i)=>`<div class="row"><a href="${caseHref(r.id)}">${esc(r.title)}</a><span class="sub">${esc(r.shared.join(", "))}</span>${linked.has(r.id)?"":`<button type="button" data-link-related="${i}">Link</button>`}</div>`).join(""):"")+
+ (rel.unchecked?.length?`<div class="sub" role="status" style="margin-top:8px">Could not check these logs for shared indicators: ${esc(rel.unchecked.join(", "))}</div>`:"")+
  (rel.linked_by.length?`<div class="sub" style="margin-top:8px">Linked from: ${rel.linked_by.map(r=>`<a href="${caseHref(r.id)}">${esc(r.title)}</a>`).join(", ")}</div>`:"");
  box.querySelectorAll("[data-link-related]").forEach(button=>button.onclick=()=>{const r=rel.related[+button.dataset.linkRelated];C.links.push({id:r.id,note:"Shared: "+r.shared.join(", ")});dirty();rOverview()});
  $("ladd").onclick=()=>{const v=$("lsel").value;if(v){C.links.push({id:v,note:""});dirty();rOverview()}}}
@@ -2365,13 +2367,13 @@ async function showConfig(){
   </section>
   <section class="settings-section" id="settings-data" ${settingsSection=="data"?"":"hidden"}><h2>Data folder & local data</h2>
   <div class="storage-card"><h2 style="margin-top:0">Shared case folder</h2>
-   <p class="sub">Cases, imported logs, and evidence can live in a OneDrive or SharePoint folder that syncs to this PC. LogLens uses its <code>Cases</code> subfolder and names case folders with the case title plus a stable ID. Choosing a location does not move or overwrite data; merge your previous cases afterward.</p>
+   <p class="sub">Cases, imported logs, and evidence can live in any folder: on this PC, on a network share, or in one that a service such as OneDrive syncs. LogLens uses its <code>Cases</code> subfolder and names case folders with the case title plus a stable ID. Choosing a location does not move or overwrite data; merge your previous cases afterward.</p>
    <p><b>Current Cases folder:</b> <code id="storage-current">Loading…</code></p>
    <p><b>Previous Cases folder:</b> <code id="storage-previous">None recorded</code></p>
    <button type="button" class="pri" id="storage-move">Choose shared folder…</button>
    <button type="button" id="storage-merge" disabled>Merge previous cases</button>
    <span id="storage-msg" class="sub" aria-live="polite"></span>
-   <p class="sub">Playbooks, appearance, GeoLite2, and API keys stay in your local Windows profile. API keys are encrypted for your Windows account and are not shared. LogLens combines changes that have finished syncing. If two PCs save the same case before syncing, OneDrive keeps a second copy and the dashboard marks that case with "Sync conflict".</p>
+   <p class="sub">Playbooks, appearance, GeoLite2, and API keys stay in your local Windows profile. API keys are encrypted for your Windows account and are not shared. LogLens combines changes that have finished syncing. If two PCs save the same case before syncing, the sync service keeps a second copy and the dashboard marks that case with "Sync conflict".</p>
   </div>
   <div class="storage-card"><h2 style="margin-top:0">Local profile settings</h2>
    <p class="sub">These settings are stored on this Windows account and are separate from the active Cases folder. After a merge, older case folders may remain in their original location as copies; the Current Cases folder above is the active location. Verify the shared copies before removing old folders, and keep settings files such as playbooks and GeoLite2.</p>
@@ -2519,6 +2521,7 @@ function restoreRepoLogState(caseId,repoId){
 }
 function renderLogRepositoryControl(){
  const active=logRepos.find(repository=>repository.id==activeLogRepoId);
+ const next=$("log-view-next");if(next)next.href=`/next#/case/${encodeURIComponent(CID)}?repo=${encodeURIComponent(activeLogRepoId)}`;
  const name=$("log-repo-active-name");if(name)name.textContent=active?.id=="default"?"New log set":active?.name||"New log set"
 }
 function renderLogRepositoryManager(){
@@ -3298,9 +3301,9 @@ $("clear").onclick=async()=>{if(!confirm("Remove every log event from this repos
  try{await refreshLogRepositories()}catch(error){toast("Events were cleared, but repository counts could not be refreshed: "+error.message)}
 }catch(error){toast("Could not clear this repository: "+error.message)}};
 async function up(files){if(!files.length)return;$("upmsg").textContent="Parsing "+files.length+" file(s)…";
- const fd=new FormData();fd.append("log_type",$("ltype").value);fd.append("source",$("srcname").value);[...files].forEach(f=>fd.append("files",f,f.name));
+ const fd=new FormData();fd.append("log_type",$("ltype").value);fd.append("source",$("srcname").value);fd.append("date_order",$("date-order").value);[...files].forEach(f=>fd.append("files",f,f.name));
  try{const response=await fetch(base()+"/upload?repo="+encodeURIComponent(activeLogRepoId),{method:"POST",body:fd});if(!response.ok)throw Error(await response.text()||"Request failed.");const r=await response.json();
-  $("upmsg").innerHTML=r.results.map(x=>x.error?`<div style="color:var(--bad)">${esc(x.file)}: ${esc(x.error)}</div>`:`<div>${esc(x.file)}: ${x.events} events as <b>${esc(x.log_type)}</b>${x.undated?` (${x.undated} without a timestamp)`:""}</div>`).join("");
+  $("upmsg").innerHTML=r.results.map(x=>x.error?`<div style="color:var(--bad)">${esc(x.file)}: ${esc(x.error)}</div>`:`<div>${esc(x.file)}: ${x.events} events as <b>${esc(x.log_type)}</b>${x.undated?` (${x.undated} without a timestamp)`:""}${(x.warnings||[]).map(warning=>`<div role="alert" style="color:var(--bad);margin:4px 0">${esc(warning)}</div>`).join("")}</div>`).join("");
   try{await refreshLogRepositories()}catch(error){toast("Logs were imported, but repository counts could not be refreshed: "+error.message)}}
  catch(e){$("upmsg").textContent="Upload failed: "+e}logLoadSignature="";load()}
 const dz=$("drop");dz.onclick=()=>$("file").click();dz.onkeydown=e=>{if(e.key=="Enter")$("file").click()};$("file").onchange=e=>{up(e.target.files);e.target.value=""};
