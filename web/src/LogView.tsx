@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { FACETS, NO_FILTERS, getCsv, getPage, getSummary, type EventRow, type EventSummary, type FacetName, type Filters } from "./api";
+import { FACETS, NO_FILTERS, getCsv, getFieldNames, getPage, getSummary, type EventRow, type EventSummary, type FacetName, type Filters } from "./api";
+import { pinEvents, pinsOf, readCase, unpinEvent, type CaseFile } from "./caseFile";
 import ColumnPicker from "./ColumnPicker";
 import EventDetail from "./EventDetail";
 import EventTable from "./EventTable";
 import FacetPanel from "./FacetPanel";
+import ImportPanel from "./ImportPanel";
+import RulePicker, { describeRule } from "./RulePicker";
 import TimeChart from "./TimeChart";
 import { formatTime } from "./time";
-import { getPins, pinEvents, unpinEvent } from "./timeline";
 
 /** Larger sets are better narrowed first: a timeline is meant to be read. */
 const PIN_ALL_LIMIT = 200;
@@ -30,9 +32,12 @@ export default function LogView({ caseId, repo }: { caseId: string; repo: string
   const [busy, setBusy] = useState(true);
   const [selected, setSelected] = useState<EventRow | null>(null);
   const [columns, setColumns] = useState(savedColumns);
-  const [pins, setPins] = useState(new Map<number, string>());
+  const [caseFile, setCaseFile] = useState<CaseFile | null>(null);
+  const [fields, setFields] = useState<{ value: string; count: number }[]>([]);
+  const [imports, setImports] = useState(0);
+  const pins = useMemo(() => pinsOf(caseFile), [caseFile]);
   const [working, setWorking] = useState(false);
-  const query = useMemo(() => ({ ...filters, columns }), [filters, columns]);
+  const query = useMemo(() => ({ ...filters, columns }), [filters, columns, imports]);
 
   const change = (part: Partial<Filters>) => setFilters(current => ({ ...current, ...part }));
 
@@ -54,11 +59,11 @@ export default function LogView({ caseId, repo }: { caseId: string; repo: string
         setBusy(false);
       });
     return () => controller.abort();
-  }, [caseId, repo, countKey]);
+  }, [caseId, repo, countKey, imports]);
 
   useEffect(() => {
-    // Read again on return to this tab, because the timeline may have changed in the case.
-    const load = () => { getPins(caseId).then(setPins).catch((reason: Error) => setError(reason.message)); };
+    // Read again on return to this tab, because the case may have changed there.
+    const load = () => { readCase(caseId).then(setCaseFile).catch((reason: Error) => setError(reason.message)); };
     load();
     addEventListener("focus", load);
     return () => removeEventListener("focus", load);
@@ -77,15 +82,16 @@ export default function LogView({ caseId, repo }: { caseId: string; repo: string
   };
   const togglePin = (event: EventRow) => {
     if (pins.get(event.id) && !confirm("Remove this event and its note from the timeline?")) return;
-    void run(async () => setPins(pins.has(event.id) ? await unpinEvent(caseId, event.id) : await pinEvents(caseId, repo, [event])));
+    void run(async () => setCaseFile(pins.has(event.id) ? await unpinEvent(caseId, event.id) : await pinEvents(caseId, repo, [event])));
   };
   const pinAll = () => {
     if (!summary || !confirm(`Pin all ${summary.total} matching events to the case timeline?`)) return;
     void run(async () => {
       const events = await getPage(caseId, repo, query, 0, PIN_ALL_LIMIT, new AbortController().signal);
-      setPins(await pinEvents(caseId, repo, events));
+      setCaseFile(await pinEvents(caseId, repo, events));
     });
   };
+  const loadFields = () => { getFieldNames(caseId, repo).then(setFields).catch((reason: Error) => setError(reason.message)); };
   const exportCsv = () => run(async () => {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(await getCsv(caseId, repo, query));
@@ -126,22 +132,27 @@ export default function LogView({ caseId, repo }: { caseId: string; repo: string
           <button type="button" disabled={!filtered && !text} onClick={() => { setText(""); setFilters({ ...NO_FILTERS, oldest_first: filters.oldest_first }); }} className={button}>
             Clear filters
           </button>
-          <ColumnPicker caseId={caseId} repo={repo} columns={columns} onChange={changeColumns} />
+          <RulePicker filters={filters} fieldNames={fields.map(field => field.value)} onOpen={loadFields} onChange={change} />
+          <ColumnPicker fields={fields} columns={columns} onOpen={loadFields} onChange={changeColumns} />
           <button type="button" disabled={working || !summary?.total} onClick={exportCsv} className={button}>Export CSV</button>
+          <ImportPanel caseId={caseId} repo={repo} onImported={() => setImports(count => count + 1)} />
           {filtered && !busy && summary !== null && summary.total > 0 && summary.total <= PIN_ALL_LIMIT && (
             <button type="button" disabled={working} onClick={pinAll} className={button}>Pin all {summary.total}</button>
           )}
           <span role="status" className="w-full text-muted sm:w-auto">
-            {summary ? `${summary.total.toLocaleString()} events${summary.undated ? `, ${summary.undated.toLocaleString()} without a time` : ""}` : ""}
+            {summary ? `${summary.total.toLocaleString()} event${summary.total === 1 ? "" : "s"}${summary.undated ? `, ${summary.undated.toLocaleString()} without a time` : ""}` : ""}
             {busy ? " · Loading…" : working ? " · Working…" : ""}
           </span>
         </div>
         {error && <p role="alert" className="border-b border-line px-4 py-2 text-danger">{error}</p>}
-        {(filters.from !== null || filters.to !== null || FACETS.some(name => filters[name].length > 0)) && (
+        {(filters.from !== null || filters.to !== null || filters.rules.length > 0 || FACETS.some(name => filters[name].length > 0)) && (
           <div className="flex flex-wrap gap-2 border-b border-line px-4 py-2">
             {filters.from !== null && filters.to !== null && (
               <Chip label={`${formatTime(filters.from).slice(0, 19)} to ${formatTime(filters.to).slice(0, 19)}`} onRemove={() => change({ from: null, to: null })} />
             )}
+            {filters.rules.map((rule, index) => (
+              <Chip key={`rule:${index}`} label={describeRule(rule)} onRemove={() => change({ rules: filters.rules.filter((_, other) => other !== index) })} />
+            ))}
             {FACETS.flatMap(name => filters[name].map(value => <Chip key={`${name}:${value}`} label={value} onRemove={() => toggle(name, value)} />))}
           </div>
         )}
@@ -152,7 +163,15 @@ export default function LogView({ caseId, repo }: { caseId: string; repo: string
           <EventTable caseId={caseId} repo={repo} query={query} pins={pins} total={summary.total} selectedId={selected?.id ?? null} onSelect={setSelected} onError={setError} />
         )}
       </main>
-      {selected && <EventDetail caseId={caseId} repo={repo} event={selected} pinned={pins.has(selected.id)} busy={working} onPin={() => togglePin(selected)} onClose={() => setSelected(null)} />}
+      {selected && (
+        <EventDetail
+          caseId={caseId} repo={repo} event={selected} caseFile={caseFile} pinned={pins.has(selected.id)} busy={working}
+          onPin={() => togglePin(selected)}
+          onCase={saving => void run(async () => setCaseFile(await saving))}
+          onRule={rule => change({ rules: [...filters.rules, rule] })}
+          onClose={() => setSelected(null)}
+        />
+      )}
     </div>
   );
 }

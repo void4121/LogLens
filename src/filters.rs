@@ -443,6 +443,7 @@ pub(crate) async fn update_event_attack_techniques(
         (previous, changed, event.attack_techniques.clone())
     };
     if changed {
+        let before = app.event_databases.stamp(&case.folder, repo_id);
         if let Err(error) = save_repository_events(&case.folder, repo_id, &case.events) {
             if let Some(event) = case.events.iter_mut().find(|event| event.id == event_id) {
                 event.attack_techniques = previous;
@@ -450,6 +451,10 @@ pub(crate) async fn update_event_attack_techniques(
             return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
         }
         mark_events_saved(case, repo_id);
+        if let Some(event) = case.events.iter().find(|event| event.id == event_id) {
+            app.event_databases
+                .retag(&id, repo_id, &case.folder, before, event);
+        }
     }
     Json(techniques).into_response()
 }
