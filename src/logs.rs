@@ -425,6 +425,19 @@ pub(crate) async fn clear(
     }
     StatusCode::NO_CONTENT.into_response()
 }
+/// Marks text that Excel would run as a formula, so log content can't execute in a spreadsheet.
+/// Numbers such as `-5` are left alone.
+pub(crate) fn csv_cell(value: &str) -> std::borrow::Cow<'_, str> {
+    let formula = value.starts_with(['=', '+', '-', '@', '\t', '\r'])
+        && value != "-"
+        && value.parse::<f64>().is_err();
+    if formula {
+        format!("'{value}").into()
+    } else {
+        value.into()
+    }
+}
+
 pub(crate) async fn export(
     State(app): State<Shared>,
     Path(id): Path<String>,
@@ -458,14 +471,14 @@ pub(crate) async fn export(
                 .map(|d| d.format("%Y-%m-%d %H:%M:%S%.3f").to_string())
                 .unwrap_or_default();
         let _ = w.write_record([
-            &t,
-            e.log_type.as_ref(),
-            e.source.as_ref(),
-            e.file.as_ref(),
-            &e.actor,
-            &e.event,
-            &e.ip,
-            &e.summary,
+            csv_cell(&t).as_ref(),
+            csv_cell(&e.log_type).as_ref(),
+            csv_cell(&e.source).as_ref(),
+            csv_cell(&e.file).as_ref(),
+            csv_cell(&e.actor).as_ref(),
+            csv_cell(&e.event).as_ref(),
+            csv_cell(&e.ip).as_ref(),
+            csv_cell(&e.summary).as_ref(),
         ]);
     }
 
@@ -480,4 +493,25 @@ pub(crate) async fn export(
         w.into_inner().unwrap_or_default(),
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod csv_cell_tests {
+    use super::csv_cell;
+
+    #[test]
+    fn formulas_become_text_and_other_values_are_unchanged() {
+        for formula in [
+            "=HYPERLINK(\"http://a\")",
+            "+cmd|x",
+            "-1+2",
+            "@SUM(A1)",
+            "\t=1",
+        ] {
+            assert_eq!(csv_cell(formula), format!("'{formula}"));
+        }
+        for plain in ["alice", "-", "-5", "+1.5", "a=b", "2026-03-08", ""] {
+            assert_eq!(csv_cell(plain), plain);
+        }
+    }
 }

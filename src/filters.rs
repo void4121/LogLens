@@ -68,10 +68,14 @@ pub(crate) fn group_field_filters(filters: &[FieldFacetFilter]) -> HashMap<Strin
     groups
 }
 
+/// Reads a list of names. The page sends a JSON array, because names can contain commas.
+/// A plain comma-separated list still works for simple names.
 pub(crate) fn set(s: &Option<String>) -> Vec<String> {
-    s.as_deref()
-        .unwrap_or("")
-        .split(',')
+    let text = s.as_deref().unwrap_or("");
+    if let Ok(names) = serde_json::from_str::<Vec<String>>(text) {
+        return names;
+    }
+    text.split(',')
         .map(str::trim)
         .filter(|x| !x.is_empty())
         .map(String::from)
@@ -837,6 +841,15 @@ mod log_facet_tests {
             fields: BTreeMap::from([(Arc::<str>::from("Subject"), "Routine report".into())]),
             attack_techniques: Vec::new(),
         }
+    }
+
+    #[test]
+    fn name_lists_keep_names_that_contain_commas() {
+        let list = |text: &str| set(&Some(text.into()));
+        assert_eq!(list(r#"["Mail, March","Okta"]"#), ["Mail, March", "Okta"]);
+        assert_eq!(list("Mail, Okta,"), ["Mail", "Okta"]);
+        assert_eq!(list("[draft"), ["[draft"]);
+        assert!(set(&None).is_empty());
     }
 
     #[test]

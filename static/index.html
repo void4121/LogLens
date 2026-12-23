@@ -986,7 +986,7 @@ function conflictLabel(label){
 }
 function chooseConflicts(conflicts){
  const text=value=>value===undefined||value===null||value===""?"(empty)":typeof value=="object"?JSON.stringify(value,null,1):String(value);
- const joinable=({mine,theirs})=>typeof mine=="string"&&typeof theirs=="string"&&mine&&theirs&&Math.max(mine.length,theirs.length)>30;
+ const joinable=({label,mine,theirs})=>!/^iocs › .* › (value|kind)$/s.test(label)&&typeof mine=="string"&&typeof theirs=="string"&&mine&&theirs&&Math.max(mine.length,theirs.length)>30;
  $("merge-items").innerHTML=conflicts.map((conflict,index)=>`<fieldset class="merge-item"><legend>${esc(conflictLabel(conflict.label))}</legend>
   <label><input type="radio" name="merge-${index}" value="mine" checked> <b>Mine</b><pre>${esc(text(conflict.mine))}</pre></label>
   <label><input type="radio" name="merge-${index}" value="theirs"> <b>Theirs</b><pre>${esc(text(conflict.theirs))}</pre></label>
@@ -1302,9 +1302,11 @@ function toggleEventIoc(kind,value){const exists=C.iocs.some(i=>i.kind==kind&&i.
 const iocKey=x=>x.kind+"::"+x.value.trim().toLowerCase();
 const INTEL_KINDS=new Set(["ip","domain","url","hash"]);
 function clearIocIntel(key){delete IOC_LOOKUPS[key];delete IOC_LOOKUP_STATUS[key];delete IOC_LOOKUP_ERRORS[key]}
-function updateIocValue(index,value){const x=C.iocs[index],key=iocKey(x);x.value=value;clearIocIntel(key);invalidateIocSummary();const card=$("p-iocs").querySelector(`[data-ioc-index="${index}"]`);if(card){const display=card.querySelector(".ioc-card-value");if(display)display.textContent=value;const panel=card.querySelector("[data-ioc-detail-panel]");if(panel&&!panel.hidden)renderIocIntelPanel(index)}dirty()}
+/* Call before correcting an indicator. Coworkers may have the uncorrected one, and this links the two. */
+function rememberSavedIoc(ioc){const id=iocId(ioc);if(!ioc.id&&(caseBase?.iocs||[]).some(saved=>!saved.id&&iocId(saved)==id))ioc.id=id}
+function updateIocValue(index,value){const x=C.iocs[index],key=iocKey(x);rememberSavedIoc(x);x.value=value;clearIocIntel(key);invalidateIocSummary();const card=$("p-iocs").querySelector(`[data-ioc-index="${index}"]`);if(card){const display=card.querySelector(".ioc-card-value");if(display)display.textContent=value;const panel=card.querySelector("[data-ioc-detail-panel]");if(panel&&!panel.hidden)renderIocIntelPanel(index)}dirty()}
 function updateIocNote(index,value){const ioc=C.iocs[index];ioc.note=value;const card=$("p-iocs").querySelector(`[data-ioc-index="${index}"]`);if(card){const context=card.querySelector(".ioc-card-context");if(context)context.textContent=value||"No analyst context added"}dirty()}
-function updateIocKind(index,kind){const x=C.iocs[index],key=iocKey(x);if(x.kind!=kind){clearIocIntel(key);x.kind=kind;invalidateIocSummary()}dirty();rIocs0()}
+function updateIocKind(index,kind){const x=C.iocs[index],key=iocKey(x);if(x.kind!=kind){clearIocIntel(key);rememberSavedIoc(x);x.kind=kind;invalidateIocSummary()}dirty();rIocs0()}
 async function fetchIntelResults(indicators){
  const response=await api("/intel/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({indicators:indicators.map(({kind,value})=>({kind,value}))})});
  const raw=await response.text();let data={};try{data=JSON.parse(raw)}catch{data={error:raw}}
@@ -2947,7 +2949,7 @@ function syncLogSortToggle(){
  const direction=S.desc?"↓":"↑",label=S.desc?"Newest first":"Oldest first";
  $("sort").innerHTML=`<span aria-hidden="true">${direction}</span>`;$("sort").setAttribute("aria-label",label);$("sort").title=`Sort ${label.toLowerCase()}`;
 }
-function qs(extra={}){const p=new URLSearchParams();p.set("repo",activeLogRepoId);if(S.types.size)p.set("types",[...S.types]);if(S.sources.size)p.set("sources",[...S.sources]);
+function qs(extra={}){const p=new URLSearchParams();p.set("repo",activeLogRepoId);if(S.types.size)p.set("types",JSON.stringify([...S.types]));if(S.sources.size)p.set("sources",JSON.stringify([...S.sources]));
  const q=$("q").value.trim();if(q)p.set("q",q);if(S.actors.size)p.set("actor",[...S.actors].join("\n"));if(S.ip.size)p.set("ip",[...S.ip].join("\n"));if(S.event.size)p.set("event",[...S.event].join("\n"));
  const fieldFilters=Object.entries(S.fieldFilters||{}).flatMap(([field,selected])=>(Array.isArray(selected)?selected:[selected]).filter(value=>String(value??"").trim()).map(value=>({field,value})));
  if(fieldFilters.length)p.set("field_filters",JSON.stringify(fieldFilters));
