@@ -1,6 +1,6 @@
-mod evidence;
 mod geolocation;
 mod guard;
+mod integrity;
 mod intel;
 mod parse;
 mod report;
@@ -6037,7 +6037,7 @@ async fn ev_check(State(app): State<Shared>, Path((id, eid)): Path<(String, Stri
         Ok(found) => found,
         Err(error) => return error,
     };
-    match tokio::task::spawn_blocking(move || evidence::check(&folder, &item)).await {
+    match tokio::task::spawn_blocking(move || integrity::check(&folder, &item)).await {
         Ok(status) => Json(json!({ "status": status })).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -6061,7 +6061,7 @@ async fn ev_get(
     };
     match fs::read(folder.join(&ev.id)) {
         Ok(b) => {
-            if !options.allow_changed && !evidence::matches_recorded_hash(&ev, &b) {
+            if !options.allow_changed && !integrity::matches_recorded_hash(&ev, &b) {
                 return evidence_changed(&ev.name);
             }
             let safe: String = ev
@@ -6111,7 +6111,7 @@ async fn ev_preview(
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     };
     match fs::read(folder.join(&ev.id)) {
-        Ok(bytes) if !evidence::matches_recorded_hash(&ev, &bytes) => evidence_changed(&ev.name),
+        Ok(bytes) if !integrity::matches_recorded_hash(&ev, &bytes) => evidence_changed(&ev.name),
         Ok(bytes) => ([(header::CONTENT_TYPE, content_type)], bytes).into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
