@@ -154,6 +154,7 @@ pub(crate) async fn get_ioc_registry(State(app): State<Shared>) -> Response {
                 updated_at: data.case.updated,
                 ..RegistryRecord::default()
             });
+            keep_newest_lookups(&mut record.lookups, &ioc.lookups);
             if !record.cases.iter().any(|case| case.case_id == data.case.id) {
                 record.cases.push(RegistryCase {
                     case_id: data.case.id.clone(),
@@ -170,6 +171,19 @@ pub(crate) async fn get_ioc_registry(State(app): State<Shared>) -> Response {
             .then(a.value.to_lowercase().cmp(&b.value.to_lowercase()))
     });
     Json(RegistryPayload { records }).into_response()
+}
+
+/// Adds results looked up in a case to those already known, the newest from each provider.
+fn keep_newest_lookups(known: &mut Vec<SavedLookup>, more: &[SavedLookup]) {
+    for lookup in more {
+        match known.iter_mut().find(|k| {
+            k.provider == lookup.provider && k.indicator.eq_ignore_ascii_case(&lookup.indicator)
+        }) {
+            Some(older) if older.at < lookup.at => *older = lookup.clone(),
+            Some(_) => {}
+            None => known.push(lookup.clone()),
+        }
+    }
 }
 
 pub(crate) async fn put_ioc_registry(
@@ -517,5 +531,28 @@ mod tests {
             Ok(None)
         );
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn lookups_are_optional_and_the_newest_from_each_provider_is_kept() {
+        let old: Ioc = serde_json::from_str(r#"{"kind":"ip","value":"192.0.2.1"}"#).unwrap();
+        assert!(old.lookups.is_empty());
+        assert!(!serde_json::to_string(&old).unwrap().contains("lookups"));
+
+        let lookup = |provider: &str, at: i64| SavedLookup {
+            provider: provider.into(),
+            kind: "ip".into(),
+            indicator: "192.0.2.1".into(),
+            at,
+            ..SavedLookup::default()
+        };
+        let mut known = vec![lookup("VirusTotal", 5)];
+        keep_newest_lookups(
+            &mut known,
+            &[lookup("VirusTotal", 3), lookup("AbuseIPDB", 4)],
+        );
+        keep_newest_lookups(&mut known, &[lookup("AbuseIPDB", 9)]);
+        let kept: Vec<_> = known.iter().map(|k| (k.provider.as_str(), k.at)).collect();
+        assert_eq!(kept, [("VirusTotal", 5), ("AbuseIPDB", 9)]);
     }
 }

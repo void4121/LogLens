@@ -108,3 +108,20 @@ test("an indicator corrected here and added by a coworker appears once", () => {
   const { value } = mergeVersions(withIocs(ioc("1.1.1.1")), withIocs(fixed("1.1.1.1", "1.1.1.2")), withIocs(ioc("1.1.1.1"), ioc("1.1.1.2", { note: "added" })));
   assert.deepEqual(value.iocs.map(i => [i.value, i.note]), [["1.1.1.2", "added"]]);
 });
+
+const looked = (provider, at, summary, indicator = "192.0.2.1") => ({ provider, kind: "ip", indicator, verdict: "No detections", summary, details: [], at });
+
+test("lookups by two people combine, and the newest from each provider wins without a conflict", () => {
+  const { value, conflicts } = mergeVersions(
+    withIocs(ioc("192.0.2.1", { lookups: [looked("VirusTotal", 1, "old")] })),
+    withIocs(ioc("192.0.2.1", { lookups: [looked("VirusTotal", 5, "mine"), looked("AbuseIPDB", 5, "mine")] })),
+    withIocs(ioc("192.0.2.1", { note: "seen", lookups: [looked("VirusTotal", 9, "theirs")] })));
+  assert.equal(conflicts.length, 0);
+  assert.equal(value.iocs[0].note, "seen");
+  assert.deepEqual(value.iocs[0].lookups.map(l => [l.provider, l.summary]).sort(), [["AbuseIPDB", "mine"], ["VirusTotal", "theirs"]]);
+});
+
+test("looking up an indicator does not bring back one a coworker removed", () => {
+  const { value } = mergeVersions(withIocs(ioc("192.0.2.1")), withIocs(ioc("192.0.2.1", { lookups: [looked("VirusTotal", 5, "mine")] })), withIocs());
+  assert.equal(value.iocs.length, 0);
+});

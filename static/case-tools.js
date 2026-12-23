@@ -90,6 +90,16 @@ function landRings(svg){
 /* Who supplied the facts in a row of the location table. */
 const providerNames=(results,local)=>[...new Set([...results.map(result=>result.provider),...(local?["GeoLite2 City (local)"]:[])])].filter(Boolean).join(", ");
 
+/* ---------- saved lookups ---------- */
+const LOOKUP_FAILED=["Error","Skipped","Rate limited"];
+const sameIndicator=(ioc,result)=>result.kind==ioc.kind&&String(result.indicator).trim().toLowerCase()==ioc.value.trim().toLowerCase();
+/* What to keep of a finished lookup. Failed and skipped checks are not results, so they are run again next time. */
+function lookupsToSave(ioc,results,now){
+ return results.filter(result=>sameIndicator(ioc,result)&&!LOOKUP_FAILED.includes(result.verdict)).map(({provider,kind,indicator,verdict,summary,abuse_confidence,details,reference})=>({provider,kind,indicator,verdict,summary,abuse_confidence:abuse_confidence??null,details:details||[],reference:reference||"",at:now}))
+}
+/* Saved results that belong to the indicator as it is now, not to what it was before a correction. */
+const savedLookups=ioc=>(ioc.lookups||[]).filter(result=>sameIndicator(ioc,result));
+
 /* ---------- indicators as text ---------- */
 /* One indicator with its looked-up facts, one per line, ready to paste. Facts nobody supplied are left out. */
 function indicatorText({kind,value},results){
@@ -113,6 +123,6 @@ function indicatorText({kind,value},results){
  lines.push(`Sources: ${[...new Set(results.map(result=>result.provider))].join(", ")}`);
  return lines.join("\n")
 }
-const exported={draftResponse,wallClock,wallText,momentOf,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,landRings,providerNames,indicatorText};
+const exported={draftResponse,wallClock,wallText,momentOf,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,landRings,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);

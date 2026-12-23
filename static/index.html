@@ -896,7 +896,7 @@ async function route(){const hash=location.hash||"#/";updateHeaderNavigation(has
  if(!m){CID=null;C=null;showCases();syncLogPanelResizeHandles();return}
  const hashParams=new URLSearchParams(hash.split("?")[1]||"");
  pendingTimelineEventId=hashParams.get("event")||null;
- if(m[1]!==CID){const r=await api("/cases/"+m[1]);if(!r.ok){location.hash="#/";return}adoptCase(await r.json(),revisionOf(r));CID=m[1];reportSubpage="full";S=newS();D=null;logLoadSignature="";logRepos=[];logReposCaseId="";activeLogRepoId="default";colors={};IOC_LOOKUPS={};IOC_LOOKUP_STATUS={};IOC_LOOKUP_ERRORS={};iocBulkEnrichmentComplete=false;selectedEventIndex=-1;timelineQuery="";timelineSourceFilter="all";iocSearch="";iocKindFilter="all";logExclusionsOpen=false;logSidebarOpen=false;$("upmsg").innerHTML="";
+ if(m[1]!==CID){const r=await api("/cases/"+m[1]);if(!r.ok){location.hash="#/";return}adoptCase(await r.json(),revisionOf(r));CID=m[1];reportSubpage="full";S=newS();D=null;logLoadSignature="";logRepos=[];logReposCaseId="";activeLogRepoId="default";colors={};useCaseLookups();selectedEventIndex=-1;timelineQuery="";timelineSourceFilter="all";iocSearch="";iocKindFilter="all";logExclusionsOpen=false;logSidebarOpen=false;$("upmsg").innerHTML="";
   ["q","include-patterns","exclude-patterns","from","to"].forEach(id=>$(id).value="");}
  const legacyNotes=m[2]=="notes";TAB=TABS.some(t=>t[0]==m[2])?m[2]:"overview";
  if(["logs","graph","timeline"].includes(TAB))await ensureLogRepositories(CID,hashParams.get("repo"));
@@ -1003,7 +1003,7 @@ async function mergeSavedCase(theirs,revision){
  value.evidence=theirs.evidence;
  if(conflicts.length)await chooseConflicts(conflicts);
  const changed=!sameContent(C,value);
- caseBase=theirs;caseRevision=revision;C=value;saveVersion++;
+ caseBase=theirs;caseRevision=revision;C=value;C.iocs.forEach(useSavedLookups);saveVersion++;
  if(changed){redrawCase();toast("Added a coworker's changes to this case.")}
 }
 function conflictLabel(label){
@@ -1338,7 +1338,7 @@ function togglePin(e){if(C.timeline.some(t=>t.ev===e.id)){C.timeline=C.timeline.
 const KINDS=[["ip","IP address"],["user","User / account"],["domain","Domain"],["url","URL"],["hash","File hash"],["other","Other"]];
 function guess(v){v=v.trim();if(/^(\d{1,3}\.){3}\d{1,3}$/.test(v)||/^[0-9a-f:]+:[0-9a-f:]+$/i.test(v))return"ip";if(/^[a-z]+(\[?:\]?|:)\/\//i.test(v)||/^hxxps?:/i.test(v))return"url";
  if(/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v))return"user";if(/^[0-9a-f]{32}$|^[0-9a-f]{40}$|^[0-9a-f]{64}$/i.test(v))return"hash";if(/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(v))return"domain";return"other"}
-function invalidateIocSummary(){renderIocSide();iocBulkEnrichmentComplete=false;const button=$("ioc-summary-open");if(button)button.disabled=true}
+function invalidateIocSummary(){renderIocSide();iocBulkEnrichmentComplete=C.iocs.some(ioc=>intelFindings(ioc).length);const button=$("ioc-summary-open");if(button)button.disabled=!iocBulkEnrichmentComplete}
 function addIoc(kind,value,note,sourceEntityId=""){value=value.trim();if(!value)return false;let ioc=C.iocs.find(i=>i.kind==kind&&i.value.toLowerCase()==value.toLowerCase());
  if(ioc){ioc.source_entities=ioc.source_entities||[];if(!sourceEntityId||ioc.source_entities.includes(sourceEntityId))return false;ioc.source_entities.push(sourceEntityId)}
  else{ioc={kind,value,note:note||"",source_entities:sourceEntityId?[sourceEntityId]:[]};C.iocs.push(ioc);invalidateIocSummary()}
@@ -1366,11 +1366,21 @@ function toggleEventIoc(kind,value){const exists=C.iocs.some(i=>i.kind==kind&&i.
 const iocKey=x=>x.kind+"::"+x.value.trim().toLowerCase();
 const INTEL_KINDS=new Set(["ip","domain","url","hash"]);
 function clearIocIntel(key){delete IOC_LOOKUPS[key];delete IOC_LOOKUP_STATUS[key];delete IOC_LOOKUP_ERRORS[key]}
+/* Shows the results saved with an indicator, if any, without looking it up again. */
+function useSavedLookups(ioc){const saved=savedLookups(ioc);if(saved.length){IOC_LOOKUPS[iocKey(ioc)]=saved;IOC_LOOKUP_STATUS[iocKey(ioc)]="complete"}}
+function useCaseLookups(){IOC_LOOKUPS={};IOC_LOOKUP_STATUS={};IOC_LOOKUP_ERRORS={};C.iocs.forEach(useSavedLookups);iocBulkEnrichmentComplete=C.iocs.some(ioc=>savedLookups(ioc).length)}
+/* Keeps a finished lookup with the indicator. A provider that failed this time keeps its earlier result. */
+function finishLookup(item,results){
+ const own=results.filter(result=>sameIndicator(item,result)),fresh=lookupsToSave(item,own,Date.now());
+ if(fresh.length)item.lookups=mergeLookups(savedLookups(item),fresh);
+ return[...savedLookups(item),...own.filter(result=>LOOKUP_FAILED.includes(result.verdict))]
+}
+const lookedUp=results=>{const at=Math.max(0,...results.map(result=>result.at||0));return at?`Looked up ${fmtInDisplayZone(at)}. Results are saved, so nothing is sent again until you choose "Look up again".`:"No provider returned a result, so nothing was saved."};
 /* Call before correcting an indicator. Coworkers may have the uncorrected one, and this links the two. */
 function rememberSavedIoc(ioc){const id=iocId(ioc);if(!ioc.id&&(caseBase?.iocs||[]).some(saved=>!saved.id&&iocId(saved)==id))ioc.id=id}
-function updateIocValue(index,value){const x=C.iocs[index],key=iocKey(x);rememberSavedIoc(x);x.value=value;clearIocIntel(key);invalidateIocSummary();const card=$("p-iocs").querySelector(`[data-ioc-index="${index}"]`);if(card){const display=card.querySelector(".ioc-card-value");if(display)display.textContent=value;const panel=card.querySelector("[data-ioc-detail-panel]");if(panel&&!panel.hidden)renderIocIntelPanel(index)}dirty();renderIocSide()}
+function updateIocValue(index,value){const x=C.iocs[index],key=iocKey(x);rememberSavedIoc(x);x.value=value;clearIocIntel(key);useSavedLookups(x);invalidateIocSummary();const card=$("p-iocs").querySelector(`[data-ioc-index="${index}"]`);if(card){const display=card.querySelector(".ioc-card-value");if(display)display.textContent=value;const panel=card.querySelector("[data-ioc-detail-panel]");if(panel&&!panel.hidden)renderIocIntelPanel(index)}dirty();renderIocSide()}
 function updateIocNote(index,value){const ioc=C.iocs[index];ioc.note=value;const card=$("p-iocs").querySelector(`[data-ioc-index="${index}"]`);if(card){const context=card.querySelector(".ioc-card-context");if(context)context.textContent=value||"No analyst context added"}dirty();renderIocSide()}
-function updateIocKind(index,kind){const x=C.iocs[index],key=iocKey(x);if(x.kind!=kind){clearIocIntel(key);rememberSavedIoc(x);x.kind=kind;invalidateIocSummary()}dirty();rIocs0()}
+function updateIocKind(index,kind){const x=C.iocs[index],key=iocKey(x);if(x.kind!=kind){clearIocIntel(key);rememberSavedIoc(x);x.kind=kind;useSavedLookups(x);invalidateIocSummary()}dirty();rIocs0()}
 async function fetchIntelResults(indicators){
  const response=await api("/intel/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({indicators:indicators.map(({kind,value})=>({kind,value}))})});
  const raw=await response.text();let data={};try{data=JSON.parse(raw)}catch{data={error:raw}}
@@ -1382,25 +1392,30 @@ async function runIntelForIoc(index){
  const ioc=C.iocs[index];if(!ioc||!INTEL_KINDS.has(ioc.kind)||!ioc.value.trim())return;
  const key=iocKey(ioc);IOC_LOOKUP_STATUS[key]="loading";delete IOC_LOOKUP_ERRORS[key];renderIocIntelPanel(index);
  try{
-  const results=await fetchIntelResults([ioc]);IOC_LOOKUPS[key]=results.filter(result=>result.kind==ioc.kind&&result.indicator.trim().toLowerCase()==ioc.value.trim().toLowerCase());IOC_LOOKUP_STATUS[key]="complete"
+  const forCase=CID,results=await fetchIntelResults([ioc]);if(CID!=forCase)return;
+  // Another person's save can replace the case while the lookup runs.
+  const now=C.iocs.find(item=>iocKey(item)==key);if(!now)return;
+  IOC_LOOKUPS[key]=finishLookup(now,results);IOC_LOOKUP_STATUS[key]="complete";invalidateIocSummary();dirty()
  }catch(error){IOC_LOOKUP_STATUS[key]="error";IOC_LOOKUP_ERRORS[key]=error instanceof Error?error.message:String(error)}
  renderIocIntelPanel(index)
 }
 async function runIntelCheck(){
- const chosen=C.iocs.filter(x=>INTEL_KINDS.has(x.kind)&&x.value.trim());
- if(!chosen.length){toast("No IPs, domains, URLs, or file hashes to check");return}
- if(chosen.length>25){toast("Check no more than 25 indicators at a time");return}
+ const eligible=C.iocs.filter(x=>INTEL_KINDS.has(x.kind)&&x.value.trim());
+ if(!eligible.length){toast("No IPs, domains, URLs, or file hashes to check");return}
+ const waiting=eligible.filter(x=>!savedLookups(x).length),chosen=waiting.slice(0,25),forCase=CID;
+ if(!chosen.length){$("ioccheckmsg").textContent='Every eligible indicator already has saved results. Use "Look up again" on one to refresh it.';return}
  invalidateIocSummary();
  $("ioccheck").disabled=true;
  $("ioccheckmsg").textContent=`Checking ${chosen.length} supported indicator(s). AbuseIPDB is queried for IPs only…`;
  chosen.forEach(ioc=>{IOC_LOOKUP_STATUS[iocKey(ioc)]="loading";delete IOC_LOOKUP_ERRORS[iocKey(ioc)]});
  try{
-  const results=await fetchIntelResults(chosen);
-  chosen.forEach(ioc=>{IOC_LOOKUPS[iocKey(ioc)]=[];IOC_LOOKUP_STATUS[iocKey(ioc)]="complete"});
-  results.forEach(result=>{const ioc=chosen.find(item=>item.kind==result.kind&&item.value.trim().toLowerCase()==result.indicator.trim().toLowerCase());if(ioc)IOC_LOOKUPS[iocKey(ioc)].push(result)});
-  iocBulkEnrichmentComplete=true;
+  const results=await fetchIntelResults(chosen);if(CID!=forCase)return;
+  const keys=new Set(chosen.map(iocKey));
+  C.iocs.filter(ioc=>keys.has(iocKey(ioc))).forEach(ioc=>{IOC_LOOKUPS[iocKey(ioc)]=finishLookup(ioc,results);IOC_LOOKUP_STATUS[iocKey(ioc)]="complete"});
+  invalidateIocSummary();dirty();
   rIocs0();
-  $("ioccheckmsg").textContent=`Checked ${chosen.length} eligible indicator(s); received ${results.length} provider result(s). Results are held in this browser session only.`;
+  const left=waiting.length-chosen.length;
+  $("ioccheckmsg").textContent=`Checked ${chosen.length} indicator(s) without saved results; received ${results.length} provider result(s).${left?` ${left} still to check: run this again.`:""}`;
   const limited=new Set(results.filter(result=>result.verdict=="Rate limited").map(result=>result.kind+result.indicator)).size;
   if(limited)$("ioccheckmsg").textContent+=` A provider's lookup limit was reached for ${limited} indicator(s), so run those again later.`
  }catch(error){chosen.forEach(ioc=>{IOC_LOOKUP_STATUS[iocKey(ioc)]="error";IOC_LOOKUP_ERRORS[iocKey(ioc)]=error instanceof Error?error.message:String(error)});$("ioccheckmsg").textContent="Lookup failed: "+error}
@@ -1427,7 +1442,7 @@ function renderIocSide(){
 async function copyText(text,status){
  try{await navigator.clipboard.writeText(text);status.textContent="Copied."}catch(error){status.textContent="Could not copy automatically. Select the text and press Ctrl+C."}
 }
-const INTEL_NOT_CHECKED=["Error","Skipped","Rate limited"];
+const INTEL_NOT_CHECKED=LOOKUP_FAILED;
 function conciseIocSummary(){
  const enriched=C.iocs.filter(ioc=>IOC_LOOKUP_STATUS[iocKey(ioc)]=="complete"&&(IOC_LOOKUPS[iocKey(ioc)]||[]).some(result=>!INTEL_NOT_CHECKED.includes(result.verdict)));
  return enriched.map(ioc=>indicatorText(ioc,intelFindings(ioc))).join("\n\n")||"No enriched indicators to summarize."
@@ -1455,13 +1470,13 @@ function renderCaseEntities(){
 }
 function intelResultsMarkup(results){
  if(!results.length)return'<div class="ioc-intel-empty">No provider results were returned for this indicator.</div>';
- return`<div class="ioc-intel-results">${results.map(result=>{const otx=result.provider=="AlienVault OTX",ref=intelUrl(result);return `<div class="ioc-intel-result"><div><strong>${esc(result.provider)}</strong><span class="badge">${esc(result.verdict)}</span></div><p>${esc(result.summary)}</p>${(result.details||[]).map(detail=>`<div class="ioc-intel-detail">${esc(detail)}</div>`).join("")}${otx?`<details><summary>About OTX Pulses</summary><p>An OTX Pulse is a community-created threat-intelligence report or collection. A listing is one clue to investigate, not proof this IP is malicious; no Pulses does not prove it is safe.</p></details>`:""}${ref?`<a href="${esc(ref)}" target="_blank" rel="noopener">Open ${esc(result.provider)} details ↗</a>`:""}</div>`}).join("")}</div>`
+ return`<div class="ioc-intel-results">${results.map(result=>{const otx=result.provider=="AlienVault OTX",ref=intelUrl(result);return `<div class="ioc-intel-result"><div><strong>${esc(result.provider)}</strong><span class="badge">${esc(result.verdict)}</span></div><p>${esc(result.summary)}</p>${result.at?`<p class="sub">Looked up ${esc(fmtInDisplayZone(result.at))}</p>`:""}${(result.details||[]).map(detail=>`<div class="ioc-intel-detail">${esc(detail)}</div>`).join("")}${otx?`<details><summary>About OTX Pulses</summary><p>An OTX Pulse is a community-created threat-intelligence report or collection. A listing is one clue to investigate, not proof this IP is malicious; no Pulses does not prove it is safe.</p></details>`:""}${ref?`<a href="${esc(ref)}" target="_blank" rel="noopener">Open ${esc(result.provider)} details ↗</a>`:""}</div>`}).join("")}</div>`
 }
 function renderIocIntelPanel(index){
  const card=$("p-iocs").querySelector(`[data-ioc-index="${index}"]`),panel=card&&card.querySelector("[data-ioc-detail-panel]");if(!panel)return;
  const ioc=C.iocs[index],key=iocKey(ioc),sources=C.entities.filter(entity=>(ioc.source_entities||[]).includes(entity.id)),status=IOC_LOOKUP_STATUS[key],results=IOC_LOOKUPS[key]||[];
- const enrichment=!INTEL_KINDS.has(ioc.kind)?"Provider enrichment is not available for this indicator type.":!ioc.value.trim()?"Add an indicator value before running enrichment.":status=="loading"?"Checking configured providers…":status=="error"?`Lookup failed: ${esc(IOC_LOOKUP_ERRORS[key]||"Unknown error")}`:status=="complete"?"Lookup complete. Results are retained in this browser session only.":"No enrichment has been run for this indicator yet.";
- panel.innerHTML=`<div class="ioc-detail-grid"><section><h4>Indicator details</h4><dl><dt>Type</dt><dd>${esc(KINDS.find(([kind])=>kind==ioc.kind)?.[1]||ioc.kind)}</dd><dt>Analyst context</dt><dd>${esc(ioc.note||"No analyst note")}</dd></dl></section><section><h4>Relations</h4>${sources.length?sources.map(entity=>`<div class="ioc-relation"><strong>${esc(entity.field)}</strong><span class="mono">${esc(entity.value)}</span><span class="sub">${(entity.event_ids||[]).length} linked event${(entity.event_ids||[]).length==1?"":"s"}</span>${entity.note?`<p class="sub">${esc(entity.note)}</p>`:""}</div>`).join(""):'<p class="sub">No observed log-entity links for this indicator.</p>'}</section><section class="ioc-enrichment"><div class="ioc-detail-section-heading"><div><h4>Enrichment</h4><p class="sub">${esc(enrichment)}</p></div><div class="ioc-card-actions"><button type="button" class="pri" data-run-ioc-intel="${index}" ${INTEL_KINDS.has(ioc.kind)&&ioc.value.trim()&&status!="loading"?"":"disabled"}>${status=="complete"?"Run again":"Run enrichment"}</button>${status=="complete"?`<button type="button" data-copy-ioc="${index}">Copy</button><span class="sub" data-copy-ioc-status></span>`:""}</div></div>${status=="complete"?intelResultsMarkup(results):""}</section></div>`;
+ const enrichment=!INTEL_KINDS.has(ioc.kind)?"Provider enrichment is not available for this indicator type.":!ioc.value.trim()?"Add an indicator value before running enrichment.":status=="loading"?"Checking configured providers…":status=="error"?`Lookup failed: ${esc(IOC_LOOKUP_ERRORS[key]||"Unknown error")}`:status=="complete"?lookedUp(results):"No enrichment has been run for this indicator yet.";
+ panel.innerHTML=`<div class="ioc-detail-grid"><section><h4>Indicator details</h4><dl><dt>Type</dt><dd>${esc(KINDS.find(([kind])=>kind==ioc.kind)?.[1]||ioc.kind)}</dd><dt>Analyst context</dt><dd>${esc(ioc.note||"No analyst note")}</dd></dl></section><section><h4>Relations</h4>${sources.length?sources.map(entity=>`<div class="ioc-relation"><strong>${esc(entity.field)}</strong><span class="mono">${esc(entity.value)}</span><span class="sub">${(entity.event_ids||[]).length} linked event${(entity.event_ids||[]).length==1?"":"s"}</span>${entity.note?`<p class="sub">${esc(entity.note)}</p>`:""}</div>`).join(""):'<p class="sub">No observed log-entity links for this indicator.</p>'}</section><section class="ioc-enrichment"><div class="ioc-detail-section-heading"><div><h4>Enrichment</h4><p class="sub">${esc(enrichment)}</p></div><div class="ioc-card-actions"><button type="button" class="pri" data-run-ioc-intel="${index}" ${INTEL_KINDS.has(ioc.kind)&&ioc.value.trim()&&status!="loading"?"":"disabled"}>${status=="complete"?"Look up again":"Run enrichment"}</button>${status=="complete"?`<button type="button" data-copy-ioc="${index}">Copy</button><span class="sub" data-copy-ioc-status></span>`:""}</div></div>${status=="complete"?intelResultsMarkup(results):""}</section></div>`;
  panel.querySelector("[data-run-ioc-intel]")?.addEventListener("click",()=>runIntelForIoc(index));
  panel.querySelector("[data-copy-ioc]")?.addEventListener("click",()=>copyIocSummary(index))
 }
@@ -1479,7 +1494,7 @@ function rIocs0(){
  <section class="ioc-results"><div class="ioc-list-heading"><div><h3>Case indicators</h3><p class="sub">${C.iocs.length} indicators · ${eligible} eligible for enrichment</p></div><div class="ioc-list-controls"><select id="ioc-kind-filter" aria-label="Filter indicators by type"><option value="all">All types</option>${KINDS.map(([kind,label])=>`<option value="${kind}">${esc(label)}</option>`).join("")}</select><input id="ioc-search" type="search" value="${esc(iocSearch)}" placeholder="Search indicators" aria-label="Search indicators"></div></div>
  <div class="ioc-check-panel"><div><strong>Threat intelligence</strong><p class="sub">IP, domain, URL and hash checks use configured providers. User/account and other values are not sent. Enrichment runs only when requested.</p></div><div class="ioc-check-actions"><button class="pri" id="ioccheck" ${eligible?"":"disabled"}>Enrich all eligible</button><button type="button" id="ioc-summary-open" ${iocBulkEnrichmentComplete?"":"disabled"}>IOC summary</button><a href="#/configuration">Configure providers</a><span id="ioccheckmsg" class="sub" aria-live="polite"></span></div></div>
  <div class="ioc-add-inline"><textarea id="bulk" rows="3" placeholder="Paste indicators, one per line" aria-label="Paste indicators, one per line"></textarea><button class="pri" id="bulkb">Add indicators</button></div>
- <div class="ioc-card-list">${C.iocs.length?C.iocs.map((ioc,index)=>{const kindLabel=KINDS.find(([kind])=>kind==ioc.kind)?.[1]||ioc.kind,sources=C.entities.filter(entity=>(ioc.source_entities||[]).includes(entity.id)),sourceLabels=[...new Set(sources.map(entity=>entity.field))],status=IOC_LOOKUP_STATUS[iocKey(ioc)];return `<article class="ioc-card" data-ioc-card data-ioc-index="${index}" data-kind="${esc(ioc.kind)}"><div class="ioc-card-overview"><div class="ioc-card-identity"><strong class="ioc-card-value mono">${esc(ioc.value)}</strong><span class="badge">${esc(kindLabel)}</span>${status=="complete"?'<span class="ioc-enriched-badge">Enriched</span>':""}<p class="ioc-card-context">${ioc.note?esc(ioc.note):sourceLabels.length?`Observed in ${esc(sourceLabels.join(", "))}`:"No analyst context added"}</p></div><div class="ioc-card-actions"><button type="button" data-ioc-intel="${index}" aria-expanded="false">All intel</button><button type="button" data-ioc-edit="${index}" aria-expanded="false">Edit</button><button type="button" class="ioc-remove" data-del-ioc="${index}" aria-label="Remove ${esc(kindLabel)} indicator">Remove</button></div></div><div class="ioc-card-editor" data-ioc-editor hidden><label><span>Type</span><select aria-label="Indicator type" onchange="updateIocKind(${index},this.value)">${opt(ioc.kind)}</select></label><label><span>Indicator</span><input type="text" class="mono" value="${esc(ioc.value)}" aria-label="Indicator value" oninput="updateIocValue(${index},this.value)"></label><label><span>Analyst note</span><input type="text" value="${esc(ioc.note||"")}" placeholder="Optional context" oninput="updateIocNote(${index},this.value)"></label></div><div class="ioc-card-detail" data-ioc-detail-panel hidden></div></article>`}).join(""):`<div class="empty">No indicators yet. Paste a list above or promote a tracked entity.</div>`}</div><div id="ioc-filter-empty" class="empty hide">No indicators match this filter.</div>
+ <div class="ioc-card-list">${C.iocs.length?C.iocs.map((ioc,index)=>{const kindLabel=KINDS.find(([kind])=>kind==ioc.kind)?.[1]||ioc.kind,sources=C.entities.filter(entity=>(ioc.source_entities||[]).includes(entity.id)),sourceLabels=[...new Set(sources.map(entity=>entity.field))],status=IOC_LOOKUP_STATUS[iocKey(ioc)];return `<article class="ioc-card" data-ioc-card data-ioc-index="${index}" data-kind="${esc(ioc.kind)}"><div class="ioc-card-overview"><div class="ioc-card-identity"><strong class="ioc-card-value mono">${esc(ioc.value)}</strong><span class="badge">${esc(kindLabel)}</span>${status=="complete"&&intelFindings(ioc).length?'<span class="ioc-enriched-badge">Enriched</span>':""}<p class="ioc-card-context">${ioc.note?esc(ioc.note):sourceLabels.length?`Observed in ${esc(sourceLabels.join(", "))}`:"No analyst context added"}</p></div><div class="ioc-card-actions"><button type="button" data-ioc-intel="${index}" aria-expanded="false">All intel</button><button type="button" data-ioc-edit="${index}" aria-expanded="false">Edit</button><button type="button" class="ioc-remove" data-del-ioc="${index}" aria-label="Remove ${esc(kindLabel)} indicator">Remove</button></div></div><div class="ioc-card-editor" data-ioc-editor hidden><label><span>Type</span><select aria-label="Indicator type" onchange="updateIocKind(${index},this.value)">${opt(ioc.kind)}</select></label><label><span>Indicator</span><input type="text" class="mono" value="${esc(ioc.value)}" aria-label="Indicator value" oninput="updateIocValue(${index},this.value)"></label><label><span>Analyst note</span><input type="text" value="${esc(ioc.note||"")}" placeholder="Optional context" oninput="updateIocNote(${index},this.value)"></label></div><div class="ioc-card-detail" data-ioc-detail-panel hidden></div></article>`}).join(""):`<div class="empty">No indicators yet. Paste a list above or promote a tracked entity.</div>`}</div><div id="ioc-filter-empty" class="empty hide">No indicators match this filter.</div>
  </section></div><aside class="ioc-summary" aria-label="Summary of all indicators"><div class="ioc-side-heading"><h3>All indicators</h3><button type="button" id="ioc-side-copy">Copy all</button></div><span id="ioc-side-status" class="sub" aria-live="polite"></span><div id="ioc-side-list"></div></aside></div>`;
  renderIocSide();$("ioc-side-copy").onclick=()=>copyText(C.iocs.filter(ioc=>ioc.value.trim()).map(iocSummaryTextFor).join("\n\n"),$("ioc-side-status"));
  $("observed-entities").ontoggle=()=>{observedEntitiesExpanded=$("observed-entities").open};
@@ -2289,19 +2304,22 @@ async function showRegistry(){
  try{
   await registrySaveActive.catch(()=>{});
   const response=await api("/ioc-registry");if(!response.ok)throw Error(await response.text()||"Could not load IOC Registry.");
-  registryRecords=(await response.json()).records||[];renderRegistry()
+  registryRecords=(await response.json()).records||[];
+  registryRecords.forEach(record=>{const saved=savedLookups(record);if(saved.length){registryLookupResults[registryKey(record)]=saved;registryLookupStatus[registryKey(record)]="complete"}});
+  renderRegistry()
  }catch(error){$("v-play").innerHTML=`<div class="global-page"><h1>IOC Registry</h1><p class="sub">Could not load: ${esc(error.message)}</p></div>`}
 }
 function registryIntelPanel(index){
  const record=registryRecords[index],key=registryKey(record),status=registryLookupStatus[key],results=registryLookupResults[key]||[];
- const statusText=!INTEL_KINDS.has(record.kind)?"Provider enrichment is not available for this type.":status=="loading"?"Checking configured providers…":status=="error"?`Lookup failed: ${esc(registryLookupErrors[key]||"Unknown error")}`:status=="complete"?"Lookup complete. Results are retained in this browser session only.":"No enrichment has been run.";
- return`<div class="ioc-detail-grid"><section><h4>Indicator details</h4><dl><dt>Type</dt><dd>${esc(KINDS.find(([kind])=>kind==record.kind)?.[1]||record.kind)}</dd><dt>Classification</dt><dd>${esc(record.classification||"unknown")}</dd><dt>Confidence</dt><dd>${Number(record.confidence||0)}%</dd><dt>Note</dt><dd>${esc(record.note||"None")}</dd></dl></section><section><h4>Case associations</h4>${record.cases?.length?record.cases.map(c=>`<a class="registry-case-link" href="#/case/${encodeURIComponent(c.case_id)}"><span>${esc(c.title||c.case_id)}</span><span class="sub">${c.added_at?fmt(c.added_at):""}</span></a>`).join(""):'<p class="sub">No case associations.</p>'}</section><section class="ioc-enrichment"><div class="ioc-detail-section-heading"><div><h4>Enrichment</h4><p class="sub">${statusText}</p></div><button type="button" class="pri" data-registry-run="${index}" ${INTEL_KINDS.has(record.kind)&&record.value.trim()&&status!="loading"?"":"disabled"}>${status=="complete"?"Run again":"Run enrichment"}</button></div>${status=="complete"?intelResultsMarkup(results):""}</section></div>`
+ const statusText=!INTEL_KINDS.has(record.kind)?"Provider enrichment is not available for this type.":status=="loading"?"Checking configured providers…":status=="error"?`Lookup failed: ${esc(registryLookupErrors[key]||"Unknown error")}`:status=="complete"?esc(lookedUp(results)):"No enrichment has been run.";
+ return`<div class="ioc-detail-grid"><section><h4>Indicator details</h4><dl><dt>Type</dt><dd>${esc(KINDS.find(([kind])=>kind==record.kind)?.[1]||record.kind)}</dd><dt>Classification</dt><dd>${esc(record.classification||"unknown")}</dd><dt>Confidence</dt><dd>${Number(record.confidence||0)}%</dd><dt>Note</dt><dd>${esc(record.note||"None")}</dd></dl></section><section><h4>Case associations</h4>${record.cases?.length?record.cases.map(c=>`<a class="registry-case-link" href="#/case/${encodeURIComponent(c.case_id)}"><span>${esc(c.title||c.case_id)}</span><span class="sub">${c.added_at?fmt(c.added_at):""}</span></a>`).join(""):'<p class="sub">No case associations.</p>'}</section><section class="ioc-enrichment"><div class="ioc-detail-section-heading"><div><h4>Enrichment</h4><p class="sub">${statusText}</p></div><button type="button" class="pri" data-registry-run="${index}" ${INTEL_KINDS.has(record.kind)&&record.value.trim()&&status!="loading"?"":"disabled"}>${status=="complete"?"Look up again":"Run enrichment"}</button></div>${status=="complete"?intelResultsMarkup(results):""}</section></div>`
 }
 async function runRegistryIntel(index){
  const record=registryRecords[index];if(!record||!INTEL_KINDS.has(record.kind)||!record.value.trim())return;
  const key=registryKey(record);registryLookupStatus[key]="loading";delete registryLookupErrors[key];renderRegistry();
  try{
-  const results=await fetchIntelResults([record]);registryLookupResults[key]=results.filter(result=>result.kind==record.kind&&result.indicator.trim().toLowerCase()==record.value.trim().toLowerCase());registryLookupStatus[key]="complete"
+  const results=await fetchIntelResults([record]),now=registryRecords.find(item=>registryKey(item)==key);
+  if(now){registryLookupResults[key]=finishLookup(now,results);registryLookupStatus[key]="complete";saveRegistry().catch(error=>toast("The lookup could not be saved: "+error.message))}
  }catch(error){registryLookupStatus[key]="error";registryLookupErrors[key]=error instanceof Error?error.message:String(error)}
  renderRegistry()
 }
