@@ -388,10 +388,8 @@ header,#v-cases,#v-play,#v-config,#v-case{position:relative;z-index:1}
 .graph-legend-heading button{padding:4px 8px;font-size:11px}
 #gleg-content{display:flex;flex-direction:column;gap:3px}
 #gleg.collapsed{min-width:165px}
-.report-subnav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 15px;padding:0 0 8px;border-bottom:1px solid var(--line-soft)}.report-subnav button{padding:8px 13px;border-color:transparent;color:var(--mut);font-size:12px}.report-subnav button[aria-selected="true"]{border-color:var(--acc);background:var(--pan2);color:var(--acc);font-weight:700}
 .report-actions{display:flex;justify-content:flex-end;align-items:center;gap:7px;flex-wrap:wrap}.report-actions button,.report-actions .report-export{padding:8px 10px;font-size:11px}
-.short-report-panel{margin:0 0 16px;padding:16px;border:1px solid var(--line-soft);border-radius:var(--radius-md);background:var(--pan);box-shadow:var(--shadow-sm)}.short-report-panel[hidden]{display:none}.short-report-heading,.short-report-rows-heading,.short-report-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.short-report-heading h3{margin:0;font-size:17px}.short-report-heading p{margin:4px 0}.short-report-heading .eyebrow{margin:0;color:var(--acc);font-size:10px;font-weight:750;letter-spacing:.1em}.short-report-missing{margin:12px 0;padding:10px 12px;border:1px solid #d19a43;border-radius:7px;background:color-mix(in srgb,#d19a43 9%,var(--pan));font-size:12px}.short-report-missing ul{margin:5px 0 0;padding-left:18px}.short-report-missing li{margin:3px 0}.short-report-missing button{padding:0;border:0;background:none;color:var(--acc);text-align:left;text-decoration:underline}.short-report-ready{color:#45bf7b}.short-report-section{margin:12px 0;padding-top:10px;border-top:1px solid var(--line-soft)}.short-report-section h4{margin:0 0 8px;font-size:13px}.short-report-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}.short-report-field{display:grid;align-content:start;gap:5px;margin:4px 0;color:var(--mut);font-size:11px}.short-report-field input,.short-report-field select,.short-report-field textarea{width:100%;margin:0;color:var(--tx);font-size:12px}.short-report-field textarea{min-height:64px}.short-report-invalid input,.short-report-invalid select,.short-report-invalid textarea{border-color:var(--bad);box-shadow:0 0 0 1px color-mix(in srgb,var(--bad) 40%,transparent)}.short-report-rows{margin:12px 0;padding:10px;border:1px solid var(--line-soft);border-radius:7px;background:var(--pan2)}.short-report-rows-heading{margin-bottom:8px;font-size:12px}.short-report-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end;padding:8px 0;border-top:1px solid var(--line-soft)}.short-report-row:first-of-type{border-top:0}.short-report-remove{padding:6px 8px;color:var(--mut);font-size:10px}.short-report-footer{justify-content:flex-start;margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)}.short-report-footer button:disabled{opacity:.5;cursor:not-allowed}
-@media(max-width:850px){.report-page-heading{display:block}.report-actions{justify-content:flex-start;margin-top:10px}.short-report-fields{grid-template-columns:1fr}.short-report-row{grid-template-columns:1fr 1fr}.short-report-remove{justify-self:start}}
+@media(max-width:850px){.report-page-heading{display:block}.report-actions{justify-content:flex-start;margin-top:10px}}
 .attack-technique-panel{margin:10px 0;padding:10px;border:1px solid var(--line-soft);border-radius:8px;background:var(--pan2)}.attack-technique-panel>p{margin:4px 0}.attack-technique-tags{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}.attack-technique-tags>span:not(.sub){display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border:1px solid var(--line);border-radius:999px}.attack-technique-tags a{font-size:12px}.attack-technique-tags button{min-width:22px;padding:1px 5px}.attack-technique-tags a{padding:3px 7px;border:1px solid var(--line);border-radius:999px}
 @media(min-width:1101px){.ioc-layout{grid-template-columns:minmax(0,1fr) minmax(260px,320px)}}.ioc-side-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}#ioc-side-list{max-height:65vh;overflow:auto}#ioc-side-list h4{margin:12px 0 4px;font-size:12px}#ioc-side-list ul{margin:0;padding-left:16px}#ioc-side-list li{margin:3px 0;overflow-wrap:anywhere;font-size:12px}.ioc-main{gap:12px}.ioc-summary-disclosure{padding:12px 14px;border:1px solid var(--line-soft);border-radius:var(--radius-sm);background:var(--pan)}.ioc-summary-disclosure>summary{cursor:pointer;font-weight:650}.ioc-summary-disclosure>p{margin:8px 0}.ioc-summary-disclosure pre{max-height:42vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line-soft);border-radius:var(--radius-sm);background:var(--bg);font:12px/1.5 Consolas,"Cascadia Mono",monospace}.ioc-card-list{gap:7px}.ioc-card{padding:0 12px;border-left:3px solid var(--line)}.ioc-card-overview{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:66px}.ioc-card-identity{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px 9px;min-width:0}.ioc-card-value{overflow-wrap:anywhere;font-size:13px}.ioc-card-context{grid-column:1/-1;margin:0;color:var(--mut);font-size:11px;overflow-wrap:anywhere}.ioc-card-actions{display:flex;align-items:center;gap:6px;flex:none}.ioc-card-actions button{padding:5px 8px;font-size:11px}.ioc-card-editor{display:grid;grid-template-columns:minmax(130px,.45fr) minmax(200px,1fr) minmax(180px,1fr);gap:10px;padding:12px 0;border-top:1px solid var(--line-soft)}.ioc-card-editor[hidden],.ioc-card-detail[hidden]{display:none}.ioc-card-editor label{display:grid;gap:4px;min-width:0}.ioc-card-editor label>span{font-size:10px;color:var(--mut);font-weight:650;text-transform:uppercase;letter-spacing:.04em}.ioc-card-editor input,.ioc-card-editor select{margin:0}.ioc-enriched-badge{padding:2px 6px;border-radius:4px;background:color-mix(in srgb,#269b62 16%,var(--pan));color:#69d49a;font-size:10px;font-weight:700}.ioc-card[data-kind="ip"],.ioc-card[data-kind="domain"],.ioc-card[data-kind="url"],.ioc-card[data-kind="hash"]{border-left-color:var(--acc)}.ioc-card-detail{padding:12px 0;border-top:1px solid var(--line-soft)}.ioc-detail-grid{display:grid;grid-template-columns:minmax(170px,.8fr) minmax(180px,1fr) minmax(260px,1.3fr);gap:12px}.ioc-detail-grid>section{min-width:0;padding:10px;border:1px solid var(--line-soft);border-radius:7px;background:var(--pan)}.ioc-detail-grid h4{margin:0 0 8px;font-size:12px}.ioc-detail-grid dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 9px;margin:0;font-size:11px}.ioc-detail-grid dt{color:var(--mut)}.ioc-detail-grid dd{margin:0;overflow-wrap:anywhere}.ioc-relation{display:grid;gap:4px;padding:7px 0;border-top:1px solid var(--line-soft);font-size:11px}.ioc-relation:first-of-type{border-top:0;padding-top:0}.ioc-relation p{margin:0}.ioc-detail-section-heading{display:flex;align-items:start;justify-content:space-between;gap:10px}.ioc-detail-section-heading .sub{margin:0 0 7px;font-size:11px}.ioc-detail-section-heading button{flex:none;padding:5px 8px;font-size:11px}.ioc-intel-results{margin-top:5px}.ioc-intel-empty{padding:8px 0}.ioc-page-heading{align-items:center}
 @media(max-width:850px){.ioc-detail-grid{grid-template-columns:1fr 1fr}.ioc-detail-grid>.ioc-enrichment{grid-column:1/-1}.ioc-card-editor{grid-template-columns:1fr 1fr}.ioc-card-editor label:last-child{grid-column:1/-1}}
@@ -750,7 +748,7 @@ try{const savedHidden=JSON.parse(localStorage.getItem("ll-log-hidden-facets")||"
 try{const savedSections=JSON.parse(localStorage.getItem("ll-log-hidden-sections")||"[]");if(Array.isArray(savedSections))logHiddenSections=new Set(savedSections.filter(key=>["types","sources","data"].includes(key)))}catch(error){toast("Could not load log section visibility settings: "+error.message)}
 let logPanelSizes={};
 try{const savedSizes=JSON.parse(localStorage.getItem("ll-log-panel-sizes")||"{}");if(savedSizes&&typeof savedSizes=="object")logPanelSizes=savedSizes}catch(error){toast("Could not load log panel sizes: "+error.message)}
-let CID=null,C=null,TAB="overview",reportSubpage="full",saveT=null,saveVersion=0,savedVersion=0,savePromise=Promise.resolve(),caseBase=null,caseRevision="",S,D,colors={};
+let CID=null,C=null,TAB="overview",saveT=null,saveVersion=0,savedVersion=0,savePromise=Promise.resolve(),caseBase=null,caseRevision="",S,D,colors={};
 let logRepos=[],logReposCaseId="",activeLogRepoId="default",pendingTimelineEventId=null,repoManagerSelection="default";
 let logExclusionsPinned=false,logExclusionsOpen=false,logSidebarPinned=true,logSidebarOpen=false,logChartCollapsed=false;
 try{logExclusionsPinned=localStorage.getItem("ll-log-exclusions-pinned")==="true"}catch(error){}
@@ -896,7 +894,7 @@ async function route(){const hash=location.hash||"#/";updateHeaderNavigation(has
  if(!m){CID=null;C=null;showCases();syncLogPanelResizeHandles();return}
  const hashParams=new URLSearchParams(hash.split("?")[1]||"");
  pendingTimelineEventId=hashParams.get("event")||null;
- if(m[1]!==CID){const r=await api("/cases/"+m[1]);if(!r.ok){location.hash="#/";return}adoptCase(await r.json(),revisionOf(r));CID=m[1];reportSubpage="full";S=newS();D=null;logLoadSignature="";logRepos=[];logReposCaseId="";activeLogRepoId="default";colors={};useCaseLookups();selectedEventIndex=-1;timelineQuery="";timelineSourceFilter="all";iocSearch="";iocKindFilter="all";logExclusionsOpen=false;logSidebarOpen=false;$("upmsg").innerHTML="";
+ if(m[1]!==CID){const r=await api("/cases/"+m[1]);if(!r.ok){location.hash="#/";return}adoptCase(await r.json(),revisionOf(r));CID=m[1];S=newS();D=null;logLoadSignature="";logRepos=[];logReposCaseId="";activeLogRepoId="default";colors={};useCaseLookups();selectedEventIndex=-1;timelineQuery="";timelineSourceFilter="all";iocSearch="";iocKindFilter="all";logExclusionsOpen=false;logSidebarOpen=false;$("upmsg").innerHTML="";
   ["q","include-patterns","exclude-patterns","from","to"].forEach(id=>$(id).value="");}
  const legacyNotes=m[2]=="notes";TAB=TABS.some(t=>t[0]==m[2])?m[2]:"overview";
  if(["logs","graph","timeline"].includes(TAB))await ensureLogRepositories(CID,hashParams.get("repo"));
@@ -1684,257 +1682,6 @@ function reportPreviewMarkup(){
   reportSectionMarkup("Response actions performed",reportList(actions,"No completed checklist actions."))+
   (graphContent?reportSectionMarkup("Graph captures",graphContent):"")
 }
-const SHORT_SELECT_OPTIONS={
- recordStatus:[["confirmed","Confirmed"],["estimate","Estimate"],["unknown","Unknown / not yet determined"]],
- yesNoUnknown:[["yes","Yes"],["no","No"],["unknown","Unknown / not yet determined"],["not_applicable","Not applicable"]],
- state:[["identified","Identified"],["none","None identified"],["unknown","Unknown / still assessing"]],
- timeline:[["recorded","Timeline entries recorded"],["none","No key events identified yet"],["unknown","Unknown / still assessing"]],
- indicatorState:[["recorded","Indicators recorded"],["none","None identified"],["unknown","Unknown / still assessing"]],
- actionState:[["taken","Actions taken"],["none","No actions taken yet"],["unknown","Unknown / still assessing"]],
- classification:[["accidental","Accidental"],["malicious","Malicious"],["undetermined","Undetermined"]],
- cause:[["hacking","Hacking"],["malware","Malware"],["phishing","Phishing"],["ransomware","Ransomware"],["insider","Insider"],["third-party contractor","Third-party contractor"],["other","Other"],["unknown","Unknown / not yet determined"]],
- accessWho:[["parents","Parents"],["staff","Staff"],["students","Students"],["public","Public"],["contractor","Contractor"],["unknown","Unknown / not yet determined"]]
-};
-const SHORT_DHSES_SECTIONS=[
- ["Incident overview",[
-  ["discovery_datetime","Discovery date and time","text","Date/time or estimate"],
-  ["discovery_method","How it was discovered","area","Alert, user report, third-party notification, etc."],
-  ["observed","What was observed","area","Observed facts"],
-  ["incident_type","Incident type","text","Account compromise, phishing, ransomware, etc."],
-  ["current_status","Current status","text","Open, contained, resolved, etc."],
-  ["timeline_state","Technical timeline status","select","",SHORT_SELECT_OPTIONS.timeline]
- ]],
- ["Compromised or impacted assets",[
-  ["accounts_state","Impacted-account status","select","",SHORT_SELECT_OPTIONS.state],
-  ["systems_state","Impacted-system status","select","",SHORT_SELECT_OPTIONS.state]
- ]],
- ["Indicators of compromise",[
-  ["indicators_state","Indicator status","select","",SHORT_SELECT_OPTIONS.indicatorState],
-  ["additional_indicators","Other indicators","area","Email sender/subject/headers; suspicious processes; network activity; system changes; malicious files/paths. Enter none/unknown if applicable."]
- ]],
- ["Containment, eradication, and recovery",[
-  ["actions_state","Response-action status","select","",SHORT_SELECT_OPTIONS.actionState]
- ]]
-];
-const SHORT_NYSED_SHARED=[
- ["earliest_access_date","Earliest known unauthorized access date","text","Estimate is acceptable; enter Unknown if needed"],
- ["discovery_date","Discovery date","text","Date or estimate"],
- ["detection_method","How the incident was detected","area",""],
- ["student_count","Estimated number of student records accessible or accessed","text","Count or Unknown"],
- ["student_count_status","Student-record count status","select","",SHORT_SELECT_OPTIONS.recordStatus],
- ["student_data_types","Student data types involved","area","Name, email, grades, IEP, health, SSN, etc.; enter none/unknown if applicable"],
- ["parent_data_types","Parent data types involved","area","Enter none/unknown if applicable"],
- ["appr_involved","Teacher/principal APPR data involved?","select","",SHORT_SELECT_OPTIONS.yesNoUnknown],
- ["classification","Accidental or malicious determination","select","",SHORT_SELECT_OPTIONS.classification],
- ["cause","Cause","select","",SHORT_SELECT_OPTIONS.cause],
- ["contractor_involved","Third-party contractor involved?","select","",SHORT_SELECT_OPTIONS.yesNoUnknown]
-];
-const SHORT_NYSED_ACCIDENTAL=[
- ["acc_what_happened","What happened","area",""],
- ["acc_access_who","Who gained access","select","",SHORT_SELECT_OPTIONS.accessWho]
-];
-const SHORT_NYSED_MALICIOUS=[
- ["mission_critical","Mission-critical systems impacted, how, and for how long","area",""],
- ["non_mission_critical","Non-mission-critical systems impacted, how, and for how long","area",""],
- ["root_cause_identified","Was the root cause identified?","select","",SHORT_SELECT_OPTIONS.yesNoUnknown],
- ["plain_language","Plain-language explanation of what happened","area",""],
- ["third_party_investigating","Is a third party investigating?","select","",SHORT_SELECT_OPTIONS.yesNoUnknown],
- ["response_steps","Response steps taken","area",""],
- ["corrective_actions","Additional corrective actions","area",""],
- ["contained","Is the incident contained?","select","",SHORT_SELECT_OPTIONS.yesNoUnknown],
- ["eradication","How root cause was eradicated","area",""],
- ["eradication_verification","How eradication will be verified","area",""],
- ["systems_recovered","Systems recovered and restored","area",""],
- ["recovery_date","When systems were/will be restored","text","Date or expected date"],
- ["technical_notes","Additional technical notes","area",""]
-];
-let activeShortReport="";
-function shortReportExisting(...keys){for(const key of keys){const value=String(C.fields?.[key]||"").trim();if(value)return value}return""}
-function shortReportList(value){return String(value||"").split(/\r?\n|;/).map(item=>item.trim()).filter(Boolean)}
-function initialShortReport(kind){
- const fields={},accounts=[],systems=[],actions=[];
- if(kind=="dhses"){
-  Object.assign(fields,{
-   discovery_datetime:shortReportExisting("rep_date"),
-   discovery_method:shortReportExisting("how","detection"),
-   observed:shortReportExisting("findings","summary"),
-   incident_type:C.category_label||C.category||"",
-   current_status:shortReportExisting("status"),
-   timeline_state:(C.timeline||[]).length?"recorded":"",
-   accounts_state:"",systems_state:"",
-   indicators_state:(C.iocs||[]).some(i=>String(i.value||"").trim())?"recorded":"",
-   additional_indicators:[
-    shortReportExisting("phish_sender","email_sender"),
-    shortReportExisting("phish_title","email_subject"),
-    shortReportExisting("file_proc","suspicious_processes"),
-    shortReportExisting("network_activity"),
-    shortReportExisting("system_changes"),
-    shortReportExisting("malicious_files")
-   ].filter(Boolean).join("\n"),
-   actions_state:""
-  });
-  for(const item of shortReportList(shortReportExisting("comp_user","affected_accounts"))){
-   accounts.push({username:item,email:item.includes("@")?item:"Unknown",account_type:"Unknown"})
-  }
-  if(accounts.length)fields.accounts_state="identified";
-  for(const item of shortReportList(shortReportExisting("host","asset","affected_systems"))){
-   systems.push({name:item,version:"Unknown",data_types:shortReportExisting("data_type")||"Unknown"})
-  }
-  if(systems.length)fields.systems_state="identified";
-  if((C.iocs||[]).some(i=>String(i.value||"").trim())||fields.additional_indicators)fields.indicators_state="recorded";
-  for(const task of (C.checklist||[]).filter(item=>item.done)){
-   actions.push({action:task.text||"",status:"Completed",timestamp:"Unknown"})
-  }
-  if(!actions.length){
-   for(const key of ["containment","eradication","recovery"]){
-    for(const action of reportResponseLines(key))actions.push({action,status:"Recorded in response write-up",timestamp:"Unknown"})
-   }
-  }
-  if(actions.length)fields.actions_state="taken";
- }else{
-  Object.assign(fields,{
-   earliest_access_date:shortReportExisting("earliest_access_date"),
-   discovery_date:shortReportExisting("rep_date"),
-   detection_method:shortReportExisting("how"),
-   student_count:shortReportExisting("records"),
-   student_count_status:shortReportExisting("records")?"estimate":"",
-   student_data_types:shortReportExisting("student_data_types","data_type"),
-   parent_data_types:shortReportExisting("parent_data_types"),
-   appr_involved:shortReportExisting("appr_involved"),
-   appr_count:shortReportExisting("appr_count"),
-   classification:"",
-   cause:"",
-   contractor_involved:shortReportExisting("contractor_involved"),
-   contractor_name:shortReportExisting("contractor_name","vendor"),
-   contractor_service:shortReportExisting("contractor_service","service"),
-   acc_what_happened:shortReportExisting("summary","findings"),
-   acc_access_who:"",
-   mission_critical:shortReportExisting("mission_critical"),
-   non_mission_critical:shortReportExisting("non_mission_critical"),
-   root_cause_identified:"",
-   plain_language:shortReportExisting("summary","findings"),
-   third_party_investigating:"",
-   investigator_name:"",
-   response_steps:["detection","containment","eradication","recovery"].map(reportResponseLines).flat().join("\n"),
-   corrective_actions:shortReportExisting("post"),
-   contained:"",
-   containment_explanation:"",
-   eradication:shortReportExisting("eradication"),
-   eradication_verification:"",
-   systems_recovered:shortReportExisting("recovery"),
-   recovery_date:"",
-   technical_notes:""
-  });
- }
- return{fields,accounts,systems,actions}
-}
-function ensureShortReport(kind){
- C.short_reports=C.short_reports||{};
- if(!C.short_reports[kind]){C.short_reports[kind]=initialShortReport(kind);dirty()}
- const report=C.short_reports[kind];
- report.fields=report.fields||{};report.accounts=report.accounts||[];report.systems=report.systems||[];report.actions=report.actions||[];
- return report
-}
-function shortReportFieldMarkup(kind,[key,label,type,placeholder,options]){
- const value=String(ensureShortReport(kind).fields[key]||""),input=type=="area"
-  ?`<textarea rows="3" data-short-field="${key}" placeholder="${esc(placeholder||"Enter value or Unknown / Not yet determined / Not applicable")}">${esc(value)}</textarea>`
-  :type=="select"
-   ?`<select data-short-field="${key}"><option value="">Select…</option>${options.map(([option,text])=>`<option value="${esc(option)}" ${value==option?"selected":""}>${esc(text)}</option>`).join("")}</select>`
-   :`<input type="text" data-short-field="${key}" value="${esc(value)}" placeholder="${esc(placeholder||"Enter value or Unknown / Not yet determined / Not applicable")}">`;
- return `<label class="short-report-field" data-short-field-wrap="${key}"><span>${esc(label)}</span>${input}</label>`
-}
-function shortReportRowsMarkup(kind,group,title,columns){
- const rows=ensureShortReport(kind)[group];
- return `<div class="short-report-rows"><div class="short-report-rows-heading"><strong>${esc(title)}</strong><button type="button" data-short-add="${group}">Add row</button></div>${rows.length?rows.map((row,index)=>`<div class="short-report-row">${columns.map(([key,label])=>`<label class="short-report-field" data-short-row-wrap="${group}:${index}:${key}"><span>${esc(label)}</span><input data-short-row="${group}" data-short-index="${index}" data-short-prop="${key}" value="${esc(row[key]||"")}" placeholder="Enter value or Unknown"></label>`).join("")}<button type="button" class="short-report-remove" data-short-remove="${group}" data-short-index="${index}" aria-label="Remove row">Remove</button></div>`).join(""):'<p class="sub">No rows added.</p>'}</div>`
-}
-function shortReportSectionsMarkup(kind){
- const sections=kind=="dhses"?SHORT_DHSES_SECTIONS:[["Dates and detection",SHORT_NYSED_SHARED.slice(0,3)],["Data exposure",SHORT_NYSED_SHARED.slice(3,8)],["Cause and classification",SHORT_NYSED_SHARED.slice(8)]];
- let html=sections.map(([title,fields])=>`<section class="short-report-section"><h4>${esc(title)}</h4><div class="short-report-fields">${fields.map(field=>shortReportFieldMarkup(kind,field)).join("")}</div></section>`).join("");
- if(kind=="dhses"){
-  const data=ensureShortReport(kind);
-  if(data.fields.accounts_state=="identified")html+=shortReportRowsMarkup(kind,"accounts","User accounts",[["username","Username"],["email","Email"],["account_type","Account type (staff/student/vendor)"]]);
-  if(data.fields.systems_state=="identified")html+=shortReportRowsMarkup(kind,"systems","Systems, servers, endpoints, and applications",[["name","System / asset"],["version","Version or Unknown"],["data_types","Data present or Unknown"]]);
-  if(data.fields.actions_state=="taken")html+=shortReportRowsMarkup(kind,"actions","Containment, eradication, and recovery actions",[["action","Action"],["status","Status"],["timestamp","Timestamp or Unknown"]]);
- }else{
-  const data=ensureShortReport(kind),fields=data.fields;
-  if(fields.appr_involved=="yes")html+=`<section class="short-report-section"><h4>APPR data details</h4><div class="short-report-fields">${shortReportFieldMarkup(kind,["appr_count","Estimated APPR count","text","Count or Unknown"])}</div></section>`;
-  if(fields.contractor_involved=="yes")html+=`<section class="short-report-section"><h4>Contractor details</h4><div class="short-report-fields">${shortReportFieldMarkup(kind,["contractor_name","Vendor name","text",""])}${shortReportFieldMarkup(kind,["contractor_service","Type of service","text",""])}</div></section>`;
-  if(fields.cause=="other")html+=`<section class="short-report-section"><h4>Cause details</h4><div class="short-report-fields">${shortReportFieldMarkup(kind,["cause_other","Other cause","text",""])}</div></section>`;
-  if(fields.classification=="accidental")html+=`<section class="short-report-section"><h4>Accidental branch</h4><div class="short-report-fields">${SHORT_NYSED_ACCIDENTAL.map(field=>shortReportFieldMarkup(kind,field)).join("")}</div></section>`;
-  if(fields.classification=="malicious"){
-   html+=`<section class="short-report-section"><h4>Malicious branch</h4><div class="short-report-fields">${SHORT_NYSED_MALICIOUS.map(field=>shortReportFieldMarkup(kind,field)).join("")}</div></section>`;
-   if(fields.third_party_investigating=="yes")html+=`<section class="short-report-section"><h4>Investigator details</h4><div class="short-report-fields">${shortReportFieldMarkup(kind,["investigator_name","Third-party investigator","text",""])}</div></section>`;
-   if(fields.contained=="no")html+=`<section class="short-report-section"><h4>Containment details</h4><div class="short-report-fields">${shortReportFieldMarkup(kind,["containment_explanation","Why the incident is not contained","area",""])}</div></section>`;
-  }
- }
- return html
-}
-function shortReportMissing(kind){
- const data=ensureShortReport(kind),f=data.fields,missing=[];
- const add=(key,label)=>{if(!String(f[key]||"").trim())missing.push({key,label})};
- if(kind=="dhses"){
-  for(const [key,label] of [["discovery_datetime","Discovery date and time"],["discovery_method","How it was discovered"],["observed","What was observed"],["incident_type","Incident type"],["current_status","Current status"],["timeline_state","Technical timeline status"],["accounts_state","Impacted-account status"],["systems_state","Impacted-system status"],["indicators_state","Indicator status"],["actions_state","Response-action status"]])add(key,label);
-  if(f.timeline_state=="recorded"&&!(C.timeline||[]).length)missing.push({key:"timeline_state",label:"Add a timeline entry in the Timeline tab"});
-  for(const [group,state,labels,props] of [["accounts","accounts_state","Impacted account",["username","email","account_type"]],["systems","systems_state","Impacted system",["name","version","data_types"]],["actions","actions_state","Response action",["action","status","timestamp"]]]){
-   const active=f[state]==(group=="actions"?"taken":"identified");
-   if(active&&!data[group].length)missing.push({key:state,label:`Add at least one ${labels.toLowerCase()} row`});
-   if(active)data[group].forEach((row,index)=>props.forEach(prop=>{if(!String(row[prop]||"").trim())missing.push({group,index,prop,label:`${labels} ${index+1}: ${prop.replace("_"," ")}`})}))
-  }
-  if(f.indicators_state=="recorded"&&!(C.iocs||[]).some(i=>String(i.value||"").trim())&&!String(f.additional_indicators||"").trim())missing.push({key:"indicators_state",label:"Record an indicator or mark none/unknown"});
- }else{
-  for(const [key,label] of [["earliest_access_date","Earliest known unauthorized access date"],["discovery_date","Discovery date"],["detection_method","How the incident was detected"],["student_count","Student-record count"],["student_count_status","Count status"],["student_data_types","Student data types"],["parent_data_types","Parent data types"],["appr_involved","APPR data involvement"],["classification","Accidental/malicious determination"],["cause","Cause"],["contractor_involved","Third-party contractor involvement"]])add(key,label);
-  if(f.appr_involved=="yes")add("appr_count","Estimated APPR count");
-  if(f.contractor_involved=="yes"){add("contractor_name","Vendor name");add("contractor_service","Type of service")}
-  if(f.cause=="other")add("cause_other","Other cause");
-  if(f.classification=="accidental")for(const [key,label] of SHORT_NYSED_ACCIDENTAL)add(key,label);
-  if(f.classification=="malicious"){
-   for(const [key,label] of SHORT_NYSED_MALICIOUS)add(key,label);
-   if(f.third_party_investigating=="yes")add("investigator_name","Third-party investigator");
-   if(f.contained=="no")add("containment_explanation","Why the incident is not contained")
-  }
- }
- return missing
-}
-function refreshShortReportValidation(kind){
- const panel=$("short-report-panel");if(!panel||panel.hidden||activeShortReport!=kind)return;
- const missing=shortReportMissing(kind),list=$("short-report-missing"),generate=$("short-report-generate");
- list.innerHTML=missing.length?`<strong>${missing.length} item(s) need attention before export:</strong><ul>${missing.map((item,index)=>`<li><button type="button" data-short-focus="${index}">${esc(item.label)}</button></li>`).join("")}</ul>`:'<strong class="short-report-ready">Ready to generate. Review the report details before exporting.</strong>';
- generate.disabled=missing.length>0;
- panel.querySelectorAll("[data-short-field-wrap],[data-short-row-wrap]").forEach(element=>element.classList.remove("short-report-invalid"));
- panel.querySelectorAll("[data-short-field],[data-short-row]").forEach(element=>element.removeAttribute("aria-invalid"));
- for(const item of missing){
-  if(item.key){const field=panel.querySelector(`[data-short-field-wrap="${item.key}"]`);if(field)field.classList.add("short-report-invalid");const input=panel.querySelector(`[data-short-field="${item.key}"]`);if(input)input.setAttribute("aria-invalid","true")}
-  if(item.group){const selector=`${item.group}:${item.index}:${item.prop}`,field=panel.querySelector(`[data-short-row-wrap="${selector}"]`),input=panel.querySelector(`[data-short-row="${item.group}"][data-short-index="${item.index}"][data-short-prop="${item.prop}"]`);if(field)field.classList.add("short-report-invalid");if(input)input.setAttribute("aria-invalid","true")}
- }
-}
-function renderShortReportPanel(kind){
- activeShortReport=kind;ensureShortReport(kind);
- const panel=$("short-report-panel");
- panel.innerHTML=`<div class="short-report-heading"><div><p class="eyebrow">${kind.toUpperCase()} SHORT REPORT</p><h3>${kind=="dhses"?"DHSES":"NYSED"} incident notification</h3><p class="sub">Matching case information is prefilled where available. Unknown, estimated, and not-applicable values must be stated explicitly.</p></div></div><div id="short-report-missing" class="short-report-missing" role="status"></div><div class="short-report-form">${shortReportSectionsMarkup(kind)}</div><div class="short-report-footer"><button type="button" class="pri" id="short-report-generate" disabled>Generate ${kind.toUpperCase()} Word report</button><span class="sub">Uses the active Word template and includes only this notification’s sections.</span></div>`;
- panel.hidden=false;
- panel.querySelectorAll("[data-short-field]").forEach(input=>{
-  const update=()=>{ensureShortReport(kind).fields[input.dataset.shortField]=input.value;dirty();if(input.tagName=="SELECT")renderShortReportPanel(kind);else refreshShortReportValidation(kind)};
-  input.oninput=update;input.onchange=update
- });
- panel.querySelectorAll("[data-short-row]").forEach(input=>input.oninput=()=>{const row=ensureShortReport(kind)[input.dataset.shortRow][Number(input.dataset.shortIndex)];row[input.dataset.shortProp]=input.value;dirty();refreshShortReportValidation(kind)});
- panel.onclick=event=>{
-  const add=event.target.closest("[data-short-add]");if(add){const group=add.dataset.shortAdd,shape={accounts:{username:"",email:"",account_type:""},systems:{name:"",version:"",data_types:""},actions:{action:"",status:"",timestamp:""}};ensureShortReport(kind)[group].push({...shape[group]});dirty();renderShortReportPanel(kind);return}
-  const remove=event.target.closest("[data-short-remove]");if(remove){ensureShortReport(kind)[remove.dataset.shortRemove].splice(Number(remove.dataset.shortIndex),1);dirty();renderShortReportPanel(kind);return}
-  const focus=event.target.closest("[data-short-focus]");if(focus){const missing=shortReportMissing(kind)[Number(focus.dataset.shortFocus)];if(missing){const target=missing.key?panel.querySelector(`[data-short-field="${missing.key}"]`):panel.querySelector(`[data-short-row="${missing.group}"][data-short-index="${missing.index}"][data-short-prop="${missing.prop}"]`);target?.focus()}return}
-  if(event.target.id=="short-report-generate")downloadShortReport(kind)
- };
- refreshShortReportValidation(kind)
-}
-async function downloadShortReport(kind){
- const missing=shortReportMissing(kind);if(missing.length){refreshShortReportValidation(kind);return}
- try{
-  await flush();
-  const response=await fetch(`/api/cases/${encodeURIComponent(CID)}/short-report/${kind}`);
-  if(!response.ok)throw Error(await response.text()||"Could not generate the report.");
-  const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");
-  link.href=url;link.download=`LogLens_${kind.toUpperCase()}_${C.id}.docx`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
- }catch(error){toast(`Could not generate ${kind.toUpperCase()} report: ${error.message}`)}
-}
 function reportEditorMarkup(key){
  if(key=="summary")return `<p class="sub">These fields feed the executive summary and report header. Internal description and working notes are intentionally excluded.</p><label class="report-title-field">Report title<input data-report-title autocomplete="off" value="${esc(C.title)}" maxlength="200"></label><h4 class="report-editor-subhead">Case details</h4><div class="report-fields">${REPORT_METADATA_FIELDS.map(([field,label])=>`<label class="report-field"><span>${esc(label)}</span><input type="text" autocomplete="off" data-report-field="${field}" value="${esc(C.fields?.[field]||"")}"></label>`).join("")}</div><h4 class="report-editor-subhead">Executive summary</h4><div class="report-fields">${reportSummaryFields().map(([field,label,type])=>`<label class="report-field"><span>${esc(label)}</span>${type=="area"||type=="list"?`<textarea data-report-field="${esc(field)}" rows="${type=="area"?3:2}" ${type=="list"?'placeholder="Enter one item per line"':""}>${esc(C.fields?.[field]||"")}</textarea>`:`<input type="text" autocomplete="off" data-report-field="${esc(field)}" value="${esc(C.fields?.[field]||"")}">`}</label>`).join("")}</div>`;
  if(key=="response")return `<p class="sub">Edit the same fields used in Overview. Assisted and Copilot attributes stay separate; each non-empty line is included as a report bullet.</p><div class="report-mode-row"><span>Write-up mode</span>${["manual","assisted","copilot"].map(mode=>`<button type="button" data-report-mode="${mode}" aria-pressed="${(C.response_mode||"assisted")==mode}">${mode=="copilot"?"Copilot":mode[0].toUpperCase()+mode.slice(1)}</button>`).join("")}${(C.response_mode||"assisted")=="copilot"?'<button type="button" data-report-copilot>Prepare Copilot prompt</button>':""}</div><div class="report-response-fields">${RESPONSE_FIELDS.map(([field,label])=>{const val=(C.response_mode||"assisted")=="manual"?String(C.fields?.[field]||""):((C.response_attributes?.[field]||[]).join("\n"));return `<label class="report-field"><span>${esc(label)}</span><textarea rows="3" data-report-response="${field}" placeholder="One bullet per line">${esc(val)}</textarea></label>`}).join("")}</div>`;
@@ -1960,10 +1707,10 @@ function refreshReportEditor(){
   const reopen=$("report-reopen");if(reopen)reopen.classList.toggle("hide",!finalized)
  }
 }
-function renderFullReportSubpage(){
- const content=$("report-subpage-content");
+function rReport(){
+ ensureReportWorkflow();const content=$("p-report");
  $("panes").classList.remove("report-scroll-layout");$("p-report").classList.remove("report-full-mode");
- content.innerHTML=`<div class="report-full-page"><div class="report-page-heading"><div><p class="eyebrow">FULL REPORT</p><h2>Report editor</h2><p class="sub">Edit report-ready sections, review the assembled preview, and finalize a version before exporting.</p></div><a class="btn pri report-export" href="/api/cases/${CID}/report.docx">Export full Word report</a></div>
+ content.innerHTML=`<div class="report-full-page"><div class="report-page-heading"><div><p class="eyebrow">REPORT</p><h2>Report editor</h2><p class="sub">Edit report-ready sections, review the assembled preview, and finalize a version before exporting.</p></div><a class="btn pri report-export" href="/api/cases/${CID}/report.docx">Export Word report</a></div>
  <div class="report-final-state" id="report-final-state" role="status"></div>
  <div class="report-layout report-full-layout"><div class="report-edit-column"><details class="report-qa-panel"><summary class="report-qa-heading"><div><h3>Quality Review</h3><p class="sub">Each section review is tied to its current content. Edits invalidate the affected review.</p></div><span id="report-qa-summary" class="report-qa-summary"></span><span class="report-chevron" aria-hidden="true"></span></summary><div class="report-qa-body"><ul id="report-qa-list" class="report-qa-list"></ul><div class="report-finalize-row"><button type="button" class="pri" id="report-finalize">Finalize report</button><button type="button" id="report-reopen" class="hide">Reopen as draft</button><span id="report-finalize-help" class="sub"></span></div></div></details>
  <div class="report-sections-scroll"><div class="report-sections">${REPORT_SECTIONS.map(([key,label,description],index)=>{const review=reportReviewState(key);return `<details class="report-section" data-report-section="${key}"><summary><span class="report-section-number">${String(index+1).padStart(2,"0")}</span><span class="report-section-heading"><strong>${esc(label)}</strong><small>${esc(description)}</small></span><span class="report-qa-status ${review.state}" data-report-status="${key}">${esc(review.label)}</span><span class="report-chevron"></span></summary><div class="report-section-body"><div class="report-section-editor">${reportEditorMarkup(key)}</div><div class="report-section-actions"><button type="button" data-report-review="approved" data-section="${key}">Mark reviewed</button><button type="button" data-report-review="changes" data-section="${key}">Needs changes</button></div></div></details>`}).join("")}</div></div></div>
@@ -1979,25 +1726,6 @@ function renderFullReportSubpage(){
  $("report-finalize").onclick=()=>{refreshReportEditor();if($("report-finalize").disabled)return;if(!confirm("Finalize this reviewed report version? You can still edit the case later; any report content changes will mark this finalization stale."))return;C.report_workflow.finalized_at=Date.now();C.report_workflow.finalized_by=author()||"Analyst";C.report_workflow.finalized_hash=reportContentHash();dirty();refreshReportEditor();toast("Report version finalized.")};
  $("report-reopen").onclick=()=>{if(!confirm("Reopen the report as a draft?"))return;C.report_workflow.finalized_at=null;C.report_workflow.finalized_by="";C.report_workflow.finalized_hash="";dirty();refreshReportEditor();toast("Report reopened as a draft.")};
  refreshReportEditor();loadTimelineMarks(refreshReportEditor)
-}
-function renderReportSubpage(){
- activeShortReport="";
- document.querySelectorAll("[data-report-page]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.reportPage==reportSubpage)));
- const content=$("report-subpage-content");
- if(reportSubpage=="full"){renderFullReportSubpage();return}
- $("panes").classList.remove("report-scroll-layout");$("p-report").classList.remove("report-full-mode");
- content.innerHTML='<section id="short-report-panel" class="short-report-panel" hidden></section>';
- renderShortReportPanel(reportSubpage)
-}
-const NY_REPORTS_KEY="ll-ny-reports";
-function nyReportsEnabled(){try{return localStorage.getItem(NY_REPORTS_KEY)=="on"}catch(error){return false}}
-/* Optional New York State notifications. A case that already uses one always keeps its tab. */
-const shortReportKinds=()=>["nysed","dhses"].filter(kind=>nyReportsEnabled()||C.short_reports?.[kind]);
-function rReport(){
- ensureReportWorkflow();if(reportSubpage!="full"&&!shortReportKinds().includes(reportSubpage))reportSubpage="full";
- $("p-report").innerHTML=`<nav class="report-subnav" role="tablist" aria-label="Report pages"><button type="button" role="tab" data-report-page="full" aria-selected="false">Full report</button>${shortReportKinds().map(kind=>`<button type="button" role="tab" data-report-page="${kind}" aria-selected="false">${kind.toUpperCase()}</button>`).join("")}</nav><div id="report-subpage-content"></div>`;
- $("p-report").querySelectorAll("[data-report-page]").forEach(button=>button.onclick=()=>{if(reportSubpage==button.dataset.reportPage)return;reportSubpage=button.dataset.reportPage;renderReportSubpage()});
- renderReportSubpage()
 }
 
 /* ---------- graph ---------- */
@@ -2796,10 +2524,6 @@ async function showConfig(){
    <p class="sub">These settings are stored on this Windows account and are separate from the active Cases folder. After a merge, older case folders may remain in their original location as copies; the Current Cases folder above is the active location. Verify the shared copies before removing old folders, and keep settings files such as playbooks and GeoLite2.</p>
    <p><b>Settings folder:</b> <code id="storage-settings">Loading…</code></p>
   </div>
-  <div class="storage-card"><h2 style="margin-top:0">Optional reports</h2>
-   <label><input type="checkbox" id="ny-reports" ${nyReportsEnabled()?"checked":""}> Show the New York State incident notifications (NYSED and DHSES) in the Report tab</label>
-   <p class="sub">Saved in this browser only. Cases that already contain one of these reports always show it.</p>
-  </div>
   <div class="storage-card"><h2 style="margin-top:0">Shared Knowledge Base folder</h2>
    <p class="sub">Knowledge Base pages and folders can live in the same synced parent folder as cases.</p>
    <p><b>Current Knowledge Base folder:</b> <code id="knowledge-storage-current">Loading…</code></p>
@@ -2813,7 +2537,6 @@ async function showConfig(){
    <span id="playbook-storage-msg" class="sub" aria-live="polite"></span>
   </div>
   </section></div>`;
-  $("ny-reports").onchange=event=>{try{localStorage.setItem(NY_REPORTS_KEY,event.target.checked?"on":"off")}catch(error){toast("Could not save this setting: "+error.message)}};
   if(settingsSection=="api"){
    let config;
    try{const response=await api("/intel/settings");if(!response.ok)throw Error(await response.text());config=await response.json()}

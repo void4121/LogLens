@@ -239,8 +239,9 @@ pub struct Case {
     pub response_dismissed_suggestions: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub report_workflow: ReportWorkflow,
-    #[serde(default)]
-    pub short_reports: BTreeMap<String, ShortReportInput>,
+    /// Form answers saved by version 0.5.0 and earlier. Nothing shows them now, but saving a case keeps them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub short_reports: BTreeMap<String, serde_json::Value>,
     #[serde(default)]
     pub checklist: Vec<Check>,
     #[serde(default)]
@@ -257,44 +258,6 @@ pub struct Case {
     pub links: Vec<Link>,
     #[serde(default)]
     pub edges: Vec<Edge>,
-}
-#[derive(Serialize, Deserialize, Clone, Default)]
-pub struct ShortReportInput {
-    #[serde(default)]
-    pub fields: BTreeMap<String, String>,
-    #[serde(default)]
-    pub accounts: Vec<ShortReportAccount>,
-    #[serde(default)]
-    pub systems: Vec<ShortReportSystem>,
-    #[serde(default)]
-    pub actions: Vec<ShortReportAction>,
-}
-#[derive(Serialize, Deserialize, Clone, Default)]
-pub struct ShortReportAccount {
-    #[serde(default)]
-    pub username: String,
-    #[serde(default)]
-    pub email: String,
-    #[serde(default)]
-    pub account_type: String,
-}
-#[derive(Serialize, Deserialize, Clone, Default)]
-pub struct ShortReportSystem {
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub version: String,
-    #[serde(default)]
-    pub data_types: String,
-}
-#[derive(Serialize, Deserialize, Clone, Default)]
-pub struct ShortReportAction {
-    #[serde(default)]
-    pub action: String,
-    #[serde(default)]
-    pub status: String,
-    #[serde(default)]
-    pub timestamp: String,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct ReportWorkflow {
@@ -447,6 +410,17 @@ pub(crate) fn default_checklist() -> Vec<Check> {
 #[cfg(test)]
 mod case_metadata_tests {
     use super::*;
+
+    #[test]
+    fn form_answers_from_older_versions_survive_a_save() {
+        let saved = serde_json::json!({"example": {"fields": {"observed": "Suspicious sign-in"},
+            "accounts": [{"username": "alex", "email": "alex@example.com"}]}});
+        let old = serde_json::json!({"title": "Older case", "short_reports": saved});
+        let case: Case = serde_json::from_value(old).expect("older case should load");
+        assert_eq!(serde_json::to_value(&case).unwrap()["short_reports"], saved);
+        let new = serde_json::to_value(Case::default()).unwrap();
+        assert!(new.get("short_reports").is_none());
+    }
 
     #[test]
     fn case_mode_and_archive_state_default_and_round_trip() {

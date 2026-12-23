@@ -97,7 +97,7 @@ All original fields are kept. If the log type is wrong, choose it yourself durin
 
 ## Indicators and lookups
 
-Add indicators on the **IOCs** tab, or from an event's details. A panel beside the list sums up every indicator by type, ready to copy. The note you write on an indicator also appears in the full Word report. **Seen in other cases** shows where else they turned up.
+Add indicators on the **IOCs** tab, or from an event's details. A panel beside the list sums up every indicator by type, ready to copy. The note you write on an indicator also appears in the Word report. **Seen in other cases** shows where else they turned up.
 
 You can also save any value in an event as an **entity**. It appears in the graph, and you can turn it into an indicator later.
 
@@ -134,10 +134,6 @@ Evidence images can have a title for the report. The original file name is kept.
 ### Use your own report template
 
 To use your organization's header, logo and footer, save a Word file as `ir_template.docx` in the [settings folder](#where-your-data-is). LogLens keeps its header, footer and styles and replaces the body. The file's author details are copied into every report, so clear them first if needed.
-
-### New York State notifications
-
-The NYSED and DHSES reports are off by default. Turn them on under **Workspace → Data folder → Optional reports**.
 
 ## Where your data is
 
