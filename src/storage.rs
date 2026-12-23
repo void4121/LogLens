@@ -70,26 +70,32 @@ pub(crate) fn resolve_data_dirs(
 }
 
 pub(crate) fn resolve_knowledge_dir(settings_dir: &std::path::Path) -> Result<PathBuf, String> {
-    let config = settings_dir.join(KNOWLEDGE_LOCATION_FILE);
+    resolve_shared_dir(settings_dir, KNOWLEDGE_LOCATION_FILE, "Knowledge Base")
+}
+pub(crate) fn resolve_playbook_dir(settings_dir: &std::path::Path) -> Result<PathBuf, String> {
+    resolve_shared_dir(settings_dir, PLAYBOOK_LOCATION_FILE, "Playbooks")
+}
+/// The folder chosen for shared content, or the settings folder when none was chosen.
+fn resolve_shared_dir(
+    settings_dir: &std::path::Path,
+    location_file: &str,
+    name: &str,
+) -> Result<PathBuf, String> {
+    let config = settings_dir.join(location_file);
     let path = match fs::read(&config) {
         Ok(bytes) => {
             let location: StorageLocation = serde_json::from_slice(&bytes)
-                .map_err(|e| format!("could not read Knowledge Base storage setting: {e}"))?;
+                .map_err(|e| format!("could not read {name} storage setting: {e}"))?;
             if !location.path.is_absolute() {
-                return Err("configured Knowledge Base folder must be an absolute path".into());
+                return Err(format!("configured {name} folder must be an absolute path"));
             }
             fs::canonicalize(&location.path)
-                .map_err(|e| format!("configured Knowledge Base folder is unavailable: {e}"))?
+                .map_err(|e| format!("configured {name} folder is unavailable: {e}"))?
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => settings_dir.to_path_buf(),
-        Err(error) => {
-            return Err(format!(
-                "could not read Knowledge Base storage setting: {error}"
-            ))
-        }
+        Err(error) => return Err(format!("could not read {name} storage setting: {error}")),
     };
-    fs::create_dir_all(&path)
-        .map_err(|e| format!("could not create Knowledge Base folder: {e}"))?;
+    fs::create_dir_all(&path).map_err(|e| format!("could not create {name} folder: {e}"))?;
     Ok(path)
 }
 
@@ -503,6 +509,25 @@ mod storage_merge_tests {
         )
         .unwrap();
         fs::write(dir.join("events.json"), b"[]").unwrap();
+    }
+
+    #[test]
+    fn playbooks_stay_in_settings_until_a_shared_folder_is_chosen() {
+        let root = test_dir("playbook-storage");
+        let settings = root.join("settings");
+        let shared = root.join("Playbooks");
+        fs::create_dir_all(&settings).unwrap();
+        fs::create_dir_all(&shared).unwrap();
+
+        assert_eq!(resolve_playbook_dir(&settings).unwrap(), settings);
+        write_storage_location(&settings.join(PLAYBOOK_LOCATION_FILE), &shared, None).unwrap();
+        assert_eq!(
+            resolve_playbook_dir(&settings).unwrap(),
+            fs::canonicalize(&shared).unwrap()
+        );
+        assert_eq!(resolve_knowledge_dir(&settings).unwrap(), settings);
+
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -109,6 +109,16 @@ async fn main() {
             std::process::exit(1);
         }
     };
+    let playbook_dir = match resolve_playbook_dir(&settings_dir) {
+        Ok(path) => path,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+    };
+    let playbook_storage_config = storage_config
+        .as_ref()
+        .map(|_| settings_dir.join(PLAYBOOK_LOCATION_FILE));
     let knowledge_storage_config = storage_config
         .as_ref()
         .map(|_| settings_dir.join(KNOWLEDGE_LOCATION_FILE));
@@ -119,8 +129,10 @@ async fn main() {
         dir: dir.clone(),
         settings_dir,
         knowledge_dir,
+        playbook_dir,
         storage_config,
         knowledge_storage_config,
+        playbook_storage_config,
         previous_case_dir: RwLock::new(previous_case_dir),
         intel: RwLock::new(intel_settings),
         geolocation: RwLock::new(geolocation_database),
@@ -226,6 +238,10 @@ async fn main() {
             get(get_knowledge_storage).post(select_knowledge_folder),
         )
         .route("/api/knowledge-storage/pick", get(pick_storage_folder))
+        .route(
+            "/api/playbook-storage",
+            get(get_playbook_storage).post(select_playbook_folder),
+        )
         .route("/api/storage/merge", post(merge_previous_cases))
         .route("/api/intel/check", post(check_intel))
         .route(
