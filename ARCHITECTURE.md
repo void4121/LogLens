@@ -9,8 +9,10 @@
 - `src/sync.rs`   Shared-folder safety: re-reads changed files, whole-file writes, case revisions, conflict-copy detection.
 - `src/guard.rs`  Rejects requests with a foreign Host, Origin, or cross-site fetch.
 - `static/merge.js` Three-way merge the page runs when a save returns 409. Test with `node --test tests/merge.test.js`.
+- `static/case-tools.js` Calculations the page uses: write-up drafts, time zones, map projection, indicator text. Test with `node --test tests/case-tools.test.js`.
 - `src/parse.rs`  Log ingestion: CSV/JSON/JSONL/XML/EVTX -> `Event`, log-type detection.
 - `src/sources.rs` One profile per vendor export: its columns, documented time zone and advice.
+- `src/lines.rs` Reads plain text logs with one event per line.
 - `src/times.rs`  Reads times and labels each event with how its time zone is known (docs/adr/0004).
 - `src/time_zones.rs` Lists and sets the time zone of imported files, and moves their timeline entries.
 - `src/report.rs` DOCX export. Keeps every part of `assets/ir_template.docx` (logo, header, footer, styles, bullets)
