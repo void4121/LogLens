@@ -1,6 +1,6 @@
 [package]
 name = "loglens"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2021"
 description = "Local multi-source log parser and timeline viewer for incident response"
 
