@@ -306,10 +306,20 @@ fn describe(found: &Found, indicators: &[Indicator], unchecked: Vec<String>) -> 
             used_by.push(json!({"ip": ip, "account": account, "span": span}));
         }
     }
+    // Some products leave out the domain, so "alex" may be alex@example.org. The page decides which ones are.
+    let short_names: HashSet<&str> = wanted
+        .iter()
+        .filter_map(|account| account.split_once('@'))
+        .map(|(name, _)| name)
+        .collect();
+    let is_wanted = |account: &str| {
+        let name = account.rsplit('\\').next().unwrap_or(account);
+        wanted.contains(account) || short_names.contains(name)
+    };
     let mut others = vec![0usize; groups.len()];
     let mut accounts = vec![];
     for ((group, account), spans) in &found.accounts {
-        if wanted.contains(account.as_str()) {
+        if is_wanted(account) {
             accounts.push(json!({"account": account, "group": place[group], "all": spans.all, "suspect": spans.suspect}));
         } else if is_person(account) {
             others[place[group]] += 1;
@@ -356,7 +366,9 @@ pub(crate) async fn log_coverage(
     }
     let (folder, repositories, mut unchecked) = {
         let mut cases = app.cases.write().unwrap();
-        sync::sync_all(&app.dir, &mut cases);
+        if let Err(error) = sync::sync_case(&app.dir, &mut cases, &id) {
+            return sync_failed(error);
+        }
         let Some(data) = cases.get(&id) else {
             return StatusCode::NOT_FOUND.into_response();
         };
@@ -481,6 +493,18 @@ mod tests {
             mail["span"],
             json!({"events": 1, "first": null, "last": null})
         );
+    }
+
+    #[test]
+    fn accounts_written_without_their_domain_are_described_too() {
+        let events: Vec<SeenEvent> = ["alex", r"CORP\Alex", "alexandra"]
+            .iter()
+            .map(|actor| serde_json::from_value(json!({"actor": actor})).unwrap())
+            .collect();
+        let indicators = [indicator("user", "alex@example.org")];
+        let answer = describe(&scan(&events, &[]), &indicators, vec![]);
+        assert_eq!(answer["accounts"].as_array().unwrap().len(), 2);
+        assert_eq!(answer["groups"][0]["others"], 1);
     }
 
     #[test]
