@@ -7,7 +7,7 @@ const {momentOf,guessKind}=inNode?require("./case-tools.js"):root;
 const {timelineDuplicates,iocDuplicates,lineDuplicates,plain,refang,LINE_BREAK,LIST_BREAK}=inNode?require("./duplicates.js"):root;
 
 /* What the notes are called on screen and in the prompt. */
-const NOTE_SOURCES="team chat, notebook pages and ticketing notes";
+const NOTE_SOURCES="team chat, notebook pages, ticketing notes and emails";
 const PROMPT_TITLE="LogLens AI import request";
 /* The last line of the prompt, so that the assistant can tell when it was cut off. */
 const PROMPT_END="END OF LOGLENS PROMPT";
@@ -25,12 +25,14 @@ const objects=value=>(Array.isArray(value)?value:[]).filter(isObject);
 
 /* ---------- the prompt ---------- */
 /* fields: [{key,label,type,options}] of the Overview tab. writeUp: [[key,label]]. known: what the case has already, or null.
-   notes: the notes themselves. sources: what else the assistant should open. Both can be empty, and then it works from the case alone. */
-function importPrompt({fields,writeUp,known,notes="",sources=""}){
+   notes: the notes themselves. sources: what else the assistant should open. Both can be empty, and then it works from the case alone.
+   scope: "case" for everything, "writeup" for new write-up lines only, or "rewrite" for a write-up that replaces the current one. */
+function importPrompt({fields,writeUp,known,notes="",sources="",scope="case"}){
+ const whole=scope==="case",part=text=>whole?text:"";
  const about=({key,label,type,options})=>` - ${key}: ${label.replace(/\s*\(not exported\)/,"")}`+(type==="date"?" (YYYY-MM-DD)":type==="select"?` (one of: ${options.filter(Boolean).join(", ")})`:type==="list"?" (a list)":"");
  return `${PROMPT_TITLE}
 
-You are helping an incident responder complete a case record. Work from all of these that are there, and combine them into one JSON answer:
+You are helping an incident responder ${whole?"complete a case record":"write the response write-up of a case"}. Work from all of these that are there, and combine them into one JSON answer:
 ${[known&&"- the case record in this prompt",notes.trim()&&`- the notes at the end of this prompt: ${NOTE_SOURCES}`,sources.trim()&&"- the places listed at the end of this prompt: open attached files, and search my work content if you can","- anything attached to this chat"].filter(Boolean).join("\n")}
 
 Always answer with the JSON. Don't ask for more material and don't mention that notes are missing: work with what is there. If there is nothing to add, answer {}. If you can't open something that is listed, or the last line of this prompt isn't "${PROMPT_END}", say so under open_questions and go on with the rest.
@@ -47,26 +49,26 @@ Rules
 
 Answer with one JSON object in a single code block and nothing else. Leave out citations. Use this shape, and leave out any part that has nothing in it:
 {
-  "case_details": {"<key>": "<value>"},
-  "write_up": {"<section>": ["<one short sentence per item>"]},
-  "timeline": [{"time": "YYYY-MM-DD HH:MM:SS", "time_zone": "<as written, such as UTC, EDT or -05:00, or empty if it isn't stated>", "event": "<short title>", "ip": "", "details": "<what happened>", "why": "<why it matters, if that is stated>"}],
+${part(`  "case_details": {"<key>": "<value>"},
+`)}  "write_up": {"<section>": ["<one short sentence per item>"]},
+${part(`  "timeline": [{"time": "YYYY-MM-DD HH:MM:SS", "time_zone": "<as written, such as UTC, EDT or -05:00, or empty if it isn't stated>", "event": "<short title>", "ip": "", "details": "<what happened>", "why": "<why it matters, if that is stated>"}],
   "indicators": [{"type": "ip, user, domain, url, hash or other", "value": "", "note": "<where it was seen and why it is suspicious>"}],
   "tasks": [{"task": "", "done": false, "due": "YYYY-MM-DD or empty", "note": ""}],
-  "open_questions": ["<what is unclear, missing or contradictory>"]
+`)}  "open_questions": ["<what is unclear, missing or contradictory>"]
 }
 
-Keys for case_details:
+${part(`Keys for case_details:
 ${fields.map(about).join("\n")}
 
-Sections for write_up:
+`)}Sections for write_up:
 ${writeUp.map(([key,label])=>` - ${key}: ${label}`).join("\n")}
-Write short sentences for each section that the material supports. Put only finished work in containment, eradication, recovery and operations. Put advice in post.
+Write short sentences for each section that the material supports. Put only finished work in containment, eradication, recovery and operations. Put advice in post.${scope==="rewrite"?" Write each section completely, because your lines replace its current text. Keep the facts in the current text that are still right.":""}${part(`
 
 For timeline, include only events with a date. If the time of day isn't given, write only the date.
 For indicators, include only what belongs to the attacker or the attack. Affected accounts belong in case_details.
-For tasks, set done to true only when the material says that the work is finished.${known?`
+For tasks, set done to true only when the material says that the work is finished.`)}${known?`
 
-This is the case record so far. Use its facts to fill in what is still missing: case_details that are empty, write_up sections, and indicators or affected accounts that appear in its timeline but aren't listed. Return only what is new, not entries that it already has. A task with done false is planned work, not something that happened. Its times are in UTC unless time_note says otherwise. If the material says that one of its tasks is finished, return that task with exactly the same wording and done set to true.
+This is the case record so far. ${whole?"Use its facts to fill in what is still missing: case_details that are empty, write_up sections, and indicators or affected accounts that appear in its timeline but aren't listed. Return only what is new, not entries that it already has.":scope==="rewrite"?"Use its facts to write the write_up again.":"Use its facts to add what its write_up doesn't say yet. Return only new lines."} A task with done false is planned work, not something that happened. Its times are in UTC unless time_note says otherwise.${part(" If the material says that one of its tasks is finished, return that task with exactly the same wording and done set to true.")}
 ${JSON.stringify(known)}`:""}
 
 ${notes.trim()?`The notes start here.
@@ -83,20 +85,22 @@ ${sources.trim()}
 /* Leaves out what is empty, and shortens long log details, to keep the prompt small. */
 const filled=entry=>Object.fromEntries(Object.entries(entry).filter(([,value])=>Array.isArray(value)?value.length:value));
 const brief=value=>{const whole=oneLine(value);return whole.length>400?whole.slice(0,400).replace(HIDDEN,"")+"…":whole};
-/* What the prompt says about the case. The description, the investigator notes and the notes on tasks are internal, so they stay out.
+/* What the prompt says about the case. The description, the investigator notes and the notes on tasks and evidence are internal,
+   so they stay out unless the analyst includes them (internal).
    marks: what is uncertain about the time of a timeline entry, by its id. */
-function knownRecord(kase,fields,writeUp,marks={}){
- const details=Object.fromEntries(fields.filter(({key})=>key!=="notes"&&text(kase.fields?.[key])).map(({key})=>[key,kase.fields[key]]));
+function knownRecord(kase,fields,writeUp,marks={},internal=false){
+ const details=Object.fromEntries(fields.filter(({key})=>(internal||key!=="notes")&&text(kase.fields?.[key])).map(({key})=>[key,kase.fields[key]]));
  return{title:kase.title,case_details:details,
   write_up:Object.fromEntries(writeUp.map(([key])=>[key,writeUpLines(kase,key)]).filter(([,lines])=>lines.length)),
   timeline:(kase.timeline||[]).map(({id,ts,title,ip,detail,note,source})=>filled({time:ts==null?"":new Date(ts).toISOString(),time_note:text(marks[id]),event:title,ip,details:brief(detail),why:brief(note),source:source==="manual"?"":source})),
   indicators:(kase.iocs||[]).map(({kind,value,note,lookups})=>filled({type:kind,value,note:brief(note),lookups:(lookups||[]).map(({provider,verdict})=>`${provider}: ${verdict}`)})),
   noted_values:(kase.entities||[]).map(({field,value,note})=>filled({field,value,note:brief(note)})),
-  evidence:(kase.evidence||[]).map(({name,title})=>filled({name,title})),
-  tasks:(kase.checklist||[]).map(({text:task,done})=>({task,done:!!done}))}
+  evidence:(kase.evidence||[]).map(({name,title,note})=>filled({name,title,note:internal?brief(note):""})),
+  tasks:(kase.checklist||[]).map(({text:task,done,note})=>({task,done:!!done,...(internal&&text(note)?{note:brief(note)}:{})})),
+  ...(internal?{investigator_notes:(kase.notes_log||[]).map(({ts,text:note})=>filled({time:ts==null?"":new Date(ts).toISOString(),note:text(note)}))}:{})}
 }
 /* Whether a case has more than what it was created with. */
-const hasContent=(kase,fields)=>["timeline","iocs","entities"].some(key=>kase[key]?.length)||(kase.checklist||[]).some(({done})=>done)||fields.some(({key,type})=>!["notes","owner"].includes(key)&&!["date","select"].includes(type)&&text(kase.fields?.[key]))||Object.values(kase.response_attributes||{}).flat().some(line=>text(line));
+const hasContent=(kase,fields,internal=false)=>internal&&(!!text(kase.fields?.notes)||!!kase.notes_log?.length||(kase.checklist||[]).some(({note})=>text(note)))||["timeline","iocs","entities"].some(key=>kase[key]?.length)||(kase.checklist||[]).some(({done})=>done)||fields.some(({key,type})=>!["notes","owner"].includes(key)&&!["date","select"].includes(type)&&text(kase.fields?.[key]))||Object.values(kase.response_attributes||{}).flat().some(line=>text(line));
 const writeUpLines=(kase,key)=>(kase.response_mode==="manual"?text(kase.fields?.[key]).split(LINE_BREAK):kase.response_attributes?.[key]||[]).filter(line=>String(line).trim());
 
 /* ---------- the answer ---------- */
@@ -135,7 +139,7 @@ const NOTES_MISSING="The assistant only said that it had no notes, so there is n
 /* An answer that holds nothing but the remark that there were no notes. */
 function saysNoNotes(answer){
  const empty=value=>value==null||value===""||typeof value==="object"&&Object.values(value).every(empty);
- return PARTS.every(part=>part==="open_questions"||empty(answer[part]))&&list(answer.open_questions).some(question=>/\b(notes?|notebook|onenote|chats?|attachments?)\b/i.test(question)&&/\b(no|not|never|without|missing|\w+n't)\b/i.test(question)&&/\b(provided|attached|included|pasted|shared|available|accessible|access|found|received|supplied|given|missing|open(ed)?)\b/i.test(question))
+ return PARTS.every(part=>part==="open_questions"||empty(answer[part]))&&list(answer.open_questions).length>0&&list(answer.open_questions).every(question=>/\b(notes?|notebook|onenote|chats?|attachments?)\b/i.test(question)&&/\b(no|not|never|without|missing|\w+n't)\b/i.test(question)&&/\b(provided|attached|included|pasted|shared|available|accessible|access|found|received|supplied|given|missing|open(ed)?)\b/i.test(question))
 }
 /* Returns {answer} or {error}. Text around the JSON is ignored. */
 function readAnswer(pasted){
@@ -214,8 +218,10 @@ function kindOf(stated,value){
 }
 /* Lists what an answer would add, in the order of the case tabs. Each item has:
    id, part, title and lines to show, state ("new", "check" or "same"), why, and change, which applyPlan carries out.
-   Items to check are not ticked: they replace something, resemble something, or aren't in the notes and the case (evidence: the text of both). */
-function planImport(answer,kase,{fields,writeUp,zone=null,evidence=""}){
+   Items to check are not ticked: they replace something, resemble something, or aren't in the notes and the case (evidence: the text of both).
+   scope: as in importPrompt. Other than for the whole case, only the write-up and the open questions of the answer count. */
+function planImport(answer,kase,{fields,writeUp,zone=null,evidence="",scope="case"}){
+ if(scope!=="case")answer={write_up:answer.write_up,open_questions:answer.open_questions};
  const items=[],kept=kase.kept_duplicates||[],source=plain(evidence),counts={};
  const add=(part,item)=>{const id=`${part}:${counts[part]=(counts[part]||0)+1}`;items.push({id,part,lines:[],state:"new",why:"",...item})};
  const inNotes=value=>!source||source.includes(plain(value).replace(/\/+$/,""));
@@ -241,7 +247,13 @@ function planImport(answer,kase,{fields,writeUp,zone=null,evidence=""}){
 
  const sections=isObject(answer.write_up)?answer.write_up:{};
  for(const [key,label] of writeUp){
-  const before=writeUpLines(kase,key),incoming=list(sections[key]),all=[...before,...incoming],pairs=lineDuplicates(key,all,kept);
+  const before=writeUpLines(kase,key),incoming=list(sections[key]);
+  if(scope==="rewrite"){
+   const lines=incoming.filter((line,index)=>incoming.findIndex(other=>plain(other)===plain(line))===index),unchanged=JSON.stringify(lines)===JSON.stringify(before);
+   for(const line of lines)add("writeup",{title:line,lines:[label],...(unchanged?{state:"same"}:{}),change:{bullet:key,text:line,replaces:before}});
+   continue
+  }
+  const all=[...before,...incoming],pairs=lineDuplicates(key,all,kept);
   incoming.forEach((line,index)=>{
    const pair=pairs.find(({b})=>b===before.length+index);
    add("writeup",{title:line,lines:[label],...(pair?{state:pair.why==="same"?"same":"check",why:`Looks like "${String(all[pair.a]).trim()}"`}:{}),change:{bullet:key,text:line}})
@@ -250,7 +262,7 @@ function planImport(answer,kase,{fields,writeUp,zone=null,evidence=""}){
 
  const before=kase.timeline||[],events=objects(answer.timeline).map((entry,index)=>{
   const {ts,written,problem,assumed}=readTime(entry.time,entry.time_zone,zone),title=oneLine(entry.event)||oneLine(entry.details).slice(0,100);
-  const remark=problem&&written?`Time in the notes: ${written} (${TIME_PROBLEMS[problem]}).`:"";
+  const remark=problem&&written?`Time as written: ${written} (${TIME_PROBLEMS[problem]}).`:"";
   return{written,problem,assumed,entry:{id:`new-${index}`,ts,title,ip:cleanValue(entry.ip),detail:[text(entry.details),remark].filter(Boolean).join("\n"),note:text(entry.why),source:"AI import",ev:null}}
  }).filter(({entry})=>entry.title);
  const timeline=[...before,...events.map(({entry})=>entry)],alikeEvents=timelineDuplicates(timeline,kept);
@@ -291,15 +303,15 @@ function planImport(answer,kase,{fields,writeUp,zone=null,evidence=""}){
 /* Carries out the chosen items of a plan made for this case as it is now. */
 function applyPlan(kase,items,{newId,now,by=""}){
  kase.fields=kase.fields||{};const questions=[];
+ const setLines=(key,lines)=>{if(kase.response_mode==="manual")kase.fields[key]=lines.join("\n");else{kase.response_attributes=kase.response_attributes||{};kase.response_attributes[key]=lines}};
+ for(const key of new Set(items.filter(({change})=>change.replaces).map(({change})=>change.bullet)))setLines(key,[]);
  for(const {change} of items){
   if(change.field)kase.fields[change.field]=change.value;
   else if(change.line){
    const current=String(kase.fields[change.line]||"").trimEnd(),inline=ON_ONE_LINE.includes(change.line)&&!current.includes("\n")&&LIST_BREAK.test(current);
    kase.fields[change.line]=!current?change.text:inline?`${current.replace(/[,;]$/,"")}, ${change.text}`:`${current}\n${change.text}`
-  }else if(change.bullet){
-   if(kase.response_mode==="manual")kase.fields[change.bullet]=[...writeUpLines(kase,change.bullet),change.text].join("\n");
-   else{kase.response_attributes=kase.response_attributes||{};kase.response_attributes[change.bullet]=[...writeUpLines(kase,change.bullet),change.text]}
-  }else if(change.event)(kase.timeline=kase.timeline||[]).push({...change.event,id:newId()});
+  }else if(change.bullet)setLines(change.bullet,[...writeUpLines(kase,change.bullet),change.text]);
+  else if(change.event)(kase.timeline=kase.timeline||[]).push({...change.event,id:newId()});
   else if(change.ioc)(kase.iocs=kase.iocs||[]).push({...change.ioc,source_entities:[]});
   else if(change.finish){const task=kase.checklist.find(({text,done})=>text===change.finish&&!done);if(task){task.done=true;if(change.note&&!plain(task.note).includes(plain(change.note)))task.note=[task.note,change.note].filter(Boolean).join(" ")}}
   else if(change.task)(kase.checklist=kase.checklist||[]).push({...change.task});

@@ -97,7 +97,7 @@ test("timeline events without a certain time say so, and alike ones are flagged"
   assert.deepEqual(brief(items), [["User opened the shared link", "check"], ["Password reset", "new"]]);
   apply(kase, items.slice(1));
   assert.equal(kase.timeline[1].ts, null);
-  assert.equal(kase.timeline[1].detail, "By the help desk.\nTime in the notes: 2026-11-05 10:00 (time zone not stated).");
+  assert.equal(kase.timeline[1].detail, "By the help desk.\nTime as written: 2026-11-05 10:00 (time zone not stated).");
   assert.equal(kase.timeline[1].source, "AI import");
 });
 
@@ -171,5 +171,45 @@ test("an answer that only says there were no notes is explained", () => {
   assert.deepEqual(readAnswer("{}"), { answer: {} });
   assert.ok(readAnswer('{"tasks":[{"task":"More notes needed: ask Sam"}]}').answer);
   assert.ok(readAnswer('{"open_questions":["Who else opened the link?"]}').answer);
+  assert.ok(readAnswer('{"open_questions":["The notes were not provided.","Who else opened the link?"]}').answer);
   assert.ok(readAnswer('{"tasks":[{"task":"A"}],"open_questions":["The ticket notes were not provided."]}').answer);
+});
+
+test("the prompt for only the write-up asks for nothing else", () => {
+  for (const scope of ["writeup", "rewrite"]) {
+    const prompt = importPrompt({ fields, writeUp, known: { title: "Case" }, scope });
+    assert.ok(prompt.includes('"write_up"') && prompt.includes('"open_questions"'));
+    for (const part of ["case_details", '"timeline": [', '"indicators"', '"tasks"', "For timeline"]) assert.ok(!prompt.includes(part), part);
+    assert.equal(prompt.includes("your lines replace its current text"), scope === "rewrite");
+  }
+});
+
+test("only the write-up is planned when that was asked for", () => {
+  const answer = { case_details: { severity: "High" }, write_up: { detection: ["A user reported it."] }, indicators: [{ value: "203.0.113.9" }] };
+  assert.deepEqual(plan(answer, {}, { scope: "writeup" }).map(({ part }) => part), ["writeup"]);
+});
+
+test("writing it again replaces only sections with a ticked line", () => {
+  const answer = { write_up: { detection: ["New one.", "Kept.", "new one."], containment: ["Changed."] } };
+  for (const mode of ["assisted", "manual"]) {
+    const kase = mode === "manual"
+      ? { response_mode: mode, fields: { detection: "Old.\nKept.", containment: "Stays." } }
+      : { response_mode: mode, response_attributes: { detection: ["Old.", "Kept."], containment: ["Stays."] } };
+    const items = plan(answer, kase, { scope: "rewrite" });
+    assert.deepEqual(brief(items), [["New one.", "new"], ["Kept.", "new"], ["Changed.", "new"]]);
+    assert.deepEqual(items[0].change.replaces, ["Old.", "Kept."]);
+    apply(kase, items.slice(0, 2));
+    assert.deepEqual(mode === "manual" ? kase.fields : kase.response_attributes,
+      mode === "manual" ? { detection: "New one.\nKept.", containment: "Stays." } : { detection: ["New one.", "Kept."], containment: ["Stays."] });
+    assert.ok(plan({ write_up: { detection: ["New one.", "Kept."] } }, kase, { scope: "rewrite" }).every(({ state }) => state === "same"));
+  }
+});
+
+test("internal notes are in the prompt only when they are included", () => {
+  const kase = { fields: { notes: "secret-description" }, notes_log: [{ ts: 5, text: "secret-journal" }], checklist: [{ text: "Task", note: "secret-task" }], evidence: [{ name: "a.eml", note: "secret-evidence" }] };
+  const all = [...fields, { key: "notes", label: "Description", type: "area" }], record = internal => JSON.stringify(knownRecord(kase, all, writeUp, {}, internal));
+  assert.ok(!record(false).includes("secret"));
+  for (const word of ["description", "journal", "task", "evidence"]) assert.ok(record(true).includes(`secret-${word}`), word);
+  assert.equal(hasContent(kase, all), false);
+  assert.equal(hasContent(kase, all, true), true);
 });

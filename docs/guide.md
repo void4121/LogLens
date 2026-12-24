@@ -23,23 +23,24 @@ A case is either an **Incident** or an **Investigation**. The playbook you pick 
 
 To change the playbooks, open **Workspace → Playbooks**. You can edit, export and import them, or restore the built-in ones.
 
-On the **Overview** tab, **Fill in from case details** drafts the response write-up from what you have entered. It never changes text that is already there. The write-up has three modes:
+On the **Overview** tab, **Fill in from case details** drafts the response write-up from what you have entered. It never changes text that is already there. The write-up has two modes:
 
 - **Assisted** offers suggestions for that type of incident. Replace the parts in `[brackets]`.
 - **Manual** gives you plain text boxes.
-- **AI** prepares a prompt that you copy into an AI assistant yourself. You can then import its draft and review it. LogLens sends nothing.
 
 The notes icon at the end of the tabs opens a journal that you can use from any tab.
 
 ## Import notes with an AI assistant
 
-**AI import**, beside the case tabs, turns what the case already has, plus any team chat, notebook pages and ticketing notes, into case details, a write-up, timeline events, indicators and tasks. It works with any assistant that can answer with text, such as ChatGPT, Claude, Copilot or Gemini.
+**AI import**, beside **Case handoff** on the **Overview** tab, turns what the case already has, plus any team chat, notebook pages, ticketing notes and emails, into case details, a write-up, timeline events, indicators and tasks. It works with any assistant that can answer with text, such as ChatGPT, Claude, Copilot or Gemini.
 
-1. Paste the notes you have and choose **Copy prompt**. The box is optional. Without notes, the assistant works from the case alone, for example to draft the write-up from the timeline, indicators and finished tasks. If your assistant can open chats, pages or tickets itself, name them under **Where else the assistant should look**.
+1. Under **What to fill in**, choose the whole case or only the write-up. Then paste the notes you have and choose **Copy prompt**. The box is optional. Without notes, the assistant works from the case alone, for example to draft the write-up from the timeline, indicators and finished tasks. If your assistant can open chats, pages or tickets itself, name them under **Where else the assistant should look**.
 2. Paste the prompt into the assistant, then paste its whole answer back into LogLens. Some assistants cut off long messages. In that case, choose **Save as a file** and attach the file instead.
 3. Choose **Review the answer** and untick what you don't want. Nothing is in the case until you choose **Add to the case**.
 
-**LogLens sends nothing itself.** Pasting the prompt shares your notes with that service, so use only an assistant that your organization allows. Unless you untick it, the prompt also includes what the case already has, but never its description, investigator notes or the notes on tasks.
+**LogLens sends nothing itself.** Pasting the prompt shares your notes with that service, so use only an assistant that your organization allows. Unless you untick it, the prompt also includes what the case already has, but not its description, investigator notes, or notes on tasks and evidence. To share those too, tick the box below.
+
+**To redo a write-up,** choose **Only the write-up: write it again**. The review shows the current text beside the new lines. Ticked lines replace all of the text in their section, and sections with nothing ticked stay as they are.
 
 **Check the answer against your notes,** because assistants make mistakes. Items marked **Check** start unticked. They would replace something, look like something the case already has, or name an indicator that isn't in the case or the notes you pasted.
 
