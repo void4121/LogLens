@@ -19,7 +19,14 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 ## Included
 
-**If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups.
+**If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups and the duplicates you chose to keep.
+
+New in 0.7.0:
+
+- **AI import:** a button on the **Overview** tab gives you a prompt for the AI assistant you already use. Paste its answer back, and LogLens fills in case details, the write-up, timeline events, indicators and tasks. You approve each item first. Notes from chats, tickets or emails are optional, because the assistant can work from the case alone. LogLens sends nothing itself.
+- **One place for AI drafts:** AI import replaces the **AI** mode of the write-up. It can add what is missing or write the write-up again. Cases that used that mode open as **Assisted**, with their text unchanged.
+- **Possible duplicates:** when two entries look alike, LogLens shows them side by side so you can merge them, delete one or keep both. It never removes anything by itself.
+- **Logs to pull next:** when you find a new account or IP address, LogLens suggests which logs to request if the case doesn't have them. The suggestions show in the **Log guide**, on the **IOCs** tab and in the graph.
 
 New in 0.6.0:
 
