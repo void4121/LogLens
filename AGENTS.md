@@ -20,6 +20,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | change when a log is suggested | `static/log-suggestions.js`, or `src/log_coverage.rs` for what is read from the logs. What a log can be searched for is in `static/log-guide.js` |
 | change what counts as a possible duplicate, or how two entries merge | `static/duplicates.js` |
 | change what AI import asks for, or how it reads an answer | `static/ai-import.js` |
+| change what the guided tour says or highlights | `STEPS` in `static/tour.js`. Its sample case is in `static/tour-sample.js` |
 | change the Word report | `src/report.rs` |
 | record a design decision | `docs/adr/NNNN-title.md` |
 
@@ -43,5 +44,6 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 - `node --test tests/log-suggestions.test.js` tests which logs are suggested next.
 - `node --test tests/duplicates.test.js` tests which entries are flagged as possible duplicates.
 - `node --test tests/ai-import.test.js` tests how AI answers are read, checked and added to a case.
+- `node --test tests/tour.test.js` tests that the tour covers every tab and points at parts of the page that exist.
 - `cargo run` starts LogLens at http://127.0.0.1:8787. Set `LOGLENS_DATA` to a scratch folder first.
 - `cargo build --profile local` builds a program to try, faster than a release build.

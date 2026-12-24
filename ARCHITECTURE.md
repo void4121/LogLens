@@ -15,6 +15,7 @@
 - `static/log-suggestions.js` Suggests which logs to pull next, with fixed rules. Test with `node --test tests/log-suggestions.test.js`.
 - `static/duplicates.js` Finds entries that may be recorded twice and merges two of them. Test with `node --test tests/duplicates.test.js`.
 - `static/ai-import.js` AI import: the prompt, reading the answer, and the plan of what to add. `NOTE_SOURCES` is how the notes are described on screen and in the prompt. Test with `node --test tests/ai-import.test.js`.
+- `static/tour.js`, `static/tour-sample.js`, `src/tour.rs` The guided tour: its steps and highlight, the made-up cases, and the workspace they are kept in (docs/adr/0006). Test with `node --test tests/tour.test.js`.
 - `src/parse.rs`  Log ingestion: CSV/JSON/JSONL/XML/EVTX -> `Event`, log-type detection.
 - `src/sources.rs` One profile per vendor export: its columns, documented time zone and advice.
 - `src/lines.rs` Reads plain text logs with one event per line, including lines of `name=value` pairs.

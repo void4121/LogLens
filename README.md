@@ -24,6 +24,8 @@ LogLens keeps the case, the logs, the timeline and the Word report in one place.
 
 Windows may warn you the first time, because the program isn't code-signed. Choose **More info**, then **Run anyway**. To stop LogLens, press **Ctrl+C** in its window.
 
+New to LogLens? Choose **Workspace → Guided tour** to see every part of it with a made-up case.
+
 No logs at hand? Try the small files in [`samples`](./samples).
 
 ## What you can do
