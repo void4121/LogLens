@@ -243,6 +243,10 @@ pub fn detect_type(file: &str, columns: &[String]) -> String {
     let possible = |log_type: &str| google || profile(log_type).vendor != "Google";
     // file name has priority, so check it alone first
     let f = file.to_lowercase();
+    // Google calls its sign-in log "User log events", which has none of the words below.
+    if google && f.replace(['_', '-'], " ").contains("user log event") {
+        return "login".into();
+    }
     for (t, keys) in table {
         if possible(t) && keys.iter().any(|k| f.contains(k)) {
             return t.to_string();
@@ -1640,5 +1644,11 @@ mod tests {
         }
         let google = ["Date", "Event", "Device ID"].map(String::from);
         assert_eq!(detect_type("export.csv", &google), "devices");
+        let user_log = ["Date", "Event", "Description", "User", "IP address"].map(String::from);
+        for name in ["User log events.csv", "user-log-events_2026-11-05.csv"] {
+            assert_eq!(detect_type(name, &user_log), "login");
+        }
+        let other = ["Time", "Message"].map(String::from);
+        assert_eq!(detect_type("User log events.csv", &other), "unknown");
     }
 }

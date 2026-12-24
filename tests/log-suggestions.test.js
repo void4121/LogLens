@@ -94,3 +94,37 @@ test("nothing to go on gives no suggestions", () => {
   assert.equal(suggest(kase()).cards.length, 0);
   assert.equal(suggest({}).cards.length, 0);
 });
+
+test("a short name and the full address are one person", () => {
+  const c = kase({ category: "edr", iocs: [ip, user(ALEX)] }, { tools: ["crowdstrike", "splunk"] });
+  c.category = "malware";
+  const found = {
+    groups: [group("crowdstrike", "2026-11-01", "2026-12-20", { event: "UserLogon" })],
+    accounts: [{ account: "alex", group: 0, all: span(9, "2026-12-08"), suspect: span(2, "2026-12-08") }],
+    used_by: [{ ip: IP, account: "corp\\alex", span: span(2, "2026-12-08") }, { ip: IP, account: "admin", span: span(1, "2026-12-08") }],
+  };
+  const values = result => [...new Set(result.cards.flatMap(c => c.entries.map(e => e.value)))].sort();
+  assert.equal(card(suggest(c, found), "logons").targets, "admin", "Alex's sign-ins are here under the short name");
+  assert.ok(!values(suggest(c, found)).some(value => /alex$/.test(value)));
+  c.iocs.push(user("alex@example.net"));
+  assert.ok(values(suggest(c, found)).includes("corp\\alex"), "with two possible people, the short name is kept");
+});
+
+test("the count for an indicator matches what its window shows", () => {
+  const c = kase({ iocs: [ip, user(ALEX), { kind: "domain", value: "example.net" }] });
+  const found = { groups: [group("login", "2026-12-01", "2026-12-20")], accounts: [{ account: SAM, group: 0, all: span(2, "2026-12-08"), suspect: span(2, "2026-12-08") }], used_by: [{ ip: IP, account: SAM, span: span(2, "2026-12-08") }] };
+  const all = suggest(c, found);
+  for (const only of c.iocs) {
+    const { cards } = suggest(c, found, { only });
+    assert.ok(cards.length);
+    assert.equal(all.countFor(only), cards.length, only.value);
+  }
+});
+
+test("choosing a node that is an indicator already asks about the same list", () => {
+  const c = kase({ iocs: [ip, user(ALEX)] });
+  assert.deepEqual(caseIndicators(c, [user(ALEX)]), caseIndicators(c));
+  assert.deepEqual(caseIndicators(c, [user(SAM)]).at(-1), user(SAM));
+  c.iocs = Array.from({ length: 600 }, (_, i) => user(`user${i}@example.org`));
+  assert.deepEqual([caseIndicators(c, [ip]).length, caseIndicators(c, [ip]).at(-1)], [500, ip]);
+});

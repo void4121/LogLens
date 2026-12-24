@@ -1615,19 +1615,21 @@ function guideSectionMarkup({tool,suggested,others,loose},category){
 }
 /* ---------- which logs to pull next ---------- */
 /* What the logs hold for the indicators in `key`. A new indicator needs a new answer before anything is suggested for it. */
-let logCoverage=null,nextLogsExtra=[],nextLogsBusy=false;
+let logCoverage=null,nextLogsExtra=[],nextLogsBusy=false,nextLogsAgain=false;
 const nextLogsKey=()=>JSON.stringify([CID,caseIndicators(C,nextLogsExtra)]);
 async function refreshNextLogs(again=false){
- if(nextLogsBusy||!C||!again&&logCoverage?.key===nextLogsKey()&&!logCoverage.error)return;
+ if(nextLogsBusy){nextLogsAgain=nextLogsAgain||again;return}
+ if(!C||!again&&logCoverage?.key===nextLogsKey()&&!logCoverage.error)return;
  const key=nextLogsKey(),caseId=CID;nextLogsBusy=true;
  try{
   const response=await api(`/cases/${caseId}/log-coverage`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({indicators:caseIndicators(C,nextLogsExtra)})});
   if(!response.ok)throw Error(await response.text()||"The logs could not be read.");
   logCoverage={key,data:await response.json()}
  }catch(error){logCoverage={key,error:error.message}}
- nextLogsBusy=false;
+ // What was asked for meanwhile may be about logs that were imported after this check began.
+ const repeat=nextLogsAgain;nextLogsBusy=nextLogsAgain=false;
  if(!C)return;
- if(nextLogsKey()!==key){refreshNextLogs();return}
+ if(repeat||nextLogsKey()!==key){refreshNextLogs(repeat);return}
  drawNextLogs()
 }
 function nextLogs(only=null){return logCoverage?.data&&logCoverage.key===nextLogsKey()?suggestLogs(C,logCoverage.data,{today:isoLocal(Date.now()).slice(0,10),extra:nextLogsExtra,only}):null}
@@ -1641,7 +1643,7 @@ function drawIocNext(){
  const pane=$("p-iocs"),bar=pane.querySelector("[data-next-logs-bar]"),result=nextLogs();if(!bar)return;
  bar.hidden=!result?.cards.length;
  if(!bar.hidden){const count=result.cards.length;bar.innerHTML=`<span><strong>${count} log${count==1?"":"s"} to pull next</strong>, based on these indicators and the logs in this case.</span><button type="button" class="pri">See suggestions</button>`;bar.querySelector("button").onclick=()=>openLogGuide()}
- pane.querySelectorAll("[data-next-logs]").forEach(button=>{const {kind,value}=C.iocs[Number(button.dataset.nextLogs)]||{},count=kind&&value.trim()&&result?nextLogs({kind,value}).cards.length:0;button.hidden=!count;button.textContent=`Logs to pull (${count})`;button.onclick=()=>openLogGuide({kind,value})})
+ pane.querySelectorAll("[data-next-logs]").forEach(button=>{const {kind,value}=C.iocs[Number(button.dataset.nextLogs)]||{},count=kind&&value.trim()&&result?result.countFor({kind,value}):0;button.hidden=!count;button.textContent=`Logs to pull (${count})`;button.onclick=()=>openLogGuide({kind,value})})
 }
 function nextLogMarkup(card){
  const {tool,log}=card,day=text=>text||"not set",shown=card.entries.slice(0,6),more=card.entries.length-shown.length;
@@ -2308,7 +2310,9 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
   (me.length?`<h2>Your links</h2>`+me.map(x=>`<div class="row"><span>${esc(byId[x.e.a==sel.id?x.e.b:x.e.a]?.value||"")} <span class="sub">${esc(x.e.label)}</span></span><span class="x" data-a="unlink" data-i="${x.i}">×</span></div>`).join(""):"");askNext()}
  /* The selected node as an indicator, or null for a network or a case. */
  const selected=()=>{const kind=sel?.kind=="entity"?guessKind(sel.value):sel?.kind;return["ip","user","domain","url","hash"].includes(kind)?{kind,value:sel.value}:null};
- function askNext(){const focus=selected();nextLogsExtra=focus?[focus]:[];drawNext();if(focus)refreshNextLogs()}
+ /* Logs may have been imported since the last check, so the first one after opening the graph always asks again. */
+ let nextAsked=false;
+ function askNext(){const focus=selected();nextLogsExtra=focus?[focus]:[];drawNext();if(focus){refreshNextLogs(!nextAsked);nextAsked=true}}
  function drawNext(){const box=$("gnext"),focus=selected();if(!box||!focus)return;
   const result=nextLogs(focus);if(!result){box.innerHTML=`<p class="sub">${logCoverage?.error?"Could not check which logs to pull.":"Checking which logs to pull…"}</p>`;return}
   const {cards,tools}=result;
@@ -2331,7 +2335,7 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  cv.onwheel=e=>{e.preventDefault();const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,nk=Math.min(Math.max(k*Math.exp(-e.deltaY*.0015),.15),5);tx=mx-(mx-tx)*nk/k;ty=my-(my-ty)*nk/k;k=nk;renderGraph()};
  window.onresize=()=>{if(TAB=="graph")fit()};
  window._fitCurrentGraph=fitGraph;fitGraph();
- renderGraph();
+ side();renderGraph();
  if(!early.length){$("gmsg").textContent="Checking other cases for shared indicators…";sharedCases.then(found=>{
   if(TAB!="graph"||currentRender!=graphRender||!cv.isConnected)return;$("gmsg").textContent="";
   if(joinSharedCases(found,N,E,byId,gView=="focus"?gFocusId:"")){N.forEach(n=>deg[n.id]=0);E.forEach(e=>{deg[e.a]++;deg[e.b]++});alpha=Math.max(alpha,.3);side();renderGraph()}
