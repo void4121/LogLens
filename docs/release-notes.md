@@ -21,6 +21,13 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 **If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups and the duplicates you chose to keep.
 
+New in 0.7.1:
+
+- **Logs to pull next** no longer slows down the **IOCs** tab in large cases, and the graph checks the logs again each time you open it.
+- **Fewer wrong suggestions:** Google's "User log events" export is recognized by its file name, and "alex" and "alex@example.org" count as one person when only one address fits.
+- **Graph:** the side panel shows as soon as the graph opens.
+- **AI import:** a time zone that the assistant gives as "local", "unknown" or "not stated" now uses the zone you choose in the review.
+
 New in 0.7.0:
 
 - **AI import:** a button on the **Overview** tab gives you a prompt for the AI assistant you already use. Paste its answer back, and LogLens fills in case details, the write-up, timeline events, indicators and tasks. You approve each item first. Notes from chats, tickets or emails are optional, because the assistant can work from the case alone. LogLens sends nothing itself.

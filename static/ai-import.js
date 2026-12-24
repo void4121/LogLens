@@ -185,6 +185,8 @@ function zoneOf(name){
  if(!/^[A-Za-z_]+\/[A-Za-z_/+-]+$/.test(value))return"";
  try{new Intl.DateTimeFormat("en-US",{timeZone:value});return value}catch(error){return""}
 }
+/* What assistants write when the notes don't state a zone. These mean the same as leaving it empty. */
+const NO_ZONE=/^\(?(local( time)?( zone)?|(time ?zone )?(unknown|unspecified|unstated|not (stated|specified|given|known|provided))|none|null|n\/?a|-|\?)\)?\.?$/i;
 /* Returns {ts,written,problem}. fallback is the zone for times that don't state one: a zone name, or null when nobody knows.
    A time without a known zone gets no place on the timeline, so that it is never taken for a certain one. */
 function readTime(time,zoneName,fallback){
@@ -198,7 +200,7 @@ function readTime(time,zoneName,fallback){
  const zone=zoneOf(stated);
  if(/^[+-]/.test(zone))return{ts:Date.parse(clock+zone),written,problem:""};
  if(zone)return{ts:momentOf(clock,zone),written,problem:""};
- if(stated)return{ts:null,written,problem:"unknown-zone"};
+ if(stated&&!NO_ZONE.test(stated))return{ts:null,written,problem:"unknown-zone"};
  return fallback===null?{ts:null,written,problem:"no-zone"}:{ts:momentOf(clock,fallback),written,problem:"",assumed:true}
 }
 const TIME_PROBLEMS={"no-zone":"time zone not stated","unknown-zone":"time zone not recognized","no-clock":"no time of day",unreadable:"not a complete date and time"};

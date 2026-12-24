@@ -52,6 +52,11 @@ test("times keep their zone, and unknown zones are never guessed", () => {
   assert.equal(readTime("2026-11-05 4:10", "Eastern", null).ts, nine);
   assert.equal(readTime("2026-11-05 04:10 EST", "", null).ts, nine);
   assert.deepEqual(readTime("2026-11-05 04:10", "", null), { ts: null, written: "2026-11-05 04:10", problem: "no-zone" });
+  for (const zone of ["local", "Local time", "unknown", "not stated", "(not specified)", "N/A"]) {
+    assert.equal(readTime("2026-11-05 04:10", zone, null).problem, "no-zone", zone);
+    assert.equal(readTime("2026-11-05 04:10", zone, "UTC").ts, Date.parse("2026-11-05T04:10:00Z"), zone);
+  }
+  assert.equal(readTime("2026-11-05 04:10", "CST", "UTC").problem, "unknown-zone");
   // A zone that was stated but isn't known must not turn into the one the analyst picked for times without a zone.
   for (const zone of ["CST", "JST", "+99:00", "-14:30"]) assert.deepEqual(readTime("2026-11-05 04:10", zone, "America/New_York"), { ts: null, written: `2026-11-05 04:10 ${zone}`, problem: "unknown-zone" });
   assert.equal(readTime("9999-12-31 23:59", "UTC", null).problem, "unreadable");
