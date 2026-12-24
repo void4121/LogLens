@@ -39,7 +39,8 @@ fn allowed(headers: &HeaderMap, path: &str, hosts: &[String]) -> bool {
     let site = headers
         .get("sec-fetch-site")
         .and_then(|value| value.to_str().ok());
-    !(path.starts_with("/api/") && matches!(site, Some("cross-site" | "same-site")))
+    let api = path.strip_prefix("/tour").unwrap_or(path);
+    !(api.starts_with("/api/") && matches!(site, Some("cross-site" | "same-site")))
 }
 
 pub async fn local_only(
@@ -97,9 +98,11 @@ mod tests {
                 &[("host", "127.0.0.1:8787"), ("origin", origin)],
             ));
         }
-        assert!(!check(
-            "/api/cases/c1/export",
-            &[("host", "127.0.0.1:8787"), ("sec-fetch-site", "cross-site")],
-        ));
+        for path in ["/api/cases/c1/export", "/tour/api/cases/c1/export"] {
+            assert!(!check(
+                path,
+                &[("host", "127.0.0.1:8787"), ("sec-fetch-site", "cross-site")],
+            ));
+        }
     }
 }

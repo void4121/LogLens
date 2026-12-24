@@ -26,6 +26,7 @@ mod storage;
 mod sync;
 mod time_zones;
 mod times;
+mod tour;
 use axum::{
     extract::{DefaultBodyLimit, Multipart, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
@@ -89,147 +90,12 @@ fn remove_log_copies(settings_dir: &std::path::Path) {
     let _ = fs::remove_dir(folder); // only when it is empty
 }
 
-#[tokio::main]
-async fn main() {
-    let port: u16 = std::env::var("LOGLENS_PORT")
-        .ok()
-        .and_then(|p| p.parse().ok())
-        .unwrap_or(8787);
-    let (settings_dir, dir, storage_config, previous_case_dir) = match resolve_data_dirs() {
-        Ok(location) => location,
-        Err(e) => {
-            eprintln!("{e}");
-            std::process::exit(1);
-        }
-    };
-    let intel_settings = intel::load(&settings_dir);
-    if let Some(error) = &intel_settings.load_error {
-        eprintln!("Starting without the saved API keys: {error}");
-    }
-    let geolocation_database = geolocation::load_database(&settings_dir);
-    let knowledge_dir = match resolve_knowledge_dir(&settings_dir) {
-        Ok(path) => path,
-        Err(error) => {
-            eprintln!("{error}");
-            std::process::exit(1);
-        }
-    };
-    let playbook_dir = match resolve_playbook_dir(&settings_dir) {
-        Ok(path) => path,
-        Err(error) => {
-            eprintln!("{error}");
-            std::process::exit(1);
-        }
-    };
-    let playbook_storage_config = storage_config
-        .as_ref()
-        .map(|_| settings_dir.join(PLAYBOOK_LOCATION_FILE));
-    let knowledge_storage_config = storage_config
-        .as_ref()
-        .map(|_| settings_dir.join(KNOWLEDGE_LOCATION_FILE));
-    remove_log_copies(&settings_dir);
-    let cases = load_all(&dir);
-    let app = Arc::new(App {
-        cases: RwLock::new(cases),
-        dir: dir.clone(),
-        settings_dir,
-        knowledge_dir,
-        playbook_dir,
-        storage_config,
-        knowledge_storage_config,
-        playbook_storage_config,
-        previous_case_dir: RwLock::new(previous_case_dir),
-        intel: RwLock::new(intel_settings),
-        geolocation: RwLock::new(geolocation_database),
-        knowledge_write: Mutex::new(()),
-        settings_write: Mutex::new(()),
-    });
-    let router = Router::new()
-        .route(
-            "/",
-            get(|| async { (PAGE_HEADERS, Html(include_str!("../static/index.html"))) }),
-        )
-        .route(
-            "/favicon.ico",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "image/x-icon")],
-                    include_bytes!("../assets/favicon.ico").as_slice(),
-                )
-            }),
-        )
-        .route(
-            "/loglens-logo.svg",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "image/svg+xml")],
-                    include_bytes!("../assets/loglens-logo.svg").as_slice(),
-                )
-            }),
-        )
-        .route(
-            "/world-map.svg",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "image/svg+xml")],
-                    include_str!("../assets/world-map.svg"),
-                )
-            }),
-        )
-        .route(
-            "/merge.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../static/merge.js"),
-                )
-            }),
-        )
-        .route(
-            "/case-tools.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../static/case-tools.js"),
-                )
-            }),
-        )
-        .route(
-            "/log-guide.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../static/log-guide.js"),
-                )
-            }),
-        )
-        .route(
-            "/log-suggestions.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../static/log-suggestions.js"),
-                )
-            }),
-        )
-        .route(
-            "/duplicates.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../static/duplicates.js"),
-                )
-            }),
-        )
-        .route(
-            "/ai-import.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../static/ai-import.js"),
-                )
-            }),
-        )
+async fn page() -> impl IntoResponse {
+    (PAGE_HEADERS, Html(include_str!("../static/index.html")))
+}
+
+fn api_routes() -> Router<Shared> {
+    Router::new()
         .route("/api/cases", get(list_cases).post(create_case))
         .route("/api/cases/import", post(import_case_package))
         .route(
@@ -318,12 +184,181 @@ async fn main() {
         .route("/api/cases/:id/log-coverage", post(log_coverage))
         .route("/api/cases/:id/timeline-marks", get(list_timeline_marks))
         .route("/api/cases/:id/clear", axum::routing::delete(clear))
+}
+
+/// The guided tour: the same page and API, with a sample case in a temporary folder.
+fn tour_routes(port: u16) -> Router {
+    let folder = std::env::temp_dir().join(format!("loglens-tour-{port}"));
+    api_routes()
+        .route("/api/workspace", post(tour::start).delete(tour::finish))
+        .layer(axum::middleware::from_fn(tour::refuse_settings))
+        .route("/", get(page))
+        .with_state(tour::workspace(&folder))
+}
+
+#[tokio::main]
+async fn main() {
+    let port: u16 = std::env::var("LOGLENS_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(8787);
+    let (settings_dir, dir, storage_config, previous_case_dir) = match resolve_data_dirs() {
+        Ok(location) => location,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
+    let intel_settings = intel::load(&settings_dir);
+    if let Some(error) = &intel_settings.load_error {
+        eprintln!("Starting without the saved API keys: {error}");
+    }
+    let geolocation_database = geolocation::load_database(&settings_dir);
+    let knowledge_dir = match resolve_knowledge_dir(&settings_dir) {
+        Ok(path) => path,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+    };
+    let playbook_dir = match resolve_playbook_dir(&settings_dir) {
+        Ok(path) => path,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+    };
+    let playbook_storage_config = storage_config
+        .as_ref()
+        .map(|_| settings_dir.join(PLAYBOOK_LOCATION_FILE));
+    let knowledge_storage_config = storage_config
+        .as_ref()
+        .map(|_| settings_dir.join(KNOWLEDGE_LOCATION_FILE));
+    remove_log_copies(&settings_dir);
+    let cases = load_all(&dir);
+    let app = Arc::new(App {
+        cases: RwLock::new(cases),
+        dir: dir.clone(),
+        settings_dir,
+        knowledge_dir,
+        playbook_dir,
+        storage_config,
+        knowledge_storage_config,
+        playbook_storage_config,
+        previous_case_dir: RwLock::new(previous_case_dir),
+        intel: RwLock::new(intel_settings),
+        geolocation: RwLock::new(geolocation_database),
+        knowledge_write: Mutex::new(()),
+        settings_write: Mutex::new(()),
+    });
+    let router = Router::new()
+        .route("/", get(page))
+        .route(
+            "/favicon.ico",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/x-icon")],
+                    include_bytes!("../assets/favicon.ico").as_slice(),
+                )
+            }),
+        )
+        .route(
+            "/loglens-logo.svg",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/svg+xml")],
+                    include_bytes!("../assets/loglens-logo.svg").as_slice(),
+                )
+            }),
+        )
+        .route(
+            "/world-map.svg",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/svg+xml")],
+                    include_str!("../assets/world-map.svg"),
+                )
+            }),
+        )
+        .route(
+            "/merge.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/merge.js"),
+                )
+            }),
+        )
+        .route(
+            "/case-tools.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/case-tools.js"),
+                )
+            }),
+        )
+        .route(
+            "/log-guide.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/log-guide.js"),
+                )
+            }),
+        )
+        .route(
+            "/log-suggestions.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/log-suggestions.js"),
+                )
+            }),
+        )
+        .route(
+            "/duplicates.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/duplicates.js"),
+                )
+            }),
+        )
+        .route(
+            "/ai-import.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/ai-import.js"),
+                )
+            }),
+        )
+        .route(
+            "/tour.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/tour.js"),
+                )
+            }),
+        )
+        .route(
+            "/tour-sample.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/tour-sample.js"),
+                )
+            }),
+        )
+        .merge(api_routes().with_state(app))
+        .nest("/tour", tour_routes(port))
         .layer(DefaultBodyLimit::max(4 * 1024 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state(
             guard::local_hosts(port),
             guard::local_only,
-        ))
-        .with_state(app);
+        ));
     // 127.0.0.1 only: case data never leaves this machine and nothing else on the network can reach the tool.
     let addr = format!("127.0.0.1:{port}");
     let listener = match tokio::net::TcpListener::bind(&addr).await {

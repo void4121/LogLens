@@ -21,6 +21,10 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 **If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups and the duplicates you chose to keep.
 
+New in 0.8.0:
+
+- **Guided tour:** choose **Workspace → Guided tour** to be walked through every tab with a made-up case. Each step highlights a part of the screen and says what it is for. You can click and type as you go. It runs apart from your own cases, and ending it takes you back to where you were.
+
 New in 0.7.1:
 
 - **Logs to pull next** no longer slows down the **IOCs** tab in large cases, and the graph checks the logs again each time you open it.

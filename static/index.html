@@ -18,7 +18,7 @@ header .brand{color:var(--tx);font-size:15px;font-weight:700;white-space:nowrap}
 header .time-zone-control{display:flex;align-items:center;gap:5px;min-width:142px;padding:5px 9px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}header .time-zone-control:hover{color:var(--tx);border-color:var(--acc)}
 header{z-index:10!important}
 header .header-icon{display:grid;place-items:center;width:34px;height:34px;padding:5px;border:1px solid transparent;border-radius:6px;color:var(--mut)}header .header-icon:hover,header .header-icon[aria-current="page"]{color:var(--acc);border-color:var(--line);background:var(--pan2)}header .header-icon svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-header .workspace-menu-wrap{position:relative}header .workspace-menu-button{display:flex;align-items:center;gap:7px;padding:7px 10px;color:var(--tx);font-weight:600}.workspace-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:80;width:260px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--pan);box-shadow:0 18px 50px #0008}.workspace-menu[hidden]{display:none}.workspace-menu-label{display:block;margin:8px 0 5px;color:var(--mut);font-size:10px;font-weight:750;letter-spacing:.1em;text-transform:uppercase}.workspace-menu-label:first-child{margin-top:0}.workspace-menu-options{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.workspace-menu-options button{padding:6px 7px;font-size:11px}.workspace-menu-options button[aria-pressed="true"]{border-color:var(--acc);color:var(--acc);background:var(--pan2)}.workspace-menu-links{display:grid;gap:3px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.workspace-menu-links a{display:block;padding:8px 9px;border-radius:6px;color:var(--tx)}.workspace-menu-links a:hover{background:var(--pan2);color:var(--acc)}
+header .workspace-menu-wrap{position:relative}header .workspace-menu-button{display:flex;align-items:center;gap:7px;padding:7px 10px;color:var(--tx);font-weight:600}.workspace-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:80;width:260px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--pan);box-shadow:0 18px 50px #0008}.workspace-menu[hidden]{display:none}.workspace-menu-label{display:block;margin:8px 0 5px;color:var(--mut);font-size:10px;font-weight:750;letter-spacing:.1em;text-transform:uppercase}.workspace-menu-label:first-child{margin-top:0}.workspace-menu-options{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.workspace-menu-options button{padding:6px 7px;font-size:11px}.workspace-menu-options button[aria-pressed="true"]{border-color:var(--acc);color:var(--acc);background:var(--pan2)}.workspace-menu-links{display:grid;gap:3px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.workspace-menu-links :is(a,button){display:block;padding:8px 9px;border:0;border-radius:6px;background:transparent;color:var(--tx);font:inherit;text-align:left}.workspace-menu-links :is(a,button):hover{background:var(--pan2);color:var(--acc)}
 header .t{flex:1;font-size:15px;font-weight:600;background:none;border:1px solid transparent;color:var(--tx);padding:4px 6px;border-radius:5px}header .t:hover,header .t:focus{border-color:var(--line)}
 select,input[type=text],input[type=date],input[type=datetime-local],textarea{width:100%;background:var(--pan2);color:var(--tx);border:1px solid var(--line);border-radius:5px;padding:6px 8px;font:inherit}
 textarea{resize:vertical;min-height:70px}
@@ -496,8 +496,15 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 #v-play.knowledge-base-view .knowledge-sidebar-resizer::after{left:3px}
 @media(max-width:850px){#v-play.knowledge-base-view{overflow:hidden!important}#v-play.knowledge-base-view .knowledge-layout{grid-template-columns:minmax(220px,min(var(--knowledge-sidebar-width,294px),calc(100vw - 68px))) minmax(0,1fr);height:100%;min-height:0}#v-play.knowledge-base-view .knowledge-sidebar{height:100%;max-height:none;border-right:1px solid var(--line);border-bottom:0}#v-play.knowledge-base-view .knowledge-sidebar-resizer{display:none}#v-play.knowledge-base-view .knowledge-editor{padding:14px}}
 @media(max-width:520px){#v-play.knowledge-base-view .knowledge-editor{padding:0}#v-play.knowledge-base-view .knowledge-editor>*{display:none}}
+/* The guided tour (static/tour.js). */
+#tour-bar{display:flex;align-items:center;gap:10px;padding:7px 18px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--acc) 16%,var(--pan));font-size:13px}#tour-bar span{margin-right:auto}
+#tour-light{position:fixed;z-index:90;border:2px solid var(--acc);border-radius:10px;box-shadow:0 0 0 200vmax #0006;pointer-events:none}
+#tour-card{position:fixed;z-index:91;width:min(370px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:14px 16px;border:1px solid var(--acc);border-radius:12px;background:var(--pan);color:var(--tx);box-shadow:0 18px 50px #000a;font-size:14px;line-height:1.5}
+#tour-light[hidden],#tour-card[hidden],#tour-continue[hidden]{display:none}#tour-card:focus{outline:none}
+#tour-card h2{margin:10px 0 4px;color:var(--tx);font-size:17px;letter-spacing:0;text-transform:none}#tour-card p{margin:0 0 8px}
+.tour-top,.tour-actions{display:flex;align-items:center;gap:8px}.tour-top select{width:auto;max-width:170px}.tour-top .sub{margin-right:auto}.tour-actions{margin-top:12px}.tour-actions span{margin-right:auto}
 </style></head><body>
-<header><a href="#/" id="home-brand" class="brand" title="Go to dashboard" aria-label="LogLens dashboard"><img src="/loglens-logo.svg" alt="" width="28" height="28" style="vertical-align:middle;margin-right:7px"><span>LogLens</span></a><input class="t hide" id="ctitle" autocomplete="off" aria-label="Case title"><span class="sub hide" id="saved"></span><span style="flex:1" id="sp"></span><a class="header-icon" id="nav-ioc" href="#/ioc-registry" title="IOC Registry" aria-label="IOC Registry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9"/><path d="M12 3a9 9 0 0 1 9 9"/><path d="M12 6a6 6 0 0 0-6 6"/><path d="M12 6a6 6 0 0 1 6 6v1"/><path d="M12 9a3 3 0 0 0-3 3v3a3 3 0 0 0 3 3"/><path d="M15 12v3a6 6 0 0 1-3 5.2"/><path d="M6 13v1a6 6 0 0 0 2.5 4.9"/><path d="M18 13v1a7 7 0 0 1-.7 3.1"/></svg></a><a class="header-icon" id="nav-kb" href="#/knowledge-base" title="Knowledge Base" aria-label="Knowledge Base"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-1.7-1.4-4-2-7-2H3v14h3c2.4 0 4.4.6 6 1.8z"/><path d="M12 6.5c1.7-1.4 4-2 7-2h2v14h-3c-2.4 0-4.4.6-6 1.8z"/><path d="M12 6.5v13.8"/><path d="M6 8.5h2.5M6 11.5h3M18 8.5h-2.5M18 11.5h-3"/></svg></a><button type="button" class="time-zone-control" id="time-zone-display" title="Click to switch between UTC and local time" aria-label="Current time; click to switch UTC or local">Loading…</button><div class="workspace-menu-wrap"><button type="button" class="workspace-menu-button" id="workspace-menu-button" aria-haspopup="menu" aria-expanded="false">Workspace</button><div class="workspace-menu" id="workspace-menu" role="menu" hidden><span class="workspace-menu-label">Theme</span><div class="workspace-menu-options" id="theme-grid" aria-label="Color theme"></div><span class="workspace-menu-label">Layout</span><div class="workspace-menu-options" id="layout-grid" aria-label="Page layout"><button type="button" data-layout-option="column" aria-pressed="true">Column</button><button type="button" data-layout-option="wide" aria-pressed="false">Wide</button></div><span class="workspace-menu-label">Background</span><div class="workspace-menu-options" id="background-grid" aria-label="Background"><button type="button" data-background-option="off" aria-pressed="true">Off</button><button type="button" data-background-option="aurora" aria-pressed="false">Aurora</button></div><div class="workspace-menu-links"><a href="#/configuration/api">API keys</a><a href="#/configuration/data">Data folder</a><a href="#/playbooks">Playbooks</a></div></div></div>
+<header><a href="#/" id="home-brand" class="brand" title="Go to dashboard" aria-label="LogLens dashboard"><img src="/loglens-logo.svg" alt="" width="28" height="28" style="vertical-align:middle;margin-right:7px"><span>LogLens</span></a><input class="t hide" id="ctitle" autocomplete="off" aria-label="Case title"><span class="sub hide" id="saved"></span><span style="flex:1" id="sp"></span><a class="header-icon" id="nav-ioc" href="#/ioc-registry" title="IOC Registry" aria-label="IOC Registry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9"/><path d="M12 3a9 9 0 0 1 9 9"/><path d="M12 6a6 6 0 0 0-6 6"/><path d="M12 6a6 6 0 0 1 6 6v1"/><path d="M12 9a3 3 0 0 0-3 3v3a3 3 0 0 0 3 3"/><path d="M15 12v3a6 6 0 0 1-3 5.2"/><path d="M6 13v1a6 6 0 0 0 2.5 4.9"/><path d="M18 13v1a7 7 0 0 1-.7 3.1"/></svg></a><a class="header-icon" id="nav-kb" href="#/knowledge-base" title="Knowledge Base" aria-label="Knowledge Base"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-1.7-1.4-4-2-7-2H3v14h3c2.4 0 4.4.6 6 1.8z"/><path d="M12 6.5c1.7-1.4 4-2 7-2h2v14h-3c-2.4 0-4.4.6-6 1.8z"/><path d="M12 6.5v13.8"/><path d="M6 8.5h2.5M6 11.5h3M18 8.5h-2.5M18 11.5h-3"/></svg></a><button type="button" class="time-zone-control" id="time-zone-display" title="Click to switch between UTC and local time" aria-label="Current time; click to switch UTC or local">Loading…</button><div class="workspace-menu-wrap"><button type="button" class="workspace-menu-button" id="workspace-menu-button" aria-haspopup="menu" aria-expanded="false">Workspace</button><div class="workspace-menu" id="workspace-menu" role="menu" hidden><span class="workspace-menu-label">Theme</span><div class="workspace-menu-options" id="theme-grid" aria-label="Color theme"></div><span class="workspace-menu-label">Layout</span><div class="workspace-menu-options" id="layout-grid" aria-label="Page layout"><button type="button" data-layout-option="column" aria-pressed="true">Column</button><button type="button" data-layout-option="wide" aria-pressed="false">Wide</button></div><span class="workspace-menu-label">Background</span><div class="workspace-menu-options" id="background-grid" aria-label="Background"><button type="button" data-background-option="off" aria-pressed="true">Off</button><button type="button" data-background-option="aurora" aria-pressed="false">Aurora</button></div><div class="workspace-menu-links"><button type="button" data-tour-start>Guided tour</button><a href="#/configuration/api">API keys</a><a href="#/configuration/data">Data folder</a><a href="#/playbooks">Playbooks</a></div></div></div>
 </header>
 
 <div id="v-cases">
@@ -683,6 +690,8 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 <script src="/duplicates.js"></script>
 <script src="/log-suggestions.js"></script>
 <script src="/ai-import.js"></script>
+<script src="/tour-sample.js"></script>
+<script src="/tour.js"></script>
 <script>
 const $=id=>document.getElementById(id),PAL=["#6fb1ff","#f2b05e","#7ad6a0","#e78ac3","#b79cff","#ff8f7a","#5fd3d3","#d6d36b","#a0aec0","#c58b5a"];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -701,7 +710,7 @@ const fmtInDisplayZone=t=>`${fmt(t)} ${timeDisplay==="eastern"&&t!=null?displayC
 const isoLocal=t=>t==null?"":wallText(displayClock(t));
 const parseDisplayedDateTime=value=>!value?null:timeDisplay==="local"?new Date(value).getTime():momentOf(value.length==16?value+":00":value,TIME_DISPLAYS[timeDisplay].zone);
 const toast=m=>{const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._t);t._t=setTimeout(()=>t.style.display="none",1800)};
-const api=(p,o)=>fetch("/api"+p,o);
+const api=(p,o)=>fetch(API_ROOT+p,o);
 const CARTO_KEY_STORAGE="loglens-carto-basemap-key";
 function cartoBasemapKey(){try{return localStorage.getItem(CARTO_KEY_STORAGE)?.trim()||""}catch(error){return""}}
 const LOG_COLUMN_DEFAULTS=["time","type","event","actor","ip"];
@@ -957,7 +966,7 @@ function renderCaseDashboard(){
  $("dashboard-stats").innerHTML=`<div class="dashboard-stat"><span class="stat-mark">▣</span><strong>${caseRows.length}</strong><span>Total</span></div><div class="dashboard-stat"><span class="stat-mark">●</span><strong>${open.length}</strong><span>Open</span></div><div class="dashboard-stat"><span class="stat-mark">✓</span><strong>${closed.length}</strong><span>Closed</span></div><div class="dashboard-stat"><span class="stat-mark">▱</span><strong>${archived.length}</strong><span>Archived</span></div><div class="dashboard-stat"><span class="stat-mark">⌕</span><strong>${caseRows.filter(c=>c.mode=="investigation").length}</strong><span>Investigations</span></div><div class="dashboard-stat"><span class="stat-mark">⚡</span><strong>${caseRows.filter(c=>c.mode!="investigation").length}</strong><span>Incidents</span></div>`;
  const heading={open:"Open cases",closed:"Closed cases",archived:"Archived cases"}[caseFilter]||"Open cases";$("dashboard-heading").textContent=heading;
  const rows=caseRows.filter(c=>caseFilter=="archived"?c.archived:!c.archived&&(caseFilter=="closed"?String(c.status||"Open").toLowerCase()=="closed":String(c.status||"Open").toLowerCase()!="closed"));
- if(!rows.length){$("caselist").innerHTML=`<div class="empty">${caseRows.length?`No ${heading.toLowerCase()} yet.`:"No cases yet. Import a case package or create a case to begin."}</div>`;return}
+ if(!rows.length){$("caselist").innerHTML=`<div class="empty">${caseRows.length?`No ${heading.toLowerCase()} yet.`:'No cases yet. Import a case package or create a case to begin. New here? <button type="button" data-tour-start>Take the guided tour</button>'}</div>`;return}
  const actionButtons=c=>`<button type="button" data-case-action="archive" data-case-id="${esc(c.id)}">${c.archived?"Restore":"Archive"}</button><button type="button" data-case-action="delete" data-case-id="${esc(c.id)}" title="Delete case permanently">Delete</button>`;
  if(dashboardView=="table"){
   $("caselist").innerHTML=`<table><thead><tr><th>Case</th><th>Mode</th><th>Playbook</th><th>Lead</th><th>Severity</th><th>Status</th><th>Timeline</th><th>IOCs</th><th>Log events</th><th>Updated</th><th></th></tr></thead><tbody>`+
@@ -1108,7 +1117,7 @@ window.addEventListener("pagehide",()=>{
  if(!unsaved())return;
  const body=closingBody();if(!body)return;
  clearTimeout(saveT);saveT=null;
- fetch("/api/cases/"+CID,{method:"PUT",keepalive:true,headers:{"Content-Type":"application/json","If-Match":caseRevision},body}).catch(()=>{})
+ fetch(API_ROOT+"/cases/"+CID,{method:"PUT",keepalive:true,headers:{"Content-Type":"application/json","If-Match":caseRevision},body}).catch(()=>{})
 });
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&unsaved())flush().catch(()=>{$("saved").textContent="Save failed"})});
 async function flush(){
@@ -1133,7 +1142,7 @@ function setupCaseTransfer(){
  $("case-transfer-open").onclick=()=>$("case-transfer-dialog").showModal();
  $("case-transfer-close").onclick=()=>$("case-transfer-dialog").close();
  const packageExport=$("case-package-export");
- packageExport.href=`/api/cases/${CID}/package`;
+ packageExport.href=`${API_ROOT}/cases/${CID}/package`;
  packageExport.onclick=async e=>{e.preventDefault();try{await flush();location.href=packageExport.href}catch(error){toast("Could not save before exporting: "+error.message)}};
 }
 async function importCasePackage(file){
@@ -1231,7 +1240,7 @@ async function linksUI(){C.links=C.links||[];const box=document.createElement("d
  const [all,rel]=await Promise.all([api("/cases").then(r=>r.json()),api(`/cases/${CID}/related`).then(r=>r.json())]);
  if(!box.isConnected||!C)return; // Overview was drawn again, or left, in the meantime
  const name=id=>(all.find(c=>c.id==id)||{}).title||id;const linked=new Set(C.links.map(l=>l.id));
- box.innerHTML=`<h3>Linked cases</h3>`+(C.links.length?C.links.map((l,i)=>`<div class="row"><a href="${caseHref(l.id)}">${esc(name(l.id))}</a><input type="text" value="${esc(l.note)}" placeholder="How are they related?" style="margin-left:10px;flex:1" oninput="C.links[${i}].note=this.value;dirty()"><span class="x" onclick="C.links.splice(${i},1);dirty();rOverview()">×</span></div>`).join(""):'<div class="sub">None linked.</div>')+
+ box.id="linked-cases";box.innerHTML=`<h3>Linked cases</h3>`+(C.links.length?C.links.map((l,i)=>`<div class="row"><a href="${caseHref(l.id)}">${esc(name(l.id))}</a><input type="text" value="${esc(l.note)}" placeholder="How are they related?" style="margin-left:10px;flex:1" oninput="C.links[${i}].note=this.value;dirty()"><span class="x" onclick="C.links.splice(${i},1);dirty();rOverview()">×</span></div>`).join(""):'<div class="sub">None linked.</div>')+
  `<div class="row" style="margin-top:8px"><select id="lsel" style="max-width:360px"><option value="">Link another case…</option>${all.filter(c=>c.id!=CID&&!linked.has(c.id)).map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select><button id="ladd">Link</button></div>`+
  (rel.related.length?`<h3>Shares indicators with</h3>`+rel.related.map((r,i)=>`<div class="row"><a href="${caseHref(r.id)}">${esc(r.title)}</a><span class="sub">${esc(r.shared.join(", "))}</span>${linked.has(r.id)?"":`<button type="button" data-link-related="${i}">Link</button>`}</div>`).join(""):"")+
  (rel.unchecked?.length?`<div class="sub" role="status" style="margin-top:8px">Could not check these logs for shared indicators: ${esc(rel.unchecked.join(", "))}</div>`:"")+
@@ -1332,7 +1341,7 @@ let timelineMarks={case:"",marks:{}};
 const timelineMark=entry=>timelineMarks.case==CID?timelineMarks.marks[entry.id]||"":"";
 async function loadTimelineMarks(show){
  const id=CID;
- try{const response=await fetch(`/api/cases/${encodeURIComponent(id)}/timeline-marks`);if(!response.ok)throw Error(await response.text()||"Request failed.");
+ try{const response=await fetch(`${API_ROOT}/cases/${encodeURIComponent(id)}/timeline-marks`);if(!response.ok)throw Error(await response.text()||"Request failed.");
   const marks=await response.json();if(id!=CID)return;timelineMarks={case:id,marks};show()}
  catch(error){toast("Could not check the time zones of the timeline: "+error.message)}
 }
@@ -1856,7 +1865,7 @@ function rNotes(target=$("notes-content")){C.notes_log=C.notes_log||[];
 /* ---------- evidence ---------- */
 const sz=n=>n>1e6?(n/1e6).toFixed(1)+" MB":n>1e3?(n/1e3).toFixed(1)+" KB":n+" B";
 function evidenceRow(e){const image=/\.(png|jpe?g|gif)$/i.test(e.name);
- const preview=`/api/cases/${CID}/evidence/${encodeURIComponent(e.id)}/preview`;
+ const preview=`${API_ROOT}/cases/${CID}/evidence/${encodeURIComponent(e.id)}/preview`;
  const file=image?`<button type="button" class="evidence-preview-trigger" data-evidence-id="${esc(e.id)}" data-evidence-name="${esc(e.name)}" onclick="openEvidencePreview(this)" title="Preview ${esc(e.name)}"><img src="${preview}" alt="${esc(e.name)}"></button>`:"";
  const name=`<button type="button" class="evidence-preview-trigger" data-evidence-id="${esc(e.id)}" data-evidence-name="${esc(e.name)}" onclick="openEvidencePreview(this)" title="${image?"Preview":"Download or close"}">${esc(e.name)}</button>`;
  const title=image?`<input type="text" aria-label="Optional report figure title" placeholder="${esc(e.name)}" value="${esc(e.title||"")}" onchange="patchEv(this.closest('tr').dataset.evidenceRow,{title:this.value})"><span class="sub">Blank uses the uploaded filename.</span>`:"—";
@@ -1867,7 +1876,7 @@ function rEvidence(){const E=C.evidence||[];
  <div style="display:flex;gap:8px;margin:8px 0 16px"><input type="text" id="enote" placeholder="Note applied to this upload (where it came from, why it matters)"></div>`+table;
  const dz=$("edrop");dz.onclick=()=>$("efile").click();dz.onkeydown=e=>{if(e.key=="Enter")$("efile").click()};dz.ondragover=e=>{e.preventDefault();dz.classList.add("on")};dz.ondragleave=()=>dz.classList.remove("on");
  const go=async fl=>{if(!fl.length)return;const by=author();const fd=new FormData();fd.append("by",by);fd.append("note",$("enote").value);[...fl].forEach(f=>fd.append("files",f,f.name));
-  C.evidence=await (await fetch(`/api/cases/${CID}/evidence`,{method:"POST",body:fd})).json();rEvidence()};
+  C.evidence=await (await fetch(`${API_ROOT}/cases/${CID}/evidence`,{method:"POST",body:fd})).json();rEvidence()};
  dz.ondrop=e=>{e.preventDefault();go(e.dataTransfer.files)};$("efile").onchange=e=>go(e.target.files);
  checkEvidence().catch(error=>toast("Could not check the evidence files: "+error.message))}
 const EVIDENCE_WARNINGS={changed:"This file has changed since it was added. It no longer matches the recorded SHA-256.",missing:"The stored file is missing."};
@@ -1890,15 +1899,15 @@ async function openEvidencePreview(button){const id=button.dataset.evidenceId,na
  if(status=="missing"){toast(`"${name}" is missing from the case folder.`);return}
  const changed=status=="changed",showImage=isImage&&!changed;
  $("evidence-preview-warning").textContent=changed?EVIDENCE_WARNINGS.changed+" Download it only to examine the changed copy.":"";$("evidence-preview-warning").hidden=!changed;
- $("evidence-preview-title").textContent=name;image.alt=name;image.hidden=!showImage;$("evidence-preview-message").hidden=isImage||changed;$("evidence-preview-download").href=`/api/cases/${CID}/evidence/${encodeURIComponent(id)}${changed?"?allow_changed=true":""}`;$("evidence-preview-download").download=name;
- if(showImage){image.onerror=()=>{dialog.close();toast(`Could not preview "${name}". Use Download to open this file.`)};image.src=`/api/cases/${CID}/evidence/${encodeURIComponent(id)}/preview`}
+ $("evidence-preview-title").textContent=name;image.alt=name;image.hidden=!showImage;$("evidence-preview-message").hidden=isImage||changed;$("evidence-preview-download").href=`${API_ROOT}/cases/${CID}/evidence/${encodeURIComponent(id)}${changed?"?allow_changed=true":""}`;$("evidence-preview-download").download=name;
+ if(showImage){image.onerror=()=>{dialog.close();toast(`Could not preview "${name}". Use Download to open this file.`)};image.src=`${API_ROOT}/cases/${CID}/evidence/${encodeURIComponent(id)}/preview`}
  else{image.onerror=null;image.removeAttribute("src")}
  dialog.showModal()}
  $("evidence-preview-close").onclick=()=>$("evidence-preview-dialog").close();
-async function patchEv(id,b){try{const response=await fetch(`/api/cases/${CID}/evidence/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+async function patchEv(id,b){try{const response=await fetch(`${API_ROOT}/cases/${CID}/evidence/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
  if(!response.ok)throw Error(await response.text()||"Request failed");const e=C.evidence.find(x=>x.id==id);if(e){Object.assign(e,b);if(b.title!==undefined)e.title=b.title.trim()}}
  catch(error){toast("Could not update evidence: "+error);rEvidence()}}
-async function delEv(id){if(!confirm("Remove this evidence file from the case?"))return;await fetch(`/api/cases/${CID}/evidence/${id}`,{method:"DELETE"});C.evidence=C.evidence.filter(e=>e.id!=id);rEvidence()}
+async function delEv(id){if(!confirm("Remove this evidence file from the case?"))return;await fetch(`${API_ROOT}/cases/${CID}/evidence/${id}`,{method:"DELETE"});C.evidence=C.evidence.filter(e=>e.id!=id);rEvidence()}
 
 /* ---------- report editor and QA ---------- */
 const REPORT_SECTIONS=[
@@ -1956,7 +1965,7 @@ function reportImageItems(items){
 }
 function reportFigures(items,allItems=items){
  return items.map((item,index)=>{
-  const number=allItems.indexOf(item)+1||index+1,title=String(item.title||"").trim()||item.name||`Evidence ${number}`,caption=`Figure ${number}: ${title}${item.note?` – ${String(item.note).trim()}`:""}`,src=item.id?`/api/cases/${encodeURIComponent(CID)}/evidence/${encodeURIComponent(item.id)}/preview`:"";
+  const number=allItems.indexOf(item)+1||index+1,title=String(item.title||"").trim()||item.name||`Evidence ${number}`,caption=`Figure ${number}: ${title}${item.note?` – ${String(item.note).trim()}`:""}`,src=item.id?`${API_ROOT}/cases/${encodeURIComponent(CID)}/evidence/${encodeURIComponent(item.id)}/preview`:"";
   return `<figure class="report-figure">${src?`<img src="${esc(src)}" alt="${esc(title)}" loading="lazy">`:'<div class="report-figure-placeholder">Image preview unavailable</div>'}<figcaption>${esc(caption)}</figcaption></figure>`
  }).join("")
 }
@@ -2017,7 +2026,7 @@ function refreshReportEditor(){
 function rReport(){
  ensureReportWorkflow();const content=$("p-report");
  $("panes").classList.remove("report-scroll-layout");$("p-report").classList.remove("report-full-mode");
- content.innerHTML=`<div class="report-full-page"><div class="report-page-heading"><div><p class="eyebrow">REPORT</p><h2>Report editor</h2><p class="sub">Edit report-ready sections, review the assembled preview, and finalize a version before exporting.</p></div><a class="btn pri report-export" href="/api/cases/${CID}/report.docx">Export Word report</a></div>
+ content.innerHTML=`<div class="report-full-page"><div class="report-page-heading"><div><p class="eyebrow">REPORT</p><h2>Report editor</h2><p class="sub">Edit report-ready sections, review the assembled preview, and finalize a version before exporting.</p></div><a class="btn pri report-export" href="${API_ROOT}/cases/${CID}/report.docx">Export Word report</a></div>
  <div class="report-final-state" id="report-final-state" role="status"></div>
  <div class="report-layout report-full-layout"><div class="report-edit-column"><details class="report-qa-panel"><summary class="report-qa-heading"><div><h3>Quality Review</h3><p class="sub">Each section review is tied to its current content. Edits invalidate the affected review.</p></div><span id="report-qa-summary" class="report-qa-summary"></span><span class="report-chevron" aria-hidden="true"></span></summary><div class="report-qa-body"><ul id="report-qa-list" class="report-qa-list"></ul><div class="report-finalize-row"><button type="button" class="pri" id="report-finalize">Finalize report</button><button type="button" id="report-reopen" class="hide">Reopen as draft</button><span id="report-finalize-help" class="sub"></span></div></div></details>
  <div class="report-sections-scroll"><div class="report-sections">${REPORT_SECTIONS.map(([key,label,description],index)=>{const review=reportReviewState(key);return `<details class="report-section" data-report-section="${key}"><summary><span class="report-section-number">${String(index+1).padStart(2,"0")}</span><span class="report-section-heading"><strong>${esc(label)}</strong><small>${esc(description)}</small></span><span class="report-qa-status ${review.state}" data-report-status="${key}">${esc(review.label)}</span><span class="report-chevron"></span></summary><div class="report-section-body"><div class="report-section-editor">${reportEditorMarkup(key)}</div><div class="report-section-actions"><button type="button" data-report-review="approved" data-section="${key}">Mark reviewed</button><button type="button" data-report-review="changes" data-section="${key}">Needs changes</button></div></div></details>`}).join("")}</div></div></div>
@@ -2214,7 +2223,7 @@ async function captureGraphForReport(){
   const blob=await new Promise(resolve=>output.toBlob(resolve,"image/png"));if(!blob)throw Error("Could not render the graph image");
   const stamp=new Date().toISOString().replace(/[:.]/g,"-");const filename=`LogLens-Graph-${gView}-${stamp}.png`,form=new FormData();
   form.append("by",author());form.append("note",`Captured ${GRAPH_VIEW_LABELS[gView]} for the report. Provider-reported locations may be approximate.`);form.append("files",new File([blob],filename,{type:"image/png"}),filename);
-  msg.textContent="Saving to case evidence…";const response=await fetch(`/api/cases/${CID}/evidence`,{method:"POST",body:form}),data=await response.json();if(!response.ok)throw Error(data.error||"Could not save graph capture");
+  msg.textContent="Saving to case evidence…";const response=await fetch(`${API_ROOT}/cases/${CID}/evidence`,{method:"POST",body:form}),data=await response.json();if(!response.ok)throw Error(data.error||"Could not save graph capture");
   C.evidence=data;msg.textContent="Capture saved and included in the report.";toast("Graph capture added to Evidence");
  }catch(error){msg.textContent="Capture failed: "+error}
  finally{button.disabled=false}
@@ -2968,7 +2977,7 @@ async function showConfig(){
 }
 
 /* ---------- logs (LogLens) ---------- */
-const base=()=>`/api/cases/${CID}`;
+const base=()=>`${API_ROOT}/cases/${CID}`;
 function repoStateKey(caseId=CID,repoId=activeLogRepoId){return`ll-log-repo-state:${caseId}:${repoId}`}
 function rememberRepoLogState(){
  if(!CID||!S||TAB!="logs")return;
@@ -3962,5 +3971,5 @@ applyTheme(saved||(matchMedia("(prefers-color-scheme: light)").matches?"light":"
 applyBackground(savedBackground,false);
 applyLayout(savedLayout,false);
 renderThemePicker();
-loadPB().then(route).catch(error=>toast("Could not open this page: "+error.message));
+tourReady().then(loadPB).then(route).then(tourOpen).catch(error=>toast("Could not open this page: "+error.message));
 </script></body></html>
