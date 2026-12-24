@@ -65,7 +65,7 @@ Choose **Fill in from case details** on the Overview tab to draft the write-up. 
 ### And more
 
 - **Log guide:** on the Logs tab, tick the tools a customer uses to see which logs to pull, for whom and for which dates, and track what you have asked for. When you find a new IP address or account, it suggests which logs are still missing.
-- **AI import:** turn chat messages, notebook pages and ticketing notes into case details, timeline events, indicators and tasks with the AI assistant you already use. You approve each item, and LogLens sends nothing itself.
+- **AI import:** turn chat messages, notebook pages, ticketing notes and emails into case details, a write-up, timeline events, indicators and tasks with the AI assistant you already use. You approve each item, and LogLens sends nothing itself.
 - **Evidence:** store screenshots and files with the case. Each file gets a SHA-256 fingerprint, so you can check later that it hasn't changed.
 - **Threat intelligence:** look up indicators in VirusTotal, AbuseIPDB and AlienVault OTX with your own API keys. Results are saved with the case.
 - **Knowledge Base and IOC Registry:** keep procedures and known indicators for use in every case.
