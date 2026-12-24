@@ -269,6 +269,26 @@ pub(crate) fn read_case_package(bytes: &[u8]) -> Result<CasePackage, String> {
     Ok(package)
 }
 
+/// Keeps the evidence IDs of an imported case, because report reviews cover them: new IDs would mark the
+/// evidence as changed since review. IDs become file names, so if any is a duplicate or is not in the form
+/// LogLens gives them ("e" and digits), all of them are replaced.
+fn replace_unsafe_evidence_ids(evidence: &mut [Evidence]) {
+    let mut seen = HashSet::new();
+    let safe = evidence.iter().all(|item| {
+        let digits = item.id.strip_prefix('e').unwrap_or_default();
+        (1..=64).contains(&digits.len())
+            && digits.bytes().all(|byte| byte.is_ascii_digit())
+            && seen.insert(item.id.as_str())
+    });
+    if safe {
+        return;
+    }
+    let time = now();
+    for (index, item) in evidence.iter_mut().enumerate() {
+        item.id = format!("e{time}{index}");
+    }
+}
+
 /// Writes the evidence of a package that `read_case_package` accepted.
 fn save_package_evidence(
     bytes: &[u8],
@@ -423,9 +443,7 @@ pub(crate) async fn import_case_package(
 
     package.case.id = id.clone();
     package.case.updated = now();
-    for (index, evidence) in package.case.evidence.iter_mut().enumerate() {
-        evidence.id = format!("e{}{}", now(), index);
-    }
+    replace_unsafe_evidence_ids(&mut package.case.evidence);
     let evidence_dir = case_dir.join("evidence");
     let persist_result = (|| -> Result<(), String> {
         fs::create_dir_all(&evidence_dir)
@@ -579,6 +597,32 @@ mod case_package_tests {
         save_package_evidence(&bytes, &imported.case.evidence, &folder).unwrap();
         assert_eq!(fs::read(folder.join("evidence-1")).unwrap(), contents);
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn imported_evidence_keeps_its_ids_unless_they_are_unsafe_file_names() {
+        let import = |ids: &[&str]| {
+            let mut evidence: Vec<Evidence> = ids
+                .iter()
+                .map(|id| Evidence {
+                    id: id.to_string(),
+                    ..Default::default()
+                })
+                .collect();
+            replace_unsafe_evidence_ids(&mut evidence);
+            evidence.into_iter().map(|item| item.id).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            import(&["e17980866107020", "e17980866114500"]),
+            ["e17980866107020", "e17980866114500"]
+        );
+        for unsafe_id in ["../case.json", "/etc/passwd", "C:\\x", "con", "e", "", "e1"] {
+            let ids = import(&["e1", unsafe_id]);
+            assert_ne!(ids[0], ids[1]);
+            for id in ids {
+                assert!(id.len() > 10 && id[1..].bytes().all(|byte| byte.is_ascii_digit()));
+            }
+        }
     }
 
     #[test]
