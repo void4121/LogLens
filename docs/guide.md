@@ -134,9 +134,21 @@ New files go into **New log set**. To keep unrelated logs apart, choose **Manage
 
 The **Findings** tab checks every log in the case, in all log sets, and lists what is worth a look. A finding is a reason to look, not proof.
 
-- Each finding says why it matters, when it can be normal, and which accounts or addresses it is about.
-- **Keep** marks one that matters. **Dismiss** hides one that is normal, and it returns if more events arrive. Both are saved with the case.
+- Findings start closed, with the number of accounts or addresses in each. Click one to see them, why it matters and when it can be normal.
+- **Keep** marks one that matters. **Dismiss** hides one that is normal, and it returns if more events arrive. Both are saved with the case. **Dismiss all** does this for an entire finding, except for what you kept.
+- **Exclude** leaves out a source you trust, as described below.
 - **Pin to timeline** adds an event to the timeline. Nothing is added by itself, and the report doesn't list findings.
+
+### Leave out what you know is fine
+
+Failed sign-ins from your own office can fill a finding. Choose **Exclude**, and enter the office's public IP address, a range such as `203.0.113.0/24`, or an account. LogLens suggests the address that most accounts in the finding share.
+
+- It applies to **this finding only**, unless you choose **All findings**. Be careful with that: a stolen account that is used from the office would then not show either.
+- It applies to **this case**, unless you choose **Every case on this computer**. Those are kept in the settings folder and aren't part of a case handoff.
+- The same finding still lists other addresses, so an attack from elsewhere shows.
+- The events stay in the logs. You can trace them, but Trace back no longer counts them as a sign of an attack.
+
+**Exclusions**, below the findings, shows how many events each one leaves out, and removes it.
 
 ### Trace back to the start
 
@@ -148,6 +160,8 @@ Enter something you know is bad: an account, IP address, link, domain, file hash
 - what your logs can't show, such as a missing email log
 
 **Trace back** is also on each finding and indicator. Event details have **Trace address** and **Trace account**. **Add to the write-up** puts the likely start under the attack vector on the Overview tab.
+
+To return to the list, choose **All findings** or the Findings tab.
 
 An address or app that many people use, such as the office's, is not followed. LogLens lists it instead. Check each step before you rely on it, because two events can share a value by chance.
 

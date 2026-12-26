@@ -320,6 +320,9 @@ pub struct Case {
     /// Where lines of `fields` and `response_attributes` were added from.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub line_origins: Vec<LineOrigin>,
+    /// What this case leaves out of its findings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub finding_exclusions: Vec<exclusions::Exclusion>,
 }
 impl Case {
     /// Every origin in the case that points at a log event.
@@ -333,12 +336,12 @@ impl Case {
             .filter(|origin| origin.ev.is_some())
     }
 }
-/// A decision about one account, address or computer in one finding.
+/// A decision about one account, address or computer in one finding, or about all of it.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct FindingReview {
-    /// The rule and whom it is about, such as `rule-id|user:name@example.com`.
+    /// The rule and whom it is about, such as `rule-id|user:name@example.com`, or `rule-id|*` for the whole finding.
     pub id: String,
-    /// `kept` or `dismissed`.
+    /// `kept`, `dismissed`, or `open` for one that stays while the rest of the finding is dismissed.
     pub state: String,
     #[serde(default)]
     pub at: i64,
