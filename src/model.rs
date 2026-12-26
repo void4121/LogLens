@@ -1,6 +1,41 @@
 //! The case data model and the shared application state.
 use crate::*;
 
+/// Where something in the case was added from, so that the analyst can go back to it.
+/// Written and read by `static/origins.js`.
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct Origin {
+    /// `finding`, `trace`, `logs`, `graph`, `note`, `ai`, `details` or `playbook`.
+    pub from: String,
+    /// What to call it on screen, such as the title of the finding or the name of the log file.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// What to open there, such as the finding, the note or the view of the graph.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub target: String,
+    /// The kind and value that were traced.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub value: String,
+    /// The log event, and the log set that holds it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ev: Option<u64>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub repo: String,
+    /// When it was added, in Unix milliseconds.
+    pub at: i64,
+}
+/// The origin of one line of a text field, or of one bullet of the write-up.
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct LineOrigin {
+    pub field: String,
+    /// The line as it is now. Lines have no ID, so this is how it is found.
+    pub text: String,
+    pub origin: Origin,
+}
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Check {
     pub text: String,
@@ -16,6 +51,9 @@ pub struct Check {
     pub due: String,
     #[serde(default)]
     pub note: String,
+    /// Where it was added from, when that was another part of the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Note {
@@ -40,6 +78,9 @@ pub struct Evidence {
     pub by: String,
     #[serde(default)]
     pub note: String,
+    /// Where it was added from, when that was another part of the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Link {
@@ -71,6 +112,9 @@ pub struct Tl {
     pub ev: Option<u64>,
     #[serde(default)]
     pub repo: String,
+    /// Where it was added from, when that was another part of the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Ioc {
@@ -86,6 +130,9 @@ pub struct Ioc {
     /// Results of finished threat intelligence lookups, the newest from each provider.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lookups: Vec<SavedLookup>,
+    /// Where it was added from, when that was another part of the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -188,6 +235,9 @@ pub struct CaseEntity {
     pub event_ids: Vec<u64>,
     #[serde(default)]
     pub note: String,
+    /// Where it was added from, when that was another part of the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Intake {
@@ -267,9 +317,24 @@ pub struct Case {
     /// What the analyst decided about findings. Written and read by `static/findings.js`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub findings: Vec<FindingReview>,
+    /// Where lines of `fields` and `response_attributes` were added from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub line_origins: Vec<LineOrigin>,
     /// What this case leaves out of its findings.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub finding_exclusions: Vec<exclusions::Exclusion>,
+}
+impl Case {
+    /// Every origin in the case that points at a log event.
+    pub(crate) fn log_origins(&mut self) -> impl Iterator<Item = &mut Origin> {
+        let timeline = self.timeline.iter_mut().filter_map(|x| x.origin.as_mut());
+        let iocs = self.iocs.iter_mut().filter_map(|x| x.origin.as_mut());
+        let entities = self.entities.iter_mut().filter_map(|x| x.origin.as_mut());
+        timeline
+            .chain(iocs)
+            .chain(entities)
+            .filter(|origin| origin.ev.is_some())
+    }
 }
 /// A decision about one account, address or computer in one finding, or about all of it.
 #[derive(Clone, Default, Serialize, Deserialize)]

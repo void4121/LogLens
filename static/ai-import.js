@@ -5,6 +5,7 @@
 const inNode=typeof module!=="undefined"&&module.exports;
 const {momentOf,guessKind}=inNode?require("./case-tools.js"):root;
 const {timelineDuplicates,iocDuplicates,lineDuplicates,plain,refang,LINE_BREAK,LIST_BREAK}=inNode?require("./duplicates.js"):root;
+const {markLines}=inNode?require("./origins.js"):root;
 
 /* What the notes are called on screen and in the prompt. */
 const NOTE_SOURCES="team chat, notebook pages, ticketing notes and emails";
@@ -304,19 +305,21 @@ function planImport(answer,kase,{fields,writeUp,zone=null,evidence="",scope="cas
 
 /* Carries out the chosen items of a plan made for this case as it is now. */
 function applyPlan(kase,items,{newId,now,by=""}){
- kase.fields=kase.fields||{};const questions=[];
+ kase.fields=kase.fields||{};const questions=[],origin={from:"ai",at:now};
+ const mark=(field,text,lines)=>{kase.line_origins=markLines(kase.line_origins,field,[text],origin,lines)};
  const setLines=(key,lines)=>{if(kase.response_mode==="manual")kase.fields[key]=lines.join("\n");else{kase.response_attributes=kase.response_attributes||{};kase.response_attributes[key]=lines}};
  for(const key of new Set(items.filter(({change})=>change.replaces).map(({change})=>change.bullet)))setLines(key,[]);
  for(const {change} of items){
-  if(change.field)kase.fields[change.field]=change.value;
+  if(change.field){kase.fields[change.field]=change.value;mark(change.field,change.value,[change.value])}
   else if(change.line){
    const current=String(kase.fields[change.line]||"").trimEnd(),inline=ON_ONE_LINE.includes(change.line)&&!current.includes("\n")&&LIST_BREAK.test(current);
-   kase.fields[change.line]=!current?change.text:inline?`${current.replace(/[,;]$/,"")}, ${change.text}`:`${current}\n${change.text}`
-  }else if(change.bullet)setLines(change.bullet,[...writeUpLines(kase,change.bullet),change.text]);
-  else if(change.event)(kase.timeline=kase.timeline||[]).push({...change.event,id:newId()});
-  else if(change.ioc)(kase.iocs=kase.iocs||[]).push({...change.ioc,source_entities:[]});
+   kase.fields[change.line]=!current?change.text:inline?`${current.replace(/[,;]$/,"")}, ${change.text}`:`${current}\n${change.text}`;
+   const now=kase.fields[change.line];mark(change.line,change.text,now.split(ON_ONE_LINE.includes(change.line)&&!now.includes("\n")?LIST_BREAK:LINE_BREAK))
+  }else if(change.bullet){setLines(change.bullet,[...writeUpLines(kase,change.bullet),change.text]);mark(change.bullet,change.text,writeUpLines(kase,change.bullet))}
+  else if(change.event)(kase.timeline=kase.timeline||[]).push({...change.event,id:newId(),origin});
+  else if(change.ioc)(kase.iocs=kase.iocs||[]).push({...change.ioc,source_entities:[],origin});
   else if(change.finish){const task=kase.checklist.find(({text,done})=>text===change.finish&&!done);if(task){task.done=true;if(change.note&&!plain(task.note).includes(plain(change.note)))task.note=[task.note,change.note].filter(Boolean).join(" ")}}
-  else if(change.task)(kase.checklist=kase.checklist||[]).push({...change.task});
+  else if(change.task)(kase.checklist=kase.checklist||[]).push({...change.task,origin});
   else if(change.question)questions.push(change.question)
  }
  if(questions.length)(kase.notes_log=kase.notes_log||[]).push({id:newId(),ts:now,by,text:`Open questions from AI import (not verified)\n${questions.map(question=>"- "+question).join("\n")}`})

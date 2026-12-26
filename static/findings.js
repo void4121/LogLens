@@ -91,7 +91,7 @@ const tested={reviewId,reviewOf,setReview,setWholeReview,newSince,commonAddresse
 if(typeof module!=="undefined"&&module.exports){module.exports=tested;return}
 
 /* ---------- the page ---------- */
-let caseId="",answer=null,failure="",shown="open",trace=null,traceFailure="",asked={kind:"",value:""},tracing=false,library=null,upload=null,excluding=null,linked=false,request=0,traceRequest=0;
+let caseId="",answer=null,failure="",shown="open",trace=null,traceFailure="",asked={kind:"",value:""},tracing=false,library=null,upload=null,excluding=null,linked=false,request=0,traceRequest=0,wantedFinding="";
 const openFindings=new Set();
 const pane=()=>root.document.getElementById("p-findings");
 const isOpen=id=>CID==id&&TAB=="findings";
@@ -103,9 +103,12 @@ const isPinned=event=>C.timeline.some(entry=>entry.ev===event.id);
 /* An event row. `at` finds the event again when a button is pressed. */
 const eventRow=(event,repos,at)=>`<tr><td class="finding-time">${esc(time(event))}</td><td><b>${esc(event.event||event.log_type)}</b><div class="sub">${esc([event.actor,event.ip].filter(Boolean).join(" · "))}</div>${event.summary?`<div class="finding-text">${esc(event.summary)}</div>`:""}<div class="sub">${esc(event.file)}</div></td><td class="finding-buttons"><a href="${esc(logAddress(event,repos))}">Open in Logs</a><button type="button" data-finding-pin="${at}" ${isPinned(event)?"disabled":""}>${isPinned(event)?"On timeline":"Pin to timeline"}</button></td></tr>`;
 
-function pinEvent(event,repos,note){
+/* What an entry added from here remembers, so that the analyst can come back to it. */
+const findingOrigin=(finding,subject)=>newOrigin("finding",{name:finding.title,target:reviewId(finding,subject)});
+const traceOrigin=()=>newOrigin("trace",{name:asked.value,kind:asked.kind,value:asked.value});
+function pinEvent(event,repos,note,origin){
  if(isPinned(event))return false;
- C.timeline.push({id:uid(),ts:event.ts,title:(event.event||event.log_type)+(event.actor?" - "+event.actor:""),ip:event.ip||"",detail:event.summary||"",note,source:event.log_type+" / "+event.source,ev:event.id,repo:repos[event.repo]});
+ C.timeline.push({id:uid(),ts:event.ts,title:(event.event||event.log_type)+(event.actor?" - "+event.actor:""),ip:event.ip||"",detail:event.summary||"",note,source:event.log_type+" / "+event.source,ev:event.id,repo:repos[event.repo],origin});
  dirty();return true
 }
 
@@ -207,8 +210,8 @@ const detailsKey=item=>item.id||(item.closest("[data-finding-place]")?.dataset.f
 /* The event that a button in a row stands for, with the note it gets on the timeline. */
 function eventAt(place){
  const [from,a,b,c]=place.split(":");
- if(from=="t"){const step=trace.steps[a];return{event:step.event,repos:trace.repos,note:[step.why,...step.signs].join(". ")}}
- const finding=answer.findings[a];return{event:finding.subjects[b].events[c],repos:answer.repos,note:finding.title}
+ if(from=="t"){const step=trace.steps[a];return{event:step.event,repos:trace.repos,note:[step.why,...step.signs].join(". "),origin:traceOrigin()}}
+ const finding=answer.findings[a];return{event:finding.subjects[b].events[c],repos:answer.repos,note:finding.title,origin:findingOrigin(finding,finding.subjects[b])}
 }
 /* Buttons in the rows of a finding, which are made later than the rest. */
 function connect(box){
@@ -267,8 +270,8 @@ function connectRows(box){
   const hidden=answer?.exclusions?.find(other=>other.id==item.id)?.hidden;
   toast(hidden?`${number(hidden,"event")} left out`:"Excluded, but no event matches it here")
  });
- each("[data-finding-pin]",button=>{const {event,repos,note}=eventAt(button.dataset.findingPin);if(pinEvent(event,repos,note))toast("Pinned to timeline");draw()});
- each("[data-trace-ioc]",button=>{const {kind,value,why}=trace.values[button.dataset.traceIoc];toast(addIoc(indicatorKind(kind),value,why=="You asked about it"?"":why)?"Added to IOCs":"Already in IOCs")});
+ each("[data-finding-pin]",button=>{const {event,repos,note,origin}=eventAt(button.dataset.findingPin);if(pinEvent(event,repos,note,origin))toast("Pinned to timeline");draw()});
+ each("[data-trace-ioc]",button=>{const {kind,value,why}=trace.values[button.dataset.traceIoc];toast(addIoc(indicatorKind(kind),value,why=="You asked about it"?"":why,"",traceOrigin())?"Added to IOCs":"Already in IOCs")});
  each("[data-rule-remove]",async button=>{
   if(!root.confirm(`Remove ${button.dataset.ruleRemove}? Its rules stop being used in every case.`))return;
   const response=await api("/rules/"+encodeURIComponent(button.dataset.ruleRemove),{method:"DELETE"});
@@ -289,10 +292,11 @@ function connectTrace(){
   const current=manual?(C.fields.attack_vector||"").split(/\r?\n/).filter(text=>text.trim()):(C.response_attributes.attack_vector||[]),next=mergeResponseAttributes(current,[line],false);
   if(next.length==current.length)return toast("Already in the write-up");
   if(manual)C.fields.attack_vector=next.join("\n");else C.response_attributes.attack_vector=next;
+  markAdded("attack_vector",[line],traceOrigin());
   dirty();toast("Added to the write-up on the Overview tab")
  };
  if(get("trace-pin-all"))get("trace-pin-all").onclick=()=>{
-  const added=trace.steps.filter((step,index)=>(index==0||step.signs.length)&&pinEvent(step.event,trace.repos,[step.why,...step.signs].join(". "))).length;
+  const added=trace.steps.filter((step,index)=>(index==0||step.signs.length)&&pinEvent(step.event,trace.repos,[step.why,...step.signs].join(". "),traceOrigin())).length;
   toast(added?`${number(added,"event")} pinned to timeline`:"Already on the timeline");draw()
  };
  if(get("rule-files"))get("rule-files").onchange=async event=>{
@@ -303,18 +307,30 @@ function connectTrace(){
  }
 }
 
+/* Opens the finding that something on another tab was added from. */
+function showWanted(){
+ if(!wantedFinding||!answer)return;
+ const id=wantedFinding;wantedFinding="";clearTrace();
+ const at=answer.findings.findIndex(finding=>id.startsWith(finding.id+"|")),finding=answer.findings[at];
+ if(!finding){toast("This finding is no longer listed. Its logs, its rule or your exclusions may have changed.");return}
+ // The account or address may be excluded since. The rest of the finding is still worth showing.
+ const index=finding.subjects.findIndex(subject=>reviewId(finding,subject)==id);
+ shown=reviewOf(C.findings,finding,finding.subjects[Math.max(index,0)]).state;openFindings.add(finding.id);draw();
+ const card=pane().querySelector(`[data-finding="${CSS.escape(finding.id)}"]`);if(card)showPlace(card.querySelector(`[data-finding-place="${at}:${index}"]`)||card)
+}
 /* Back to the list of findings. */
 function clearTrace(){
  if(!asked.value)return;
  traceRequest++;asked={kind:"",value:""};trace=null;traceFailure="";tracing=false;linked=false;draw();root.document.getElementById("panes").scrollTop=0;
- if(root.location.hash.includes("/findings?"))root.location.hash=`#/case/${CID}/findings`
+ if(/\/findings\?.*\bvalue=/.test(root.location.hash))root.location.hash=`#/case/${CID}/findings`
 }
 async function loadFindings(redraw=false){
  const id=CID,turn=++request;let next=null,error="";
  try{const response=await api(`/cases/${id}/findings`);if(!response.ok)throw Error(await response.text()||`The server answered ${response.status}.`);next=await response.json()}catch(problem){error=problem.message}
  if(turn!=request||!isOpen(id))return;
  const changed=failure!=error||JSON.stringify(next)!=JSON.stringify(answer);
- answer=next;failure=error;if(changed||redraw)draw()
+ answer=next;failure=error;if(changed||redraw)draw();
+ showWanted()
 }
 async function loadRules(){
  try{const response=await api("/rules");if(!response.ok)throw Error(await response.text());library=await response.json()}catch(error){toast("Could not read the rules: "+error.message);return}
@@ -329,7 +345,7 @@ async function runTrace(kind,value){
 }
 function rFindings(){
  if(caseId!=CID){caseId=CID;answer=null;failure="";trace=null;traceFailure="";tracing=false;traceRequest++;asked={kind:"",value:""};shown="open";upload=null;excluding=null;linked=false;openFindings.clear()}
- const wanted=new URLSearchParams(root.location.hash.split("?")[1]||""),value=wanted.get("value");
+ const wanted=new URLSearchParams(root.location.hash.split("?")[1]||""),value=wanted.get("value");wantedFinding=wanted.get("finding")||"";
  // The address says what is traced, so the Findings tab and the browser's back button lead out of it.
  if(!value&&linked)clearTrace();
  linked=!!value;
