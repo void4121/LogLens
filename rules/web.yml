@@ -1,0 +1,55 @@
+title: A web request tried to break in
+id: 71564ce7-4346-57fd-bc0c-b89f77bdb2c5
+status: experimental
+description: The request holds text that only attacks use, such as a path to the password file.
+author: LogLens
+logsource:
+  product: loglens
+  service: web, unknown, splunk, fortinet, paloalto
+detection:
+  text:
+    - '../../..'
+    - '..%2f..%2f'
+    - '/etc/passwd'
+    - 'jndi:ldap'
+    - 'jndi:rmi'
+    - 'union select'
+    - 'union+select'
+    - 'union%20select'
+    - '<script>'
+    - '%3Cscript%3E'
+    - '/.env'
+    - '/wp-config.php'
+  condition: text
+falsepositives:
+  - Scanners send these to every site. It matters if the answer was 200.
+level: low
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - loglens.entry
+---
+title: A web request ran a command on the server
+id: 16556a09-c7b3-5258-855b-82540c56c77b
+status: experimental
+description: The request passes a command to a page, as a planted web shell does.
+author: LogLens
+logsource:
+  product: loglens
+  service: web, unknown, splunk, fortinet, paloalto
+detection:
+  text:
+    - 'cmd=whoami'
+    - 'cmd=id'
+    - 'exec=whoami'
+    - 'c=whoami'
+    - 'cmd.exe+/c'
+    - 'cmd.exe%20/c'
+  condition: text
+falsepositives:
+  - Rare in normal use.
+level: high
+tags:
+  - attack.persistence
+  - attack.t1505.003
+  - loglens.run

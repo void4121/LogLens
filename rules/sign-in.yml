@@ -1,0 +1,145 @@
+title: Sign-in from a script instead of a browser
+id: 3a467b8e-9b37-5bb2-8a39-6bff02ff408d
+status: experimental
+description: Attack tools often name themselves, such as python-requests. People sign in with a browser or an app.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  selection:
+    LogLens.signin: success
+    UserAgent|contains:
+      - python-requests
+      - python-urllib
+      - aiohttp
+      - curl/
+      - axios/
+      - go-http-client
+      - node-fetch
+      - fasthttp
+      - okhttp
+      - bav2ropc
+  condition: selection
+falsepositives:
+  - Your own scripts and monitoring do this too.
+level: medium
+tags:
+  - attack.initial-access
+  - attack.t1078
+  - loglens.signin
+---
+title: A sign-in was reported as fraud
+id: b445202d-635c-587f-8c06-849b21ca9a02
+status: experimental
+description: The user said that they didn't ask for this sign-in, so someone else has their password.
+author: LogLens
+logsource:
+  product: loglens
+  service: duo, okta
+detection:
+  duo:
+    result: fraud
+  okta:
+    eventType:
+      - user.account.report_suspicious_activity_by_enduser
+      - user.mfa.okta_verify.deny_push
+  condition: duo or okta
+falsepositives:
+  - People sometimes press the wrong button. Ask them.
+level: high
+tags:
+  - attack.credential-access
+  - attack.t1621
+  - loglens.signin
+---
+title: A bypass code was used instead of the second step
+id: 42946f8f-ccb3-5244-a57e-04c0e8cd50b0
+status: experimental
+description: Attackers ask the help desk for these codes.
+author: LogLens
+logsource:
+  product: loglens
+  service: duo
+detection:
+  selection:
+    factor: bypass_code
+    result: success
+  condition: selection
+falsepositives:
+  - Expected when someone has lost their phone.
+level: low
+tags:
+  - attack.initial-access
+  - attack.t1078
+  - loglens.signin
+---
+title: Okta sign-in methods were removed or reset
+id: c7233de4-8b5e-535f-9be3-f67bf4880a90
+status: experimental
+description: After a reset, the next person to sign in can add their own phone.
+author: LogLens
+logsource:
+  product: loglens
+  service: okta
+detection:
+  selection:
+    eventType:
+      - user.mfa.factor.deactivate
+      - user.mfa.factor.reset_all
+      - system.mfa.factor.deactivate
+  condition: selection
+falsepositives:
+  - Expected with a new phone or a help desk call.
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1556.006
+  - loglens.persist
+---
+title: Okta administrator rights were given or used for someone else
+id: 30aea8fb-8049-5d7e-8a37-7901bc654231
+status: experimental
+description: These rights reach every account and app.
+author: LogLens
+logsource:
+  product: loglens
+  service: okta
+detection:
+  selection:
+    eventType:
+      - user.account.privilege.grant
+      - group.privilege.grant
+      - user.session.impersonation.initiate
+      - system.api_token.create
+  condition: selection
+falsepositives:
+  - New staff in the IT team, or a support visit.
+level: high
+tags:
+  - attack.privilege-escalation
+  - attack.t1098.003
+  - loglens.persist
+---
+title: Okta detected a threat
+id: 5757ae3c-2a5a-584f-8204-7ef1cf6cee83
+status: experimental
+description: Okta's own checks found the request suspicious.
+author: LogLens
+logsource:
+  product: loglens
+  service: okta
+detection:
+  selection:
+    eventType:
+      - security.threat.detected
+      - security.attack.start
+      - user.risk.detect
+  condition: selection
+falsepositives:
+  - Shared or VPN addresses can cause it.
+level: high
+tags:
+  - attack.initial-access
+  - attack.t1078
+  - loglens.alert

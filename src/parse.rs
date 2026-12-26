@@ -88,6 +88,8 @@ const ACTOR_KEYS: &[&str] = &[
     "userprincipalname",
     "logonuser",
     "logonaccount",
+    // Okta: https://developer.okta.com/docs/api/openapi/okta-management/management/tag/SystemLog/
+    "actor.alternateid",
 ];
 const WINDOWS_SIGN_IN_EVENTS: &[&str] = &[
     "4624", "4625", "4634", "4647", "4768", "4769", "4770", "4771", "4776",
@@ -1510,6 +1512,11 @@ mod tests {
     fn products_with_nested_or_wrapped_events_are_read_in_full() {
         // name, text, log type, number of events, then the first event's actor, event, IP address, summary
         let cases = [
+            (
+                "okta.json",
+                r#"[{"published":"2026-11-05T14:15:00Z","eventType":"user.session.start","displayMessage":"User login to Okta","actor":{"alternateId":"ana@example.org","displayName":"Ana"},"client":{"ipAddress":"203.0.113.9"},"outcome":{"result":"FAILURE"}}]"#,
+                "unknown", 1, ["ana@example.org", "user.session.start", "203.0.113.9", ""],
+            ),
             (
                 "a.json",
                 r#"[{"createdDateTime":"2026-11-05T14:15:00Z","userDisplayName":"Ana","userPrincipalName":"ana@example.org","userId":"u1","appDisplayName":"Mail","ipAddress":"203.0.113.9","status":{"errorCode":50126,"failureReason":"Wrong password"},"deviceDetail":{"browser":"x"}}]"#,

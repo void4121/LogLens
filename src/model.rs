@@ -264,6 +264,25 @@ pub struct Case {
     /// Written and read by `static/duplicates.js`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept_duplicates: Vec<String>,
+    /// What the analyst decided about findings. Written and read by `static/findings.js`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub findings: Vec<FindingReview>,
+    /// What this case leaves out of its findings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub finding_exclusions: Vec<exclusions::Exclusion>,
+}
+/// A decision about one account, address or computer in one finding, or about all of it.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct FindingReview {
+    /// The rule and whom it is about, such as `rule-id|user:name@example.com`, or `rule-id|*` for the whole finding.
+    pub id: String,
+    /// `kept`, `dismissed`, or `open` for one that stays while the rest of the finding is dismissed.
+    pub state: String,
+    #[serde(default)]
+    pub at: i64,
+    /// How many events it had then. A dismissed finding is shown again when more arrive.
+    #[serde(default)]
+    pub events: usize,
 }
 /// Which tools the customer uses, and the logs asked for in this case. The guide itself is in `static/log-guide.js`.
 #[derive(Serialize, Deserialize, Clone, Default)]

@@ -121,6 +121,75 @@ Use the arrow keys to move between events. In the event details you can also tag
 
 New files go into **New log set**. To keep unrelated logs apart, choose **Manage** and save the current set under a name. That empties **New log set** for the next import. Timeline entries remember which set they came from.
 
+## Findings and Trace back
+
+The **Findings** tab checks every log in the case, in all log sets, and lists what is worth a look. A finding is a reason to look, not proof.
+
+- Findings start closed, with the number of accounts or addresses in each. Click one to see them, why it matters and when it can be normal.
+- **Keep** marks one that matters. **Dismiss** hides one that is normal, and it returns if more events arrive. Both are saved with the case. **Dismiss all** does this for an entire finding, except for what you kept.
+- **Exclude** leaves out a source you trust, as described below.
+- **Pin to timeline** adds an event to the timeline. Nothing is added by itself, and the report doesn't list findings.
+
+### Leave out what you know is fine
+
+Failed sign-ins from your own office can fill a finding. Choose **Exclude**, and enter the office's public IP address, a range such as `203.0.113.0/24`, or an account. LogLens suggests the address that most accounts in the finding share.
+
+- It applies to **this finding only**, unless you choose **All findings**. Be careful with that: a stolen account that is used from the office would then not show either.
+- It applies to **this case**, unless you choose **Every case on this computer**. Those are kept in the settings folder and aren't part of a case handoff.
+- The same finding still lists other addresses, so an attack from elsewhere shows.
+- The events stay in the logs. You can trace them, but Trace back no longer counts them as a sign of an attack.
+
+**Exclusions**, below the findings, shows how many events each one leaves out, and removes it.
+
+### Trace back to the start
+
+Enter something you know is bad: an account, IP address, link, domain, file hash, message ID or app. LogLens looks for events that share it, then for what those events share with others. It shows:
+
+- the **likely start**, such as a message that arrived shortly before a stranger signed in
+- each step in order, with how it is connected
+- the other accounts, and whether they were probably used, opened the link, or only received the message
+- what your logs can't show, such as a missing email log
+
+**Trace back** is also on each finding and indicator. Event details have **Trace address** and **Trace account**. **Add to the write-up** puts the likely start under the attack vector on the Overview tab.
+
+To return to the list, choose **All findings** or the Findings tab.
+
+An address or app that many people use, such as the office's, is not followed. LogLens lists it instead. Check each step before you rely on it, because two events can share a value by chance.
+
+### What was checked
+
+This list shows how LogLens read each file and how many rules fit it:
+
+| Coverage | Meaning |
+|---|---|
+| Checked | LogLens knows this export. |
+| Checked in part | Something limits the result, such as columns that aren't confirmed, or missing times. The reason is next to it. |
+| General checks only | LogLens doesn't know the product. It still looks for repeated failed sign-ins, new addresses and dangerous commands where the columns are recognized. |
+
+If accounts or addresses are missing, [match the columns](#import-other-kinds-of-logs) of that file. If its time zone is unknown, [set it](#time-zones), so that its events can be compared with other files.
+
+### Your own rules
+
+Under **Rules**, add Sigma rules as `.yml` files. They are kept in the settings folder on your computer and used in every case. Rules for logs that LogLens can't import, and rules that count events over time, are listed as not in use.
+
+A rule can apply to every log:
+
+```yaml
+title: Sign-in to the backup account
+author: Your name
+logsource:
+  product: loglens
+  service: any
+detection:
+  selection:
+    LogLens.actor: backup@example.com
+    LogLens.signin: success
+  condition: selection
+level: high
+```
+
+The common fields are `LogLens.actor`, `LogLens.event`, `LogLens.ip`, `LogLens.detail` and `LogLens.signin`. You can also use the column names of the log.
+
 ## Time zones
 
 LogLens shows times in UTC. To switch to Eastern or your local time, click the clock at the top or use **Show times in** on the Timeline tab. Reports always use UTC.

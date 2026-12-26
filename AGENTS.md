@@ -15,6 +15,12 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | add an API route | the module for that area, then list it in `src/main.rs` |
 | change what a case stores | `src/model.rs`. Older case files must still open, so give new fields a default |
 | change how cases are read or saved | `src/case_store.rs` and `src/sync.rs` |
+| add or change a rule for findings | `rules/*.yml`, in the Sigma format. Add an event it finds to the tests in `src/rules.rs` |
+| add a check that compares several events | `src/findings.rs` |
+| change what an exclusion can match | `src/exclusions.rs` |
+| map a product's columns for the rules | `src/seen.rs` |
+| change how an attack is traced | `src/trace.rs` |
+| change the Findings tab | `static/findings.js` |
 | change a screen | `static/index.html` |
 | add a tool to the log guide, or change its steps | `static/log-guide.js`, with a link to the vendor's page |
 | change when a log is suggested | `static/log-suggestions.js`, or `src/log_coverage.rs` for what is read from the logs. What a log can be searched for is in `static/log-guide.js` |
@@ -44,6 +50,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 - `node --test tests/log-suggestions.test.js` tests which logs are suggested next.
 - `node --test tests/duplicates.test.js` tests which entries are flagged as possible duplicates.
 - `node --test tests/ai-import.test.js` tests how AI answers are read, checked and added to a case.
+- `node --test tests/findings.test.js` tests how findings are sorted and reviewed, and how the coverage of a file is explained.
 - `node --test tests/tour.test.js` tests that the tour covers every tab and points at parts of the page that exist.
 - `cargo run` starts LogLens at http://127.0.0.1:8787. Set `LOGLENS_DATA` to a scratch folder first.
 - `cargo build --profile local` builds a program to try, faster than a release build.

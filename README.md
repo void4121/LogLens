@@ -42,6 +42,12 @@ Search every field, filter by user or IP address, or click a bar in the chart to
 
 ![A search for one IP address, with an inbox rule event open beside the results](./docs/images/event.png)
 
+### See what stands out, and where it began
+
+The **Findings** tab checks every imported log with rules and lists what is worth a look. **Trace back** starts from something you know is bad, such as an IP address, and follows it across all logs to the likely start and to the other accounts it reached. You can add your own [Sigma](https://sigmahq.io) rules.
+
+![Trace back, from one IP address to the phishing message that came first](./docs/images/trace-back.png)
+
 ### Build the timeline
 
 Pinned events and your own entries appear in order, in UTC, Eastern or your local time. Use **Why is this meaningful?** to explain why each one matters.

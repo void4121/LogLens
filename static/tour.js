@@ -41,6 +41,10 @@ const STEPS=[
  {part:"Logs",at:"logs",on:"#detail",open:"event",title:"One event",text:"Everything the log said. From here you can <b>pin it to the timeline</b>, save its IP address or user as an indicator, tag a MITRE ATT&CK technique, or use <b>Only this</b> and <b>Hide</b> to filter by a value.",tip:"The arrow keys move to the next and previous event."},
  {part:"Logs",at:"logs",on:".log-repo-control",open:"logData",title:"Separate sets of logs",text:"New files join the current set. Choose <b>Manage</b> to save it under a name and start an empty one, so that unrelated logs stay apart. <b>Export CSV</b>, at the top of this panel, saves the events that match your filters."},
 
+ {part:"Findings",at:"findings",on:"#finding-list",open:"findings",title:"What stands out",text:"Rules look through every log in the case and list what is worth a look, the worst first. Click one to open it. <b>Keep</b> what matters and <b>Dismiss</b> what is normal. <b>Exclude</b> leaves out a source you trust, such as your office's address.",tip:"Findings go into the timeline only when you choose <b>Pin to timeline</b>."},
+ {part:"Findings",at:"findings",on:"#trace-card",open:"trace",title:"Trace back",text:"Start from something you know is bad, here the attacker's address. LogLens follows it to the <b>likely start</b>, step by step, and lists the other accounts it reached. It also says what your logs can't show."},
+ {part:"Findings",at:"findings",on:"#finding-coverage",open:"coverage",title:"What was checked",text:"Some files can be checked better than others. This lists each file, how LogLens read it and what limits the result.",tip:"Under <b>Rules</b>, below it, you can add Sigma rules of your own."},
+
  {part:"IOCs",at:"iocs",on:".ioc-results:not(.observed-entities)",title:"Indicators",text:"The IP addresses, accounts, domains and files that matter in this case. Paste a list to add several at once. The note you write on one also goes into the report."},
  {part:"IOCs",at:"iocs",on:".ioc-check-panel",title:"Look them up",text:"Checks indicators with VirusTotal, AbuseIPDB and AlienVault OTX, once you have added your keys. It only runs when you start it, and results are saved with the case. Lookups are off in the tour."},
  {part:"IOCs",at:"iocs",on:"[data-next-logs]:not([hidden])",title:"Logs to pull",text:"When an indicator points to a log you don't have yet, this button says which one, who to ask for and why."},
@@ -86,6 +90,13 @@ const OPENERS={
  logGuide(){if(!logsReady())return false;if(!element("guide-dialog").open)openLogGuide();return true},
  filters(){if(!logsReady())return false;logExclusionsOpen=true;syncLogExclusionDrawer();return true},
  event(){if(!logsReady())return false;const event=D.events.find(event=>event.event=="New-InboxRule")||D.events[0];if(event)show(event.id);return true},
+ findings(){clearTrace();return!!element("finding-list")},
+ coverage(){clearTrace();const files=element("finding-coverage");if(files)files.open=true;return!!files},
+ trace(){
+  if(!element("trace-form"))return false;
+  if(!element("trace-value").value){runTrace("ip","203.0.113.77");return false}
+  return!!document.querySelector(".trace-start")
+ },
  network(){return graphView("network")},
  map(){return graphView("locations")},
  review(){const panel=document.querySelector(".report-qa-panel");if(panel)panel.open=true;return!!panel},
