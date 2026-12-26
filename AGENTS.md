@@ -22,6 +22,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | change how an attack is traced | `src/trace.rs` |
 | change the Findings tab | `static/findings.js` |
 | change a screen | `static/index.html` |
+| explain something on a screen | `help(text, about)` in `static/index.html`, which hides it behind a "?". Keep on the page only what someone needs every time |
 | add a tool to the log guide, or change its steps | `static/log-guide.js`, with a link to the vendor's page |
 | change when a log is suggested | `static/log-suggestions.js`, or `src/log_coverage.rs` for what is read from the logs. What a log can be searched for is in `static/log-guide.js` |
 | change what counts as a possible duplicate, or how two entries merge | `static/duplicates.js` |

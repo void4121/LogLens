@@ -128,7 +128,7 @@ function excludeFormHtml(finding){
 }
 function findingBody({finding,subjects},hidden){
  const place=answer.findings.indexOf(finding);
- return`${excluding?.id==finding.id?excludeFormHtml(finding):""}<p>${esc(finding.description)}${finding.normal.length?` <span class="sub"><b>Can be normal:</b> ${esc(finding.normal.join(" "))}</span>`:""}</p>
+ return`${excluding?.id==finding.id?excludeFormHtml(finding):""}<p>${esc(finding.description)}${finding.normal.length?help("This can be normal:\n"+finding.normal.join("\n"),"when this is normal"):""}</p>
  ${subjects.map(subject=>subjectHtml(finding,subject,`${place}:${finding.subjects.indexOf(subject)}`)).join("")}
  ${hidden?`<p class="sub">${number(hidden,"more account or address","more accounts or addresses")} not listed.</p>`:""}
  <p class="sub finding-author">${techniques(finding.techniques)} ${finding.own?"Your rule":"Rule"} by ${esc(finding.author||"an unnamed author")}${finding.references.filter(link=>/^https?:\/\//i.test(link)).map(link=>` · <a href="${esc(link)}" target="_blank" rel="noopener">Reference</a>`).join("")}</p>`
