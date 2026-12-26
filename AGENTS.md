@@ -26,6 +26,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | change what counts as a possible duplicate, or how two entries merge | `static/duplicates.js` |
 | change what AI import asks for, or how it reads an answer | `static/ai-import.js` |
 | change what the guided tour says or highlights | `STEPS` in `static/tour.js`. Its sample case is in `static/tour-sample.js` |
+| add something to a case from another tab | give it an `origin` with `newOrigin`, or call `markAdded` for a line on Overview. How it is shown and opened is in `static/origins.js` |
 | change the Word report | `src/report.rs` |
 | record a design decision | `docs/adr/NNNN-title.md` |
 
@@ -50,6 +51,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 - `node --test tests/duplicates.test.js` tests which entries are flagged as possible duplicates.
 - `node --test tests/ai-import.test.js` tests how AI answers are read, checked and added to a case.
 - `node --test tests/findings.test.js` tests how findings are sorted and reviewed, and how the coverage of a file is explained.
+- `node --test tests/origins.test.js` tests where entries and lines came from, and what their marks open.
 - `node --test tests/tour.test.js` tests that the tour covers every tab and points at parts of the page that exist.
 - `cargo run` starts LogLens at http://127.0.0.1:8787. Set `LOGLENS_DATA` to a scratch folder first.
 - `cargo build --profile local` builds a program to try, faster than a release build.

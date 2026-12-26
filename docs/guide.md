@@ -5,6 +5,7 @@ The [README](../README.md) shows how to get started. This guide covers the detai
 - [Take the guided tour](#take-the-guided-tour)
 - [Cases, tasks and playbooks](#cases-tasks-and-playbooks)
 - [Import notes with an AI assistant](#import-notes-with-an-ai-assistant)
+- [See where something came from](#see-where-something-came-from)
 - [Possible duplicates](#possible-duplicates)
 - [Know which logs to pull](#know-which-logs-to-pull)
 - [Work with logs](#work-with-logs)
@@ -58,6 +59,14 @@ The notes icon at the end of the tabs opens a journal that you can use from any 
 **Times** that don't state a time zone are kept as text until you choose the zone at the top of the review. So are times in a zone that LogLens can't place, such as CST, which means different things in different countries. Questions that the assistant could not settle go to the investigator notes.
 
 **Undo** removes everything that was added, until you change something else in the case.
+
+## See where something came from
+
+Anything added from another part of LogLens has a small mark that says where it came from, such as **Findings**, **Trace back**, **Logs**, **Graph**, **Investigator notes** or **AI import**. Marks are on the **Overview**, **Tasks**, **Timeline**, **IOCs** and **Evidence** tabs.
+
+Click a mark to open that finding, trace, log event, graph or note. Use your browser's Back button to return. Marks without a link, such as **AI import** and **Playbook**, have no page to open. What you typed yourself has no mark, and marks are not in the report.
+
+Older cases show a mark where it can be worked out, such as for events pinned from logs. Under a text box, the mark names the line. It stays with the line while you edit it, and goes away when you replace most of the text.
 
 ## Possible duplicates
 

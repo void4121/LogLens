@@ -300,6 +300,15 @@ async fn main() {
             }),
         )
         .route(
+            "/origins.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/origins.js"),
+                )
+            }),
+        )
+        .route(
             "/findings.js",
             get(|| async {
                 (

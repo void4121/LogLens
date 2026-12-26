@@ -53,6 +53,7 @@ function dropRepeatedIocs(list){
   if(!first){seen.set(iocId(item),item);return true}
   if(first.note&&item.note&&first.note!==item.note)return true;
   first.note=first.note||item.note;
+  if(item.origin&&!first.origin)first.origin=item.origin;
   first.source_entities=[...new Set([...(first.source_entities||[]),...(item.source_entities||[])])];
   if(first.lookups||item.lookups)first.lookups=mergeLookups(first.lookups||[],item.lookups||[]);
   return false
@@ -87,6 +88,8 @@ function mergeValue(base,mine,theirs,label,conflicts){
   for(const key of new Set([...Object.keys(theirs),...Object.keys(mine)])){
    if(TIMES.has(key)){merged[key]=Math.max(Number(mine[key])||0,Number(theirs[key])||0);continue}
    if(key==="lookups"&&isIoc(mine)){merged[key]=mergeLookups(mine[key]||[],theirs[key]||[]);continue}
+   /* Two people may add the same thing from different places. Either place will do, so nobody is asked. */
+   if(key==="origin"){merged[key]=theirs[key]||mine[key];continue}
    const before=conflicts.length,value=mergeValue(from[key],mine[key],theirs[key],[label,key.replaceAll("_"," ")].filter(Boolean).join(" › "),conflicts);
    if(value!==undefined)merged[key]=value;
    if(conflicts.length>before&&!conflicts[conflicts.length-1].apply)conflicts[conflicts.length-1].apply=choice=>{merged[key]=choice}
