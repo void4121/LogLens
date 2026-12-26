@@ -17,6 +17,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | change how cases are read or saved | `src/case_store.rs` and `src/sync.rs` |
 | add or change a rule for findings | `rules/*.yml`, in the Sigma format. Add an event it finds to the tests in `src/rules.rs` |
 | add a check that compares several events | `src/findings.rs` |
+| change what an exclusion can match | `src/exclusions.rs` |
 | map a product's columns for the rules | `src/seen.rs` |
 | change how an attack is traced | `src/trace.rs` |
 | change the Findings tab | `static/findings.js` |

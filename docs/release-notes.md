@@ -19,11 +19,11 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 ## Included
 
-**If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups, reviewed findings and the duplicates you chose to keep.
+**If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups, reviewed findings, exclusions and the duplicates you chose to keep.
 
 New in 0.9.0:
 
-- **Findings:** a new tab checks every log in the case with rules, and lists what is worth a look, the worst first. Keep what matters, dismiss what is normal, and pin events to the timeline. It also says how well each file could be checked.
+- **Findings:** a new tab checks every log in the case with rules, and lists what is worth a look, the worst first. Keep what matters, dismiss what is normal, exclude addresses you trust, and pin events to the timeline. It also says how well each file could be checked.
 - **Trace back:** start from a bad IP address, account, link or file, and see the likely start of the attack, each step after it, and the other accounts it reached. You can also start it from an event or an indicator.
 - **Your own rules:** add Sigma rules under **Findings → Rules**.
 - **Okta logs:** the account is now recognized. Import the file again to see it on the Logs tab.

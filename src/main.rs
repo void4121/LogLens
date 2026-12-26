@@ -3,6 +3,7 @@ mod cases;
 mod column_match;
 mod evidence;
 mod excel;
+mod exclusions;
 mod filters;
 mod findings;
 mod geolocation;
@@ -190,6 +191,11 @@ fn api_routes() -> Router<Shared> {
         .route("/api/cases/:id/log-coverage", post(log_coverage))
         .route("/api/cases/:id/findings", get(case_findings))
         .route("/api/cases/:id/trace", post(trace::trace_case))
+        .route("/api/finding-exclusions", post(exclusions::add_exclusion))
+        .route(
+            "/api/finding-exclusions/:id",
+            axum::routing::delete(exclusions::delete_exclusion),
+        )
         .route("/api/rules", get(list_rules).post(add_rules))
         .route("/api/rules/:name", axum::routing::delete(delete_rules))
         .route("/api/cases/:id/timeline-marks", get(list_timeline_marks))

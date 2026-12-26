@@ -1,6 +1,7 @@
 //! Looks for signs of an attack in every log set of a case: with the Sigma rules (`src/rules.rs`), and with checks that
 //! need more than one event, such as guessed passwords. `src/trace.rs` follows an attack through the same events.
 use crate::{
+    exclusions::{self, Exclusions},
     log_query::in_parallel,
     rules::{load_rules, Rules},
     seen::{is_person, is_public, links, LinkKind, Names, Product, SignIn, View},
@@ -13,7 +14,7 @@ const DAY: i64 = 24 * HOUR;
 /// How many events of one finding are sent to the page. The count covers all of them.
 const SHOWN_EVENTS: usize = 25;
 /// How many people or addresses one finding lists.
-const SHOWN_SUBJECTS: usize = 200;
+const SHOWN_SUBJECTS: usize = 500;
 
 /// What is kept of an event once its log set has been read.
 pub(crate) struct Seen {
@@ -281,13 +282,13 @@ fn read_case(
     logs
 }
 
-/// Reads and checks every log set of a case, then gives the result to `work`, away from the threads that answer requests.
+/// Reads and checks every log set of a case, then gives the result and what the analyst excluded to `work`, away from the threads that answer requests.
 pub(crate) async fn with_case_logs(
     app: Shared,
     id: String,
-    work: impl FnOnce(&CaseLogs) -> serde_json::Value + Send + 'static,
+    work: impl FnOnce(&CaseLogs, &Exclusions) -> serde_json::Value + Send + 'static,
 ) -> Response {
-    let (folder, sets, unchecked) = {
+    let (folder, sets, unchecked, of_case) = {
         let mut cases = app.cases.write().unwrap();
         if let Err(error) = sync::sync_case(&app.dir, &mut cases, &id) {
             return sync_failed(error);
@@ -301,11 +302,14 @@ pub(crate) async fn with_case_logs(
             .map(|repo| (repo.id.clone(), repo.name.clone()))
             .collect();
         let unchecked: Vec<String> = data.repository_load_error.iter().cloned().collect();
-        (data.folder.clone(), sets, unchecked)
+        let of_case = data.case.finding_exclusions.clone();
+        (data.folder.clone(), sets, unchecked, of_case)
     };
     let done = tokio::task::spawn_blocking(move || {
         let rules = load_rules(&app.settings_dir)?;
-        Ok::<_, String>(work(&read_case(folder, sets, unchecked, rules)))
+        let exclusions = Exclusions::new(&of_case, &exclusions::saved(&app.settings_dir)?);
+        let logs = read_case(folder, sets, unchecked, rules);
+        Ok::<_, String>(work(&logs, &exclusions))
     });
     match done.await {
         Ok(Ok(answer)) => Json(answer).into_response(),
@@ -437,8 +441,8 @@ fn busiest(
 }
 
 /// Runs the checks over several events. Files whose time zone is unknown are each looked at by themselves, because
-/// their times can't be compared with others.
-pub(crate) fn find_patterns(events: &[Seen]) -> Vec<Hit> {
+/// their times can't be compared with others. Events that are excluded from a check don't count in it.
+pub(crate) fn find_patterns(events: &[Seen], exclusions: &Exclusions) -> Vec<Hit> {
     let mut streams: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     // The same event is often in two exports. It must not count as two sign-ins.
     let mut known: HashMap<(i64, &str, &str, &str, bool), &Arc<str>> = HashMap::new();
@@ -463,12 +467,13 @@ pub(crate) fn find_patterns(events: &[Seen]) -> Vec<Hit> {
     }
     let mut hits: Vec<Hit> = vec![];
     for stream in streams.values() {
-        patterns_in(events, stream, &mut hits);
+        patterns_in(events, stream, exclusions, &mut hits);
     }
     hits
 }
 
-fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
+fn patterns_in(events: &[Seen], stream: &[usize], exclusions: &Exclusions, hits: &mut Vec<Hit>) {
+    let counts = |pattern: &Pattern, place: usize| !exclusions.hide(pattern.id, &events[place]);
     let time = |place: usize| events[place].ts.unwrap_or_default();
     // By account and address, and by account or address alone.
     let mut pairs: BTreeMap<(String, &str), Vec<usize>> = BTreeMap::new();
@@ -481,13 +486,13 @@ fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
         let Some(person) = event.person() else {
             continue;
         };
-        if event.download {
+        if event.download && counts(&MANY_DOWNLOADS, place) {
             downloads.entry(person.clone()).or_default().push(place);
         }
         match event.sign_in {
             Some(SignIn::Failure) => {
                 pairs.entry((person, &event.ip)).or_default().push(place);
-                if !event.ip.is_empty() {
+                if !event.ip.is_empty() && counts(&SPRAYED, place) {
                     failed_at.entry(&event.ip).or_default().push(place);
                 }
             }
@@ -496,11 +501,15 @@ fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
                     .entry((person.clone(), &event.ip))
                     .or_default()
                     .push(place);
-                second_step.entry(person.clone()).or_default().push(place);
+                if counts(&TIRED_OUT, place) {
+                    second_step.entry(person.clone()).or_default().push(place);
+                }
                 signed_in.entry(person).or_default().push(place);
             }
-            Some(SignIn::SecondStep) => second_step.entry(person).or_default().push(place),
-            None => {}
+            Some(SignIn::SecondStep) if counts(&TIRED_OUT, place) => {
+                second_step.entry(person).or_default().push(place)
+            }
+            _ => {}
         }
     }
     let worked = |place: &usize| events[*place].sign_in == Some(SignIn::Success);
@@ -527,11 +536,14 @@ fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
                 None => continue,
             },
         };
-        hits.push(Hit {
-            pattern,
-            subject: ("user", person.clone()),
-            events: found,
-        });
+        // All of these events have the same account and address.
+        if counts(pattern, found[0]) {
+            hits.push(Hit {
+                pattern,
+                subject: ("user", person.clone()),
+                events: found,
+            });
+        }
     }
     for (ip, places) in &failed_at {
         let mut start = 0;
@@ -595,11 +607,17 @@ fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
             });
         }
     }
-    new_networks(events, &signed_in, hits);
+    new_networks(events, &signed_in, exclusions, hits);
 }
 
 /// Sign-ins from networks that an account didn't use before. An account needs a history first, or every address is new.
-fn new_networks(events: &[Seen], signed_in: &BTreeMap<String, Vec<usize>>, hits: &mut Vec<Hit>) {
+/// An excluded sign-in is still part of that history.
+fn new_networks(
+    events: &[Seen],
+    signed_in: &BTreeMap<String, Vec<usize>>,
+    exclusions: &Exclusions,
+    hits: &mut Vec<Hit>,
+) {
     let time = |place: usize| events[place].ts.unwrap_or_default();
     let mut users: HashMap<String, BTreeSet<&str>> = HashMap::new();
     for (person, places) in signed_in {
@@ -626,12 +644,16 @@ fn new_networks(events: &[Seen], signed_in: &BTreeMap<String, Vec<usize>>, hits:
             let shared = users.get(&net).map_or(0, BTreeSet::len) > 5;
             if !known && !shared && count >= 5 && time(place) - first >= 2 * DAY {
                 found.push(place);
-                by_address.entry(ip).or_default().push((person, place));
+                if !exclusions.hide(SHARED_NEW.id, &events[place]) {
+                    by_address.entry(ip).or_default().push((person, place));
+                }
             }
             before.insert(net);
         }
         // Someone whose network changes all the time is on a mobile one, so another change means little.
-        if !found.is_empty() && found.len() <= 5 {
+        let often = found.len() > 5;
+        found.retain(|place| !exclusions.hide(NEW_ADDRESS.id, &events[*place]));
+        if !found.is_empty() && !often {
             hits.push(Hit {
                 pattern: &NEW_ADDRESS,
                 subject: ("user", person.clone()),
@@ -701,11 +723,21 @@ fn subject_of(event: &Seen) -> (&'static str, String) {
         .map_or(("", String::new()), |(_, host)| ("host", host.clone()))
 }
 
-fn describe(logs: &CaseLogs) -> serde_json::Value {
+fn describe(logs: &CaseLogs, exclusions: &Exclusions) -> serde_json::Value {
+    let mut hidden: Vec<HashSet<usize>> = vec![HashSet::new(); exclusions.len()];
+    let mut hide = |finding: &str, place: usize| {
+        let mut any = false;
+        for exclusion in exclusions.matching(finding, &logs.events[place]) {
+            hidden[exclusion].insert(place);
+            any = true;
+        }
+        any
+    };
     let mut by_rule: BTreeMap<u32, BTreeMap<(&str, String), Vec<usize>>> = BTreeMap::new();
     for (place, event) in logs.events.iter().enumerate() {
         for rule in &event.rules {
-            if logs.rules.all[*rule as usize].level != "informational" {
+            let about = &logs.rules.all[*rule as usize];
+            if about.level != "informational" && !hide(&about.id, place) {
                 by_rule
                     .entry(*rule)
                     .or_default()
@@ -737,7 +769,15 @@ fn describe(logs: &CaseLogs) -> serde_json::Value {
             "normal": rule.normal, "author": rule.author, "own": rule.own, "techniques": rule.techniques,
             "references": rule.references, "events": events, "subject_count": count, "subjects": subjects}));
     }
-    let hits = find_patterns(&logs.events);
+    if !exclusions.is_empty() {
+        // Only to say how much is hidden.
+        for hit in find_patterns(&logs.events, &Exclusions::default()) {
+            for place in hit.events {
+                hide(hit.pattern.id, place);
+            }
+        }
+    }
+    let hits = find_patterns(&logs.events, exclusions);
     for pattern in PATTERNS {
         let mut found: BTreeMap<(&str, String), Vec<usize>> = BTreeMap::new();
         for hit in hits.iter().filter(|hit| hit.pattern.id == pattern.id) {
@@ -769,7 +809,7 @@ fn describe(logs: &CaseLogs) -> serde_json::Value {
         })
         .collect();
     json!({"findings": findings, "files": files, "repos": logs.repos, "unchecked": logs.unchecked,
-        "events": logs.events.len(),
+        "events": logs.events.len(), "exclusions": exclusions.describe(&hidden),
         "rules": logs.rules.all.iter().filter(|rule| rule.level != "informational").count() + PATTERNS.len()})
 }
 
@@ -811,7 +851,7 @@ pub(crate) mod tests {
             .collect()
     }
     fn found(files: &[(&str, String)]) -> Vec<(&'static str, String, usize)> {
-        find_patterns(&case_logs(files).events)
+        find_patterns(&case_logs(files).events, &Exclusions::default())
             .into_iter()
             .map(|hit| (hit.pattern.id, hit.subject.1, hit.events.len()))
             .collect()
@@ -944,7 +984,7 @@ pub(crate) mod tests {
         };
         let logs = case_logs(&[local("a.jsonl"), local("b.jsonl")]);
         assert!(logs.events.iter().all(|event| event.zone_unknown));
-        assert!(find_patterns(&logs.events).is_empty());
+        assert!(find_patterns(&logs.events, &Exclusions::default()).is_empty());
     }
 
     #[test]
@@ -952,7 +992,7 @@ pub(crate) mod tests {
         let answer = describe(&case_logs(&[
             ("vpn.jsonl", failures(10)),
             ("okta.json", r#"[{"published":"2026-11-05T14:15:00Z","eventType":"user.mfa.factor.reset_all","displayMessage":"Reset","actor":{"alternateId":"a@example.org"},"outcome":{"result":"SUCCESS"}}]"#.into()),
-        ]));
+        ]), &Exclusions::default());
         let files = answer["files"].as_array().unwrap();
         assert_eq!(
             (
@@ -980,5 +1020,68 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!(answer["findings"][1]["subjects"][0]["count"], 10);
+    }
+
+    #[test]
+    fn exclusions_hide_matches_and_nothing_else() {
+        let exclude = |finding: &str, kind: &str, value: &str| {
+            Exclusions::new(
+                &[exclusions::Exclusion {
+                    finding: finding.into(),
+                    kind: kind.into(),
+                    value: value.into(),
+                    ..Default::default()
+                }],
+                &[],
+            )
+        };
+        let other = failures(10)
+            .replace("a@example.org", "b@example.org")
+            .replace("203.0.113.9", "198.51.100.7");
+        let logs = case_logs(&[("vpn.jsonl", failures(12) + &other)]);
+        let accounts = |exclusions: &Exclusions| -> Vec<String> {
+            describe(&logs, exclusions)["findings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|finding| finding["subjects"].as_array().unwrap())
+                .map(|subject| subject["value"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(
+            accounts(&Exclusions::default()),
+            ["a@example.org", "b@example.org"]
+        );
+        let office = exclude(GUESSING.id, "ip", "203.0.113.0/24");
+        assert_eq!(accounts(&office), ["b@example.org"]);
+        assert_eq!(describe(&logs, &office)["exclusions"][0]["hidden"], 12);
+        assert_eq!(
+            accounts(&exclude("", "user", "B@example.org")),
+            ["a@example.org"]
+        );
+        // Another finding, or half an address, hides nothing.
+        assert_eq!(accounts(&exclude(SPRAYED.id, "ip", "203.0.113.9")).len(), 2);
+        assert!(exclude("", "ip", "203.0.113").is_empty());
+    }
+
+    #[test]
+    fn an_attack_from_elsewhere_shows_although_the_office_is_excluded() {
+        let office: String = (0..80)
+            .map(|i| format!("{{\"timestamp\":\"2026-11-05T09:{:02}:{:02}Z\",\"user\":\"a@example.org\",\"event\":\"FileDownloaded\",\"ip\":\"203.0.113.9\"}}\n", i / 2, i % 2))
+            .collect();
+        let away = (0..55)
+            .map(|i| format!("{{\"timestamp\":\"2026-11-06T02:{i:02}:00Z\",\"user\":\"a@example.org\",\"event\":\"FileDownloaded\",\"ip\":\"198.51.100.7\"}}\n"))
+            .collect::<String>();
+        let logs = case_logs(&[("files.jsonl", office + &away)]);
+        let exclusion = exclusions::Exclusion {
+            kind: "ip".into(),
+            value: "203.0.113.9".into(),
+            ..Default::default()
+        };
+        let hits = find_patterns(&logs.events, &Exclusions::new(&[exclusion], &[]));
+        assert_eq!(
+            hits.iter().map(|hit| hit.events.len()).collect::<Vec<_>>(),
+            [55]
+        );
     }
 }
