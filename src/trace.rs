@@ -1,7 +1,6 @@
 //! Trace back: from one account, address, link, file or app to how the attack probably began, and to who else it reached.
 //! It follows values that events share, and gives the reason for each step. It never claims more than the logs show.
 use crate::{
-    exclusions::Exclusions,
     findings::{
         find_patterns, network, with_case_logs, CaseLogs, Pattern, Seen, GUESSED, GUESSING, SPRAYED,
     },
@@ -95,7 +94,7 @@ fn kind_name(kind: LinkKind) -> &'static str {
 
 impl<'a> Trace<'a> {
     /// An excluded match is not a sign of an attack, but its event is still followed when it shares a value.
-    fn new(logs: &'a CaseLogs, exclusions: &Exclusions) -> Self {
+    fn new(logs: &'a CaseLogs) -> Self {
         let events = &logs.events[..];
         let mut signs: HashMap<usize, Vec<Sign>> = HashMap::new();
         for (place, event) in events.iter().enumerate() {
@@ -104,8 +103,7 @@ impl<'a> Trace<'a> {
                 .iter()
                 .map(|rule| &logs.rules.all[*rule as usize])
             {
-                if matches!(rule.level, "medium" | "high" | "critical")
-                    && !exclusions.hide(&rule.id, event)
+                if matches!(rule.level, "medium" | "high" | "critical") && event.excluded.is_empty()
                 {
                     signs.entry(place).or_default().push(Sign {
                         title: rule.title.clone(),
@@ -115,7 +113,7 @@ impl<'a> Trace<'a> {
                 }
             }
         }
-        for hit in find_patterns(events, exclusions) {
+        for hit in find_patterns(events) {
             let step = |pattern: &Pattern, place: usize| {
                 if events[place].sign_in == Some(SignIn::Success) {
                     Some(Step::SignIn)
@@ -660,9 +658,9 @@ fn values_asked(kind: &str, value: &str) -> Vec<Value> {
         .collect()
 }
 
-fn trace(logs: &CaseLogs, exclusions: &Exclusions, kind: &str, value: &str) -> serde_json::Value {
+fn trace(logs: &CaseLogs, kind: &str, value: &str) -> serde_json::Value {
     let asked = value.trim().trim_matches(['<', '>']).to_lowercase();
-    let mut trace = Trace::new(logs, exclusions);
+    let mut trace = Trace::new(logs);
     let mut present = false;
     if kind == "user" {
         present = trace.by_person.contains_key(&asked);
@@ -702,8 +700,8 @@ pub(crate) async fn trace_case(
         )
             .into_response();
     }
-    with_case_logs(app, id, move |logs, exclusions| {
-        trace(logs, exclusions, &request.kind, &request.value)
+    with_case_logs(app, id, move |logs| {
+        trace(logs, &request.kind, &request.value)
     })
     .await
 }
@@ -711,7 +709,7 @@ pub(crate) async fn trace_case(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::findings::tests::{case_logs, vpn};
+    use crate::findings::tests::{case_logs, case_logs_without, vpn};
 
     const GMAIL: &str =
         "Date,Event,Message ID,Subject,Owner,From (Envelope),Target link URL,IP address\n";
@@ -767,7 +765,7 @@ mod tests {
             ("ip", "203.0.113.9"),
             ("app", "9.apps"),
         ] {
-            let answer = trace(&logs, &Exclusions::default(), kind, value);
+            let answer = trace(&logs, kind, value);
             assert_eq!(answer["start"]["kind"], "click", "{kind}: {answer:#}");
             assert_eq!(
                 times(&answer),
@@ -788,14 +786,14 @@ mod tests {
             );
             assert_eq!(part(&answer, "user4@example.org"), None);
         }
-        let from_site = trace(&logs, &Exclusions::default(), "domain", "login.example.net");
+        let from_site = trace(&logs, "domain", "login.example.net");
         assert_eq!(times(&from_site), ["09:02", "09:30"]);
     }
 
     #[test]
     fn without_the_email_log_the_answer_says_what_is_missing() {
         let logs = case_logs(&phished()[1..]);
-        let answer = trace(&logs, &Exclusions::default(), "user", "user1@example.org");
+        let answer = trace(&logs, "user", "user1@example.org");
         assert_eq!(answer["start"]["kind"], "signin");
         assert!(
             answer["gaps"][0].as_str().unwrap().contains("No email log"),
@@ -806,7 +804,7 @@ mod tests {
     #[test]
     fn an_account_with_nothing_suspicious_has_no_story() {
         let logs = case_logs(&phished());
-        let answer = trace(&logs, &Exclusions::default(), "user", "user5@example.org");
+        let answer = trace(&logs, "user", "user5@example.org");
         assert_eq!(
             (
                 answer["present"].as_bool(),
@@ -815,10 +813,7 @@ mod tests {
             (Some(true), 0)
         );
         assert!(answer["start"].is_null());
-        assert_eq!(
-            trace(&logs, &Exclusions::default(), "user", "nobody@example.org")["present"],
-            false
-        );
+        assert_eq!(trace(&logs, "user", "nobody@example.org")["present"], false);
     }
 
     #[test]
@@ -826,12 +821,7 @@ mod tests {
         let mut files = phished();
         // The attacker's rule was made from the office's network, such as with a stolen laptop.
         files[1].1 += "2026-11-07T10:00:00Z,Successful login,user6@example.org,198.51.100.10,Google Password,true\n";
-        let answer = trace(
-            &case_logs(&files),
-            &Exclusions::default(),
-            "user",
-            "user6@example.org",
-        );
+        let answer = trace(&case_logs(&files), "user", "user6@example.org");
         assert_eq!(part(&answer, "user5@example.org"), None);
         assert_eq!(answer["steps"].as_array().unwrap().len(), 1);
     }
@@ -861,12 +851,7 @@ mod tests {
                 "203.0.113.9",
             ),
         ]);
-        let answer = trace(
-            &case_logs(&[("vpn.jsonl", lines)]),
-            &Exclusions::default(),
-            "user",
-            "a@example.org",
-        );
+        let answer = trace(&case_logs(&[("vpn.jsonl", lines)]), "user", "a@example.org");
         assert_eq!(answer["start"]["kind"], "guessing");
         assert_eq!(part(&answer, "a@example.org").as_deref(), Some("entered"));
         assert_eq!(part(&answer, "b@example.org").as_deref(), Some("tried"));
@@ -882,12 +867,7 @@ mod tests {
     fn events_without_a_known_zone_are_counted_and_not_ordered() {
         let mut files = phished();
         files.push(("badge.jsonl", "{\"timestamp\":\"2026-11-07T08:00:00\",\"user\":\"x@example.org\",\"event\":\"Door opened\",\"ip\":\"203.0.113.9\"}\n".into()));
-        let answer = trace(
-            &case_logs(&files),
-            &Exclusions::default(),
-            "ip",
-            "203.0.113.9",
-        );
+        let answer = trace(&case_logs(&files), "ip", "203.0.113.9");
         assert_eq!(answer["unplaced"][0]["file"], "badge.jsonl");
         assert_eq!(times(&answer)[0], "09:02");
     }
@@ -909,18 +889,14 @@ mod tests {
             "login_success",
             "198.51.100.7",
         ));
-        let logs = case_logs(&[("vpn.jsonl", vpn(&lines))]);
-        let office = crate::exclusions::Exclusion {
-            kind: "ip".into(),
-            value: "203.0.113.9".into(),
-            ..Default::default()
+        let files = [("vpn.jsonl", vpn(&lines))];
+        let start = |excluded: &[(&str, &str)], value: &str| {
+            let logs = case_logs_without(&files, excluded);
+            trace(&logs, "ip", value)["start"]["event"]["ip"].clone()
         };
-        let excluded = Exclusions::new(&[office], &[]);
-        let start = |exclusions: &Exclusions, value: &str| {
-            trace(&logs, exclusions, "ip", value)["start"]["event"]["ip"].clone()
-        };
-        assert_eq!(start(&Exclusions::default(), "198.51.100.7"), "203.0.113.9");
-        assert_eq!(start(&excluded, "198.51.100.7"), "198.51.100.7");
-        assert_eq!(start(&excluded, "203.0.113.9"), "203.0.113.9");
+        let office = [("ip", "203.0.113.9")];
+        assert_eq!(start(&[], "198.51.100.7"), "203.0.113.9");
+        assert_eq!(start(&office, "198.51.100.7"), "198.51.100.7");
+        assert_eq!(start(&office, "203.0.113.9"), "203.0.113.9");
     }
 }

@@ -146,6 +146,11 @@ const uniqueText=list=>{const seen=new Set();return list.filter(text=>{const key
 /* A tool the analyst added. Each line they wrote is one log. */
 const customTool=({id,name,logs})=>({id,name,custom:true,logs:uniqueText(logs||[]).map(title=>({id:title,title,who:"users",days:30,for:KNOWN,finds:["user"]}))});
 const isSuggested=(log,category)=>BROAD.includes(category)||!KNOWN.includes(category)||log.for.includes(category);
+/* Who recommends a log: "suggested" by LogLens for this incident type, or a "person", who wrote it down for a tool of
+   their own. Nothing for the rest of what a tool can export. */
+const logFrom=(tool,log,category)=>tool.custom?"person":isSuggested(log,category)?"suggested":"";
+/* Who a request came from. Nothing when it was made before that was kept. */
+const requestFrom=(request,tool)=>request.origin?.from||(tool?.custom?"person":"");
 /* The tools to choose from, as those listed first and the rest. `custom` ones follow the built-in ones. */
 function guideTools(custom=[],firstIds=FIRST_TOOLS){
  const first=firstIds.map(id=>TOOLS.find(tool=>tool.id==id)).filter(Boolean);
@@ -191,6 +196,6 @@ function suggestedTargets(who,fields,iocs=[]){
  return who=="hosts"?from(["host","asset"],""):who=="network"?from(["src","dst","host"],"ip"):from(["comp_user","victim","host_user","subject"],"user")
 }
 const REQUEST_STATES=[["todo","To request"],["requested","Requested"],["received","Received"]];
-const exported={GUIDE_TOOLS:TOOLS,GUIDE_WHO:WHO,REQUEST_STATES,guideTools,guideSections,isSuggested,addDays,suggestedDates,suggestedTargets,guideLines:text=>uniqueText(String(text??"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean))};
+const exported={GUIDE_TOOLS:TOOLS,GUIDE_WHO:WHO,REQUEST_STATES,guideTools,guideSections,isSuggested,logFrom,requestFrom,addDays,suggestedDates,suggestedTargets,guideLines:text=>uniqueText(String(text??"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean))};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);

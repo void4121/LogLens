@@ -1,7 +1,6 @@
 //! How it spread: for every account, the events that a finding or an indicator of the case points at, so that the page
 //! can list the accounts in the order they were reached. `static/spread.js` leaves out what was dismissed and draws it.
 use crate::{
-    exclusions::Exclusions,
     findings::{find_patterns, subject_of, with_case_logs, CaseLogs, Seen},
     rules::Step,
     seen::{is_public, LinkKind, SignIn},
@@ -87,7 +86,7 @@ struct Mark {
     count: usize,
 }
 
-fn spread(logs: &CaseLogs, exclusions: &Exclusions, asked: &[Indicator]) -> serde_json::Value {
+fn spread(logs: &CaseLogs, asked: &[Indicator]) -> serde_json::Value {
     let events = &logs.events[..];
     // Whom a finding is about is kept with it, because the analyst dismisses findings for one account or address.
     type About<'a> = (&'a str, &'a str, &'a str, (&'static str, String));
@@ -95,7 +94,7 @@ fn spread(logs: &CaseLogs, exclusions: &Exclusions, asked: &[Indicator]) -> serd
     for (place, event) in events.iter().enumerate() {
         for rule in &event.rules {
             let rule = &logs.rules.all[*rule as usize];
-            if rule.level != "informational" && !exclusions.hide(&rule.id, event) {
+            if rule.level != "informational" && event.excluded.is_empty() {
                 found
                     .entry((&rule.id, &rule.title, rule.level, subject_of(event)))
                     .or_default()
@@ -103,7 +102,7 @@ fn spread(logs: &CaseLogs, exclusions: &Exclusions, asked: &[Indicator]) -> serd
             }
         }
     }
-    for hit in find_patterns(events, exclusions) {
+    for hit in find_patterns(events) {
         let pattern = hit.pattern;
         found
             .entry((pattern.id, pattern.title, pattern.level, hit.subject))
@@ -206,19 +205,13 @@ pub(crate) async fn case_spread(
     Path(id): Path<String>,
     Json(request): Json<SpreadRequest>,
 ) -> Response {
-    with_case_logs(app, id, move |logs, exclusions| {
-        spread(logs, exclusions, &request.indicators)
-    })
-    .await
+    with_case_logs(app, id, move |logs| spread(logs, &request.indicators)).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        exclusions::Exclusion,
-        findings::tests::{case_logs, vpn},
-    };
+    use crate::findings::tests::{case_logs, case_logs_without, vpn};
 
     fn indicator(kind: &str, value: &str) -> Vec<Indicator> {
         vec![Indicator {
@@ -278,18 +271,14 @@ mod tests {
                 ),
             ]),
         )]);
-        let answer = spread(
-            &logs,
-            &Exclusions::default(),
-            &indicator("ip", " 203.0.113.9"),
-        );
+        let answer = spread(&logs, &indicator("ip", " 203.0.113.9"));
         let a = "a@example.org".to_string();
         assert_eq!(
             rows(&answer),
             [(a.clone(), 2, true), (a.clone(), 1, false), (a, 1, false)]
         );
         assert_eq!(answer["marks"][0]["few"], true);
-        let nothing = spread(&logs, &Exclusions::default(), &[]);
+        let nothing = spread(&logs, &[]);
         assert!(rows(&nothing).is_empty(), "{nothing:#}");
     }
 
@@ -300,7 +289,6 @@ mod tests {
 2026-11-07T09:02:00Z,Link click,<1@example.net>,Invoice,a@example.org,b@example.net,https://login.example.net/x,198.51.100.10\n";
         let answer = spread(
             &case_logs(&[("gmail.csv", lines.into())]),
-            &Exclusions::default(),
             &indicator("user", "b@example.net"),
         );
         let a = "a@example.org".to_string();
@@ -317,7 +305,7 @@ mod tests {
             .map(|at| (at.as_str(), "a@example.org", "login_failed", "203.0.113.9"))
             .collect();
         let logs = case_logs(&[("vpn.jsonl", vpn(&lines))]);
-        let answer = spread(&logs, &Exclusions::default(), &[]);
+        let answer = spread(&logs, &[]);
         assert_eq!(rows(&answer), [("a@example.org".to_string(), 12, true)]);
         let sign = &answer["signs"][answer["marks"][0]["signs"][0].as_u64().unwrap() as usize];
         assert_eq!(
@@ -328,12 +316,12 @@ mod tests {
                 &json!(12)
             )
         );
-        let office = Exclusion {
-            kind: "ip".into(),
-            value: "203.0.113.0/24".into(),
-            ..Default::default()
-        };
-        assert!(rows(&spread(&logs, &Exclusions::new(&[office], &[]), &[])).is_empty());
+        let office = [("", "203.0.113.0/24")];
+        let without = case_logs_without(&[("vpn.jsonl", vpn(&lines))], &office);
+        assert!(rows(&spread(&without, &[])).is_empty());
+        // An indicator still shows, because the analyst added it.
+        let known = spread(&without, &indicator("ip", "203.0.113.9"));
+        assert_eq!(rows(&known).len(), 1);
     }
 
     #[test]
@@ -347,15 +335,11 @@ mod tests {
             ("url", "https://login.example.net/x"),
             ("user", "b@example.net"),
         ] {
-            let answer = spread(&logs, &Exclusions::default(), &indicator(kind, value));
+            let answer = spread(&logs, &indicator(kind, value));
             assert_eq!(rows(&answer).len(), 1, "{kind} {value}: {answer:#}");
             assert_eq!(answer["marks"][0]["account"], "a@example.org");
         }
-        let answer = spread(
-            &logs,
-            &Exclusions::default(),
-            &indicator("ip", "198.51.100.10"),
-        );
+        let answer = spread(&logs, &indicator("ip", "198.51.100.10"));
         assert_eq!((rows(&answer).len(), &answer["unplaced"]), (1, &json!(1)));
     }
 }

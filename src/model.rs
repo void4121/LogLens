@@ -7,6 +7,7 @@ use crate::*;
 #[serde(default)]
 pub struct Origin {
     /// `finding`, `trace`, `logs`, `graph`, `note`, `ai`, `details` or `playbook`.
+    /// A log request has `suggested` or `person`.
     pub from: String,
     /// What to call it on screen, such as the title of the finding or the name of the log file.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -385,6 +386,10 @@ pub struct LogRequest {
     /// "todo", "requested" or "received".
     pub status: String,
     pub note: String,
+    /// `suggested` when LogLens recommended this log, or `person` when someone chose it themselves.
+    /// Missing in requests from before 0.9.0.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct ReportWorkflow {

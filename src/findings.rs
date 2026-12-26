@@ -1,7 +1,7 @@
 //! Looks for signs of an attack in every log set of a case: with the Sigma rules (`src/rules.rs`), and with checks that
 //! need more than one event, such as guessed passwords. `src/trace.rs` follows an attack through the same events.
 use crate::{
-    exclusions::{self, Exclusions},
+    exclusions::{self, Exclusion, Exclusions},
     log_query::in_parallel,
     rules::{load_rules, Rules},
     seen::{is_person, is_public, links, LinkKind, Names, Product, SignIn, View},
@@ -36,6 +36,8 @@ pub(crate) struct Seen {
     /// Places in `Rules::all` of the rules that match.
     pub(crate) rules: Vec<u32>,
     pub(crate) links: Vec<(LinkKind, String)>,
+    /// The exclusions it matches, as places in `CaseLogs::exclusions`.
+    pub(crate) excluded: Vec<u16>,
 }
 impl Seen {
     /// The account in lowercase, or nothing when no person did it.
@@ -79,7 +81,7 @@ fn shorten(text: &str) -> String {
     }
 }
 
-fn check_events(events: &[Event], rules: &Rules) -> Checked {
+fn check_events(events: &[Event], rules: &Rules, exclusions: &Exclusions) -> Checked {
     let parts = in_parallel(events, |part| {
         let mut names = Names::default();
         let mut files: HashMap<(Arc<str>, &str), FileSeen> = HashMap::new();
@@ -146,6 +148,7 @@ fn check_events(events: &[Event], rules: &Rules) -> Checked {
                     download: view.is_download(),
                     rules: rules.matching(&view),
                     links: links(&view),
+                    excluded: exclusions.matching(&view),
                 }
             })
             .collect();
@@ -197,6 +200,7 @@ pub(crate) struct CaseLogs {
     pub(crate) repos: Vec<String>,
     /// Log sets that could not be read, by name.
     pub(crate) unchecked: Vec<String>,
+    pub(crate) exclusions: Exclusions,
 }
 
 type FileStamp = (u64, std::time::SystemTime);
@@ -205,8 +209,10 @@ struct Kept {
     sets: Vec<(String, Option<FileStamp>)>,
     rules: Arc<Rules>,
     logs: Arc<CaseLogs>,
+    everywhere: Vec<Exclusion>,
+    of_case: Vec<Exclusion>,
 }
-/// The logs of the last case, so that reopening the tab doesn't read them again. Replaced when a log set or rule changes.
+/// The logs of the last case, so that reopening the tab doesn't read them again. Replaced when a log set, rule or exclusion changes.
 static LAST_CASE: Mutex<Option<Kept>> = Mutex::new(None);
 
 fn read_case(
@@ -214,6 +220,8 @@ fn read_case(
     sets: Vec<(String, String)>,
     mut unchecked: Vec<String>,
     rules: Arc<Rules>,
+    of_case: Vec<Exclusion>,
+    everywhere: Vec<Exclusion>,
 ) -> Arc<CaseLogs> {
     // Two checks at once would each hold the whole case in memory, so the second waits and uses the first one's answer.
     let mut last = LAST_CASE
@@ -233,24 +241,28 @@ fn read_case(
         if kept.folder == folder
             && kept.sets == stamps
             && Arc::ptr_eq(&kept.rules, &rules)
+            && kept.of_case == of_case
+            && kept.everywhere == everywhere
             && unchecked.is_empty()
         {
             return kept.logs.clone();
         }
     }
     *last = None;
+    let exclusions = Exclusions::new(&of_case, &everywhere);
     let mut logs = CaseLogs {
         events: vec![],
         files: Files::new(),
         rules: rules.clone(),
         repos: vec![],
         unchecked: vec![],
+        exclusions: Exclusions::default(),
     };
     for (id, name) in sets {
         match read_repository_events(&folder, &id) {
             Ok(events) => {
                 let place = logs.repos.len() as u32;
-                let mut checked = check_events(&events, &rules);
+                let mut checked = check_events(&events, &rules, &exclusions);
                 drop(events);
                 checked
                     .events
@@ -270,6 +282,7 @@ fn read_case(
         .sort_by_key(|event| (event.ts.is_none(), event.ts, event.id));
     let complete = unchecked.is_empty();
     logs.unchecked = unchecked;
+    logs.exclusions = exclusions;
     let logs = Arc::new(logs);
     if complete {
         *last = Some(Kept {
@@ -277,16 +290,18 @@ fn read_case(
             sets: stamps,
             rules,
             logs: logs.clone(),
+            everywhere,
+            of_case,
         });
     }
     logs
 }
 
-/// Reads and checks every log set of a case, then gives the result and what the analyst excluded to `work`, away from the threads that answer requests.
+/// Reads and checks every log set of a case, then gives the result to `work`, away from the threads that answer requests.
 pub(crate) async fn with_case_logs(
     app: Shared,
     id: String,
-    work: impl FnOnce(&CaseLogs, &Exclusions) -> serde_json::Value + Send + 'static,
+    work: impl FnOnce(&CaseLogs) -> serde_json::Value + Send + 'static,
 ) -> Response {
     let (folder, sets, unchecked, of_case) = {
         let mut cases = app.cases.write().unwrap();
@@ -307,9 +322,10 @@ pub(crate) async fn with_case_logs(
     };
     let done = tokio::task::spawn_blocking(move || {
         let rules = load_rules(&app.settings_dir)?;
-        let exclusions = Exclusions::new(&of_case, &exclusions::saved(&app.settings_dir)?);
-        let logs = read_case(folder, sets, unchecked, rules);
-        Ok::<_, String>(work(&logs, &exclusions))
+        let everywhere = exclusions::saved(&app.settings_dir)?;
+        Ok::<_, String>(work(&read_case(
+            folder, sets, unchecked, rules, of_case, everywhere,
+        )))
     });
     match done.await {
         Ok(Ok(answer)) => Json(answer).into_response(),
@@ -441,11 +457,11 @@ fn busiest(
 }
 
 /// Runs the checks over several events. Files whose time zone is unknown are each looked at by themselves, because
-/// their times can't be compared with others. Events that are excluded from a check don't count in it.
-pub(crate) fn find_patterns(events: &[Seen], exclusions: &Exclusions) -> Vec<Hit> {
+/// their times can't be compared with others. Excluded events don't count.
+pub(crate) fn find_patterns(events: &[Seen]) -> Vec<Hit> {
     let mut streams: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     // The same event is often in two exports. It must not count as two sign-ins.
-    let mut known: HashMap<(i64, &str, &str, &str, bool), &Arc<str>> = HashMap::new();
+    let mut known: HashMap<(i64, &str, &str, &str, bool, bool), &Arc<str>> = HashMap::new();
     for (place, event) in events.iter().enumerate() {
         let (Some(ts), true) = (event.ts, event.sign_in.is_some() || event.download) else {
             continue;
@@ -457,6 +473,7 @@ pub(crate) fn find_patterns(events: &[Seen], exclusions: &Exclusions) -> Vec<Hit
                 &event.ip,
                 &event.event,
                 event.zone_unknown,
+                event.excluded.is_empty(),
             ))
             .or_insert(&event.file);
         if **first != event.file {
@@ -467,13 +484,12 @@ pub(crate) fn find_patterns(events: &[Seen], exclusions: &Exclusions) -> Vec<Hit
     }
     let mut hits: Vec<Hit> = vec![];
     for stream in streams.values() {
-        patterns_in(events, stream, exclusions, &mut hits);
+        patterns_in(events, stream, &mut hits);
     }
     hits
 }
 
-fn patterns_in(events: &[Seen], stream: &[usize], exclusions: &Exclusions, hits: &mut Vec<Hit>) {
-    let counts = |pattern: &Pattern, place: usize| !exclusions.hide(pattern.id, &events[place]);
+fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
     let time = |place: usize| events[place].ts.unwrap_or_default();
     // By account and address, and by account or address alone.
     let mut pairs: BTreeMap<(String, &str), Vec<usize>> = BTreeMap::new();
@@ -486,13 +502,20 @@ fn patterns_in(events: &[Seen], stream: &[usize], exclusions: &Exclusions, hits:
         let Some(person) = event.person() else {
             continue;
         };
-        if event.download && counts(&MANY_DOWNLOADS, place) {
+        if !event.excluded.is_empty() {
+            // It isn't a sign of anything, but shows which networks the account usually has.
+            if event.sign_in == Some(SignIn::Success) {
+                signed_in.entry(person).or_default().push(place);
+            }
+            continue;
+        }
+        if event.download {
             downloads.entry(person.clone()).or_default().push(place);
         }
         match event.sign_in {
             Some(SignIn::Failure) => {
                 pairs.entry((person, &event.ip)).or_default().push(place);
-                if !event.ip.is_empty() && counts(&SPRAYED, place) {
+                if !event.ip.is_empty() {
                     failed_at.entry(&event.ip).or_default().push(place);
                 }
             }
@@ -501,15 +524,11 @@ fn patterns_in(events: &[Seen], stream: &[usize], exclusions: &Exclusions, hits:
                     .entry((person.clone(), &event.ip))
                     .or_default()
                     .push(place);
-                if counts(&TIRED_OUT, place) {
-                    second_step.entry(person.clone()).or_default().push(place);
-                }
+                second_step.entry(person.clone()).or_default().push(place);
                 signed_in.entry(person).or_default().push(place);
             }
-            Some(SignIn::SecondStep) if counts(&TIRED_OUT, place) => {
-                second_step.entry(person).or_default().push(place)
-            }
-            _ => {}
+            Some(SignIn::SecondStep) => second_step.entry(person).or_default().push(place),
+            None => {}
         }
     }
     let worked = |place: &usize| events[*place].sign_in == Some(SignIn::Success);
@@ -536,14 +555,11 @@ fn patterns_in(events: &[Seen], stream: &[usize], exclusions: &Exclusions, hits:
                 None => continue,
             },
         };
-        // All of these events have the same account and address.
-        if counts(pattern, found[0]) {
-            hits.push(Hit {
-                pattern,
-                subject: ("user", person.clone()),
-                events: found,
-            });
-        }
+        hits.push(Hit {
+            pattern,
+            subject: ("user", person.clone()),
+            events: found,
+        });
     }
     for (ip, places) in &failed_at {
         let mut start = 0;
@@ -607,17 +623,12 @@ fn patterns_in(events: &[Seen], stream: &[usize], exclusions: &Exclusions, hits:
             });
         }
     }
-    new_networks(events, &signed_in, exclusions, hits);
+    new_networks(events, &signed_in, hits);
 }
 
 /// Sign-ins from networks that an account didn't use before. An account needs a history first, or every address is new.
 /// An excluded sign-in is still part of that history.
-fn new_networks(
-    events: &[Seen],
-    signed_in: &BTreeMap<String, Vec<usize>>,
-    exclusions: &Exclusions,
-    hits: &mut Vec<Hit>,
-) {
+fn new_networks(events: &[Seen], signed_in: &BTreeMap<String, Vec<usize>>, hits: &mut Vec<Hit>) {
     let time = |place: usize| events[place].ts.unwrap_or_default();
     let mut users: HashMap<String, BTreeSet<&str>> = HashMap::new();
     for (person, places) in signed_in {
@@ -644,7 +655,7 @@ fn new_networks(
             let shared = users.get(&net).map_or(0, BTreeSet::len) > 5;
             if !known && !shared && count >= 5 && time(place) - first >= 2 * DAY {
                 found.push(place);
-                if !exclusions.hide(SHARED_NEW.id, &events[place]) {
+                if events[place].excluded.is_empty() {
                     by_address.entry(ip).or_default().push((person, place));
                 }
             }
@@ -652,7 +663,7 @@ fn new_networks(
         }
         // Someone whose network changes all the time is on a mobile one, so another change means little.
         let often = found.len() > 5;
-        found.retain(|place| !exclusions.hide(NEW_ADDRESS.id, &events[*place]));
+        found.retain(|place| events[*place].excluded.is_empty());
         if !found.is_empty() && !often {
             hits.push(Hit {
                 pattern: &NEW_ADDRESS,
@@ -723,21 +734,12 @@ pub(crate) fn subject_of(event: &Seen) -> (&'static str, String) {
         .map_or(("", String::new()), |(_, host)| ("host", host.clone()))
 }
 
-fn describe(logs: &CaseLogs, exclusions: &Exclusions) -> serde_json::Value {
-    let mut hidden: Vec<HashSet<usize>> = vec![HashSet::new(); exclusions.len()];
-    let mut hide = |finding: &str, place: usize| {
-        let mut any = false;
-        for exclusion in exclusions.matching(finding, &logs.events[place]) {
-            hidden[exclusion].insert(place);
-            any = true;
-        }
-        any
-    };
+fn describe(logs: &CaseLogs) -> serde_json::Value {
     let mut by_rule: BTreeMap<u32, BTreeMap<(&str, String), Vec<usize>>> = BTreeMap::new();
-    for (place, event) in logs.events.iter().enumerate() {
+    let counted = |(_, event): &(usize, &Seen)| event.excluded.is_empty();
+    for (place, event) in logs.events.iter().enumerate().filter(counted) {
         for rule in &event.rules {
-            let about = &logs.rules.all[*rule as usize];
-            if about.level != "informational" && !hide(&about.id, place) {
+            if logs.rules.all[*rule as usize].level != "informational" {
                 by_rule
                     .entry(*rule)
                     .or_default()
@@ -769,15 +771,7 @@ fn describe(logs: &CaseLogs, exclusions: &Exclusions) -> serde_json::Value {
             "normal": rule.normal, "author": rule.author, "own": rule.own, "techniques": rule.techniques,
             "references": rule.references, "events": events, "subject_count": count, "subjects": subjects}));
     }
-    if !exclusions.is_empty() {
-        // Only to say how much is hidden.
-        for hit in find_patterns(&logs.events, &Exclusions::default()) {
-            for place in hit.events {
-                hide(hit.pattern.id, place);
-            }
-        }
-    }
-    let hits = find_patterns(&logs.events, exclusions);
+    let hits = find_patterns(&logs.events);
     for pattern in PATTERNS {
         let mut found: BTreeMap<(&str, String), Vec<usize>> = BTreeMap::new();
         for hit in hits.iter().filter(|hit| hit.pattern.id == pattern.id) {
@@ -809,7 +803,7 @@ fn describe(logs: &CaseLogs, exclusions: &Exclusions) -> serde_json::Value {
         })
         .collect();
     json!({"findings": findings, "files": files, "repos": logs.repos, "unchecked": logs.unchecked,
-        "events": logs.events.len(), "exclusions": exclusions.describe(&hidden),
+        "events": logs.events.len(), "exclusions": logs.exclusions.describe(logs.events.iter().map(|event| &event.excluded[..])),
         "rules": logs.rules.all.iter().filter(|rule| rule.level != "informational").count() + PATTERNS.len()})
 }
 
@@ -824,6 +818,21 @@ pub(crate) mod tests {
 
     /// Files as they are imported, in one log set.
     pub(crate) fn case_logs(files: &[(&str, String)]) -> CaseLogs {
+        case_logs_without(files, &[])
+    }
+    pub(crate) fn case_logs_without(
+        files: &[(&str, String)],
+        excluded: &[(&str, &str)],
+    ) -> CaseLogs {
+        let excluded: Vec<Exclusion> = excluded
+            .iter()
+            .map(|(kind, value)| Exclusion {
+                kind: kind.to_string(),
+                value: value.to_string(),
+                ..Default::default()
+            })
+            .collect();
+        let exclusions = Exclusions::new(&excluded, &[]);
         let rules = Arc::new(built_in());
         let mut all = vec![];
         for (name, text) in files {
@@ -832,7 +841,7 @@ pub(crate) mod tests {
                 all.push(event);
             }
         }
-        let checked = check_events(&all, &rules);
+        let checked = check_events(&all, &rules, &exclusions);
         let mut events = checked.events;
         events.sort_by_key(|event| (event.ts.is_none(), event.ts, event.id));
         CaseLogs {
@@ -841,6 +850,7 @@ pub(crate) mod tests {
             rules,
             repos: vec!["default".into()],
             unchecked: vec![],
+            exclusions,
         }
     }
     /// Lines of day, time, account, event and address.
@@ -851,7 +861,7 @@ pub(crate) mod tests {
             .collect()
     }
     fn found(files: &[(&str, String)]) -> Vec<(&'static str, String, usize)> {
-        find_patterns(&case_logs(files).events, &Exclusions::default())
+        find_patterns(&case_logs(files).events)
             .into_iter()
             .map(|hit| (hit.pattern.id, hit.subject.1, hit.events.len()))
             .collect()
@@ -984,7 +994,7 @@ pub(crate) mod tests {
         };
         let logs = case_logs(&[local("a.jsonl"), local("b.jsonl")]);
         assert!(logs.events.iter().all(|event| event.zone_unknown));
-        assert!(find_patterns(&logs.events, &Exclusions::default()).is_empty());
+        assert!(find_patterns(&logs.events).is_empty());
     }
 
     #[test]
@@ -992,7 +1002,7 @@ pub(crate) mod tests {
         let answer = describe(&case_logs(&[
             ("vpn.jsonl", failures(10)),
             ("okta.json", r#"[{"published":"2026-11-05T14:15:00Z","eventType":"user.mfa.factor.reset_all","displayMessage":"Reset","actor":{"alternateId":"a@example.org"},"outcome":{"result":"SUCCESS"}}]"#.into()),
-        ]), &Exclusions::default());
+        ]));
         let files = answer["files"].as_array().unwrap();
         assert_eq!(
             (
@@ -1023,24 +1033,15 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn exclusions_hide_matches_and_nothing_else() {
-        let exclude = |finding: &str, kind: &str, value: &str| {
-            Exclusions::new(
-                &[exclusions::Exclusion {
-                    finding: finding.into(),
-                    kind: kind.into(),
-                    value: value.into(),
-                    ..Default::default()
-                }],
-                &[],
-            )
-        };
+    fn an_exclusion_counts_for_every_finding_and_any_column() {
         let other = failures(10)
             .replace("a@example.org", "b@example.org")
             .replace("203.0.113.9", "198.51.100.7");
-        let logs = case_logs(&[("vpn.jsonl", failures(12) + &other)]);
-        let accounts = |exclusions: &Exclusions| -> Vec<String> {
-            describe(&logs, exclusions)["findings"]
+        let logs = (failures(12) + &other).replace("\"ip\"", "\"laptop\":\"PC-7\",\"ip\"");
+        // One account name in another column, as when someone shares a file with a person.
+        let files = [("vpn.jsonl", logs.replacen("PC-7", "b@example.org", 12))];
+        let accounts = |kind: &str, value: &str| -> Vec<String> {
+            describe(&case_logs_without(&files, &[(kind, value)]))["findings"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -1048,20 +1049,24 @@ pub(crate) mod tests {
                 .map(|subject| subject["value"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(
-            accounts(&Exclusions::default()),
-            ["a@example.org", "b@example.org"]
-        );
-        let office = exclude(GUESSING.id, "ip", "203.0.113.0/24");
-        assert_eq!(accounts(&office), ["b@example.org"]);
-        assert_eq!(describe(&logs, &office)["exclusions"][0]["hidden"], 12);
-        assert_eq!(
-            accounts(&exclude("", "user", "B@example.org")),
-            ["a@example.org"]
-        );
-        // Another finding, or half an address, hides nothing.
-        assert_eq!(accounts(&exclude(SPRAYED.id, "ip", "203.0.113.9")).len(), 2);
-        assert!(exclude("", "ip", "203.0.113").is_empty());
+        let (a, b) = ("a@example.org", "b@example.org");
+        for value in [
+            "203.0.113.0/24",
+            "203.0.113.9",
+            "203.0.113.*",
+            "A@example.org",
+        ] {
+            assert_eq!(accounts("", value), [b], "{value}");
+        }
+        assert_eq!(accounts("", "pc-7"), [a]);
+        assert_eq!(accounts("user", b), [a]);
+        assert!(accounts("", b).is_empty());
+        assert!(accounts("event", "login_failed").is_empty());
+        // Half a value hides nothing.
+        assert_eq!(accounts("", "203.0.113"), [a, b]);
+        assert_eq!(accounts("ip", "203.0.113"), [a, b]);
+        let answer = describe(&case_logs_without(&files, &[("ip", "203.0.113.9")]));
+        assert_eq!(answer["exclusions"][0]["events"], 12);
     }
 
     #[test]
@@ -1072,13 +1077,9 @@ pub(crate) mod tests {
         let away = (0..55)
             .map(|i| format!("{{\"timestamp\":\"2026-11-06T02:{i:02}:00Z\",\"user\":\"a@example.org\",\"event\":\"FileDownloaded\",\"ip\":\"198.51.100.7\"}}\n"))
             .collect::<String>();
-        let logs = case_logs(&[("files.jsonl", office + &away)]);
-        let exclusion = exclusions::Exclusion {
-            kind: "ip".into(),
-            value: "203.0.113.9".into(),
-            ..Default::default()
-        };
-        let hits = find_patterns(&logs.events, &Exclusions::new(&[exclusion], &[]));
+        let files = [("files.jsonl", office + &away)];
+        let logs = case_logs_without(&files, &[("", "203.0.113.9")]);
+        let hits = find_patterns(&logs.events);
         assert_eq!(
             hits.iter().map(|hit| hit.events.len()).collect::<Vec<_>>(),
             [55]

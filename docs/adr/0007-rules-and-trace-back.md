@@ -17,7 +17,7 @@ LogLens comes with its own rules in `rules/`, written for the columns of the log
 
 - A finding is a reason to look, never a conclusion. Nothing enters the timeline or report without a click, and Trace back says "likely".
 - Every file is listed with what could be checked in it. `confirmed` in `src/seen.rs` is false for exports that the vendor's public pages don't describe.
-- An exclusion hides matches, never events, and applies to one finding in one case unless the analyst chooses more. The page always lists the exclusions and how much they hide.
+- An exclusion hides matches, never events, and is one list for all findings, because analysts think of a trusted source and not of a rule. It is compared with every column when the logs are checked, so changing one checks them again. The page shows how many exclusions there are and how many events each one matches.
 - A file with an unknown time zone is only compared with itself (docs/adr/0004).
 - `informational` rules are not listed as findings. They are clues for Trace back. The tag `loglens.<step>` says which part of an attack a rule shows.
 - Sigma correlation rules, and rules for logs that LogLens can't import, are listed as not in use, with the reason.
