@@ -1,7 +1,8 @@
-//! What the analyst leaves out of the findings, such as failed sign-ins from the office's own address.
-//! An exclusion hides matches on the Findings tab only. The events stay in the logs, and you can still trace them.
+//! What the analyst leaves out of the findings, such as everything from the office's own address.
+//! An exclusion is compared with every column of an event. Matching events count in no finding, and are no sign of an
+//! attack in Trace back, but they stay in the logs and can still be traced.
 //! It belongs to one case (`Case.finding_exclusions`), or to every case opened on this computer (`FILE`).
-use crate::{findings::Seen, library::read_settings_file, *};
+use crate::{filters::wildcard_match, library::read_settings_file, seen::View, *};
 use std::net::IpAddr;
 
 const FILE: &str = "finding-exclusions.json";
@@ -11,13 +12,9 @@ const MAX: usize = 1000;
 #[serde(default)]
 pub struct Exclusion {
     pub id: String,
-    /// The finding it applies to, or nothing for all of them.
-    pub finding: String,
-    /// The finding's name, for the list.
-    pub title: String,
-    /// `ip` or `user`.
+    /// What to compare: `ip`, `user` or `event`, or nothing for every column.
     pub kind: String,
-    /// An account, an address, or a range such as `203.0.113.0/24`.
+    /// The whole value in any case, with `*` for any text, or a range of addresses such as `203.0.113.0/24`.
     pub value: String,
     pub note: String,
     pub at: i64,
@@ -53,79 +50,119 @@ impl Range {
     }
 }
 
-enum What {
-    Address(Range),
-    Account(String),
-}
 /// The exclusions that apply to a case, ready to compare with events.
 #[derive(Default)]
 pub(crate) struct Exclusions {
-    all: Vec<(Exclusion, bool, What)>,
+    all: Vec<Compiled>,
+}
+struct Compiled {
+    exclusion: Exclusion,
+    everywhere: bool,
+    range: Option<Range>,
+    pattern: String,
+}
+impl Compiled {
+    /// Nothing when the value can't be read, or would match everything.
+    fn new(exclusion: &Exclusion, everywhere: bool) -> Option<Self> {
+        let pattern = exclusion.value.trim().to_lowercase();
+        let range = Range::read(&pattern);
+        let wanted = match exclusion.kind.as_str() {
+            "ip" => range.is_some() || pattern.contains('*'),
+            "" | "user" | "event" => true,
+            _ => false,
+        };
+        let says_something = pattern.chars().any(char::is_alphanumeric);
+        (wanted && says_something && !is_every_address(&pattern)).then(|| Self {
+            exclusion: exclusion.clone(),
+            everywhere,
+            range,
+            pattern,
+        })
+    }
+    fn is(&self, value: &str) -> bool {
+        if let Some(range) = &self.range {
+            if value
+                .trim()
+                .parse()
+                .is_ok_and(|address| range.holds(address))
+            {
+                return true;
+            }
+        }
+        if self.pattern.contains('*') {
+            wildcard_match(
+                value.trim().to_lowercase().as_bytes(),
+                self.pattern.as_bytes(),
+            )
+        } else {
+            // Most values differ in length, which is quicker to see.
+            let value = value.trim();
+            value.eq_ignore_ascii_case(&self.pattern)
+                || !value.is_ascii() && value.to_lowercase() == self.pattern
+        }
+    }
+    fn matches(&self, view: &View) -> bool {
+        let event = view.event;
+        match self.exclusion.kind.as_str() {
+            "ip" => self.is(&event.ip),
+            "user" => self.is(view.actor),
+            "event" => self.is(&event.event),
+            _ => [
+                view.actor,
+                &event.ip,
+                &event.event,
+                &event.log_type,
+                &event.source,
+                &event.file,
+            ]
+            .into_iter()
+            .chain(view.columns().map(|(_, value)| value))
+            .any(|value| self.is(value)),
+        }
+    }
+}
+/// "0.0.0.0/0" isn't read as a range, and must not be taken for text either.
+fn is_every_address(text: &str) -> bool {
+    text.split_once('/').is_some_and(|(address, _)| {
+        address.trim().parse::<IpAddr>().is_ok() && Range::read(text).is_none()
+    })
 }
 impl Exclusions {
     pub(crate) fn new(of_case: &[Exclusion], everywhere: &[Exclusion]) -> Self {
-        let read = |exclusion: &Exclusion, everywhere| {
-            let what = match exclusion.kind.as_str() {
-                "ip" => What::Address(Range::read(&exclusion.value)?),
-                "user" => What::Account(account(&exclusion.value)?),
-                _ => return None,
-            };
-            Some((exclusion.clone(), everywhere, what))
-        };
-        let of_case = of_case.iter().filter_map(|one| read(one, false));
+        let of_case = of_case.iter().filter_map(|one| Compiled::new(one, false));
+        let everywhere = everywhere.iter().filter_map(|one| Compiled::new(one, true));
         Self {
-            all: of_case
-                .chain(everywhere.iter().filter_map(|one| read(one, true)))
-                .collect(),
+            all: of_case.chain(everywhere).collect(),
         }
     }
-    pub(crate) fn is_empty(&self) -> bool {
-        self.all.is_empty()
-    }
-    /// The places of the exclusions that hide this event from a finding.
-    pub(crate) fn matching<'a>(
-        &'a self,
-        finding: &'a str,
-        event: &'a Seen,
-    ) -> impl Iterator<Item = usize> + 'a {
-        self.all
-            .iter()
-            .enumerate()
-            .filter(move |(_, (exclusion, _, what))| {
-                (exclusion.finding.is_empty() || exclusion.finding == finding)
-                    && match what {
-                        What::Address(range) => {
-                            event.ip.parse().is_ok_and(|address| range.holds(address))
-                        }
-                        What::Account(name) => event.actor.trim().to_lowercase() == *name,
-                    }
-            })
+    /// The places of the exclusions that an event matches.
+    pub(crate) fn matching(&self, view: &View) -> Vec<u16> {
+        (0u16..)
+            .zip(&self.all)
+            .filter(|(_, one)| one.matches(view))
             .map(|(place, _)| place)
+            .collect()
     }
-    pub(crate) fn hide(&self, finding: &str, event: &Seen) -> bool {
-        self.matching(finding, event).next().is_some()
-    }
-    /// `hidden` holds the events that each exclusion hides.
-    pub(crate) fn describe(&self, hidden: &[HashSet<usize>]) -> Vec<serde_json::Value> {
+    /// `events` holds what `matching` gave for each event.
+    pub(crate) fn describe<'a>(
+        &self,
+        events: impl Iterator<Item = &'a [u16]>,
+    ) -> Vec<serde_json::Value> {
+        let mut counts = vec![0usize; self.all.len()];
+        events
+            .flatten()
+            .for_each(|place| counts[usize::from(*place)] += 1);
         self.all
             .iter()
-            .zip(hidden)
-            .map(|((exclusion, everywhere, _), hidden)| {
-                let mut answer = json!(exclusion);
-                answer["everywhere"] = json!(everywhere);
-                answer["hidden"] = json!(hidden.len());
+            .zip(counts)
+            .map(|(one, count)| {
+                let mut answer = json!(one.exclusion);
+                answer["everywhere"] = json!(one.everywhere);
+                answer["events"] = json!(count);
                 answer
             })
             .collect()
     }
-    pub(crate) fn len(&self) -> usize {
-        self.all.len()
-    }
-}
-
-fn account(name: &str) -> Option<String> {
-    let name = name.trim().to_lowercase();
-    (!name.is_empty()).then_some(name)
 }
 
 pub(crate) fn saved(settings_dir: &std::path::Path) -> Result<Vec<Exclusion>, String> {
@@ -151,10 +188,10 @@ pub(crate) async fn add_exclusion(
     State(app): State<Shared>,
     Json(exclusion): Json<Exclusion>,
 ) -> Response {
-    if exclusion.id.is_empty() || Exclusions::new(&[], &[exclusion.clone()]).is_empty() {
+    if exclusion.id.is_empty() || Compiled::new(&exclusion, true).is_none() {
         return (
             StatusCode::BAD_REQUEST,
-            "Enter an account, an IP address, or a range such as 203.0.113.0/24.",
+            "Enter a value, such as an account, an IP address or a range like 203.0.113.0/24.",
         )
             .into_response();
     }
@@ -195,6 +232,13 @@ mod tests {
         assert_eq!(holds("2001:db8::/32", "203.0.113.9"), Some(false));
         for wrong in ["", "office", "0.0.0.0/0", "203.0.113.0/33", "203.0.113"] {
             assert_eq!(Range::read(wrong), None, "{wrong}");
+        }
+        for wrong in ["", "*", "**", "0.0.0.0/0", "203.0.113.0/33"] {
+            let exclusion = Exclusion {
+                value: wrong.into(),
+                ..Default::default()
+            };
+            assert!(Compiled::new(&exclusion, false).is_none(), "{wrong}");
         }
     }
 }

@@ -39,19 +39,18 @@ function visibleFindings(answer,reviews,state){
   .filter(({subjects})=>subjects.length)
   .sort((a,b)=>LEVELS.indexOf(a.finding.level)-LEVELS.indexOf(b.finding.level)||a.finding.title.localeCompare(b.finding.title))
 }
-/* The addresses that a finding's accounts share the most, to suggest what to exclude. */
-function commonAddresses(finding){
- const counts=new Map();
- for(const subject of finding.subjects)for(const ip of subject.kind=="ip"?[subject.value]:subject.ips||[])counts.set(ip,(counts.get(ip)||0)+1);
- return[...counts].sort((a,b)=>b[1]-a[1]).map(([ip])=>ip)
+/* The accounts and addresses that take up the most of the list, to suggest what to exclude. */
+function commonValues(findings){
+ const counts=new Map(),add=value=>value&&counts.set(value,(counts.get(value)||0)+1);
+ for(const finding of findings)for(const subject of finding.subjects){add(subject.value);for(const value of subject.ips||[])if(value!=subject.value)add(value)}
+ return[...counts].sort((a,b)=>b[1]-a[1]).map(([value])=>value)
 }
 /* What is wrong with a value to exclude, or nothing. The server ignores what it can't read, so it is checked here. */
 function exclusionProblem(kind,text){
- const value=String(text).trim();
- if(!value)return"Enter an account or an address.";
- if(kind!="ip")return"";
- const [address,bits,...more]=value.split("/"),v4=/^(\d{1,3}\.){3}\d{1,3}$/.test(address)&&address.split(".").every(part=>part<=255),v6=!v4&&address.includes(":")&&/^[0-9a-f:.]+$/i.test(address);
- if(!v4&&!v6||more.length||bits!==undefined&&(!/^\d+$/.test(bits)||bits<1||bits>(v4?32:128)))return"Enter one address, such as 203.0.113.9, or a range, such as 203.0.113.0/24.";
+ const value=String(text).trim(),[address,bits,...more]=value.split("/"),v4=/^(\d{1,3}\.){3}\d{1,3}$/.test(address)&&address.split(".").every(part=>part<=255),v6=!v4&&address.includes(":")&&/^[0-9a-f:.]+$/i.test(address);
+ if(!/[\p{L}\p{N}]/u.test(value))return"Enter a value, such as an address or an account.";
+ const wrong=!v4&&!v6||more.length||bits!==undefined&&(!/^\d+$/.test(bits)||bits<1||bits>(v4?32:128));
+ if(wrong&&!value.includes("*")&&(kind=="ip"||(v4||v6)&&bits!==undefined))return"Enter one address, such as 203.0.113.9, or a range, such as 203.0.113.0/24.";
  return""
 }
 const number=(count,one,many=one+"s")=>`${count.toLocaleString("en-US")} ${count==1?one:many}`;
@@ -87,11 +86,11 @@ function startLine(trace,time){
  return`Likely start: ${time(event.ts)}, ${event.event||event.log_type}${who?` (${who})`:""}, seen in ${event.file}. This is the earliest sign in the imported logs.`
 }
 const traceAddress=(caseId,kind,value)=>`#/case/${caseId}/findings?kind=${encodeURIComponent(kind)}&value=${encodeURIComponent(value)}`;
-const tested={reviewId,reviewOf,setReview,setWholeReview,newSince,commonAddresses,exclusionProblem,visibleFindings,fileCoverage,guessKind,startLine,traceAddress,indicatorKind};
+const tested={reviewId,reviewOf,setReview,setWholeReview,newSince,commonValues,exclusionProblem,visibleFindings,fileCoverage,guessKind,startLine,traceAddress,indicatorKind};
 if(typeof module!=="undefined"&&module.exports){module.exports=tested;return}
 
 /* ---------- the page ---------- */
-let caseId="",answer=null,failure="",shown="open",trace=null,traceFailure="",asked={kind:"",value:""},tracing=false,library=null,upload=null,excluding=null,linked=false,request=0,traceRequest=0,wantedFinding="";
+let caseId="",answer=null,failure="",shown="open",trace=null,traceFailure="",asked={kind:"",value:""},tracing=false,library=null,upload=null,excluding=false,linked=false,request=0,traceRequest=0,wantedFinding="";
 const openFindings=new Set();
 const pane=()=>root.document.getElementById("p-findings");
 const isOpen=id=>CID==id&&TAB=="findings";
@@ -117,21 +116,21 @@ function subjectHtml(finding,subject,place){
  const span=subject.first==null?"":subject.first==subject.last?fmtInDisplayZone(subject.first):`${fmtInDisplayZone(subject.first)} to ${fmtInDisplayZone(subject.last)}`;
  const others=subject.kind=="user"?subject.ips.length?`From ${subject.ips.join(", ")}${subject.ip_count>subject.ips.length?` and ${subject.ip_count-subject.ips.length} more`:""}`:"":subject.people.length?`Accounts: ${subject.people.join(", ")}${subject.people_count>subject.people.length?` and ${subject.people_count-subject.people.length} more`:""}`:"";
  return`<div class="finding-subject" data-finding-place="${place}"><div class="finding-line"><div><strong class="mono">${esc(subject.value||"Not stated")}</strong> <span class="sub">${esc(KIND_NAMES[subject.kind]||"")} · ${number(subject.count,"event")}${span?" · "+esc(span):""}</span>${review.more?` <span class="badge">${number(review.more,"new event")} since you dismissed it</span>`:""}${others?`<div class="sub">${esc(others)}</div>`:""}</div>
- <div class="finding-buttons">${subject.value&&KIND_NAMES[subject.kind]?`<a href="${esc(traceAddress(CID,subject.kind,subject.value))}">Trace back</a>`:""}${review.state=="open"?`<button type="button" data-finding-state="kept">Keep</button><button type="button" data-finding-state="dismissed">Dismiss</button>${subject.value&&["user","ip"].includes(subject.kind)?`<button type="button" data-finding-exclude="${subject.kind}" data-value="${esc(subject.value)}">Exclude</button>`:""}`:`<button type="button" data-finding-state="open">Undo ${review.state=="kept"?"keep":"dismiss"}</button>`}</div></div>
+ <div class="finding-buttons">${subject.value&&KIND_NAMES[subject.kind]?`<a href="${esc(traceAddress(CID,subject.kind,subject.value))}">Trace back</a>`:""}${review.state=="open"?`<button type="button" data-finding-state="kept">Keep</button><button type="button" data-finding-state="dismissed">Dismiss</button>`:`<button type="button" data-finding-state="open">Undo ${review.state=="kept"?"keep":"dismiss"}</button>`}</div></div>
  <details><summary>${shownEvents<subject.count?`First ${shownEvents} of ${number(subject.count,"event")}`:number(subject.count,"event")}</summary><table class="finding-events"><tbody>${subject.events.map((event,index)=>eventRow(event,answer.repos,`f:${place}:${index}`)).join("")}</tbody></table></details></div>`
 }
-const exclusionScope=item=>item.finding?`in “${esc(item.title||"one finding")}”`:"in all findings";
-function excludeFormHtml(finding){
- const addresses=commonAddresses(finding);
- return`<form class="exclude-form" data-exclude-form><h4>Leave out matches from</h4><div class="trace-form"><label>Type <select name="kind"><option value="ip" ${excluding.kind=="ip"?"selected":""}>IP address or range</option><option value="user" ${excluding.kind=="user"?"selected":""}>Account</option></select></label>
- <label class="trace-value">Value <input name="value" type="text" value="${esc(excluding.value)}" list="exclude-addresses" autocomplete="off" required></label><datalist id="exclude-addresses">${addresses.slice(0,20).map(ip=>`<option value="${esc(ip)}">`).join("")}</datalist>
- <label>Why <input name="note" type="text" placeholder="Our office" autocomplete="off"></label></div>
- <div class="trace-form"><label>Applies to <select name="scope"><option value="">This finding only</option><option value="all">All findings</option></select></label><label>Use in <select name="where"><option value="">This case</option><option value="everywhere">Every case on this computer</option></select></label><button class="pri">Exclude</button><button type="button" data-exclude-cancel>Cancel</button></div>
- <p class="sub">The events stay in the logs, and you can still trace them.</p></form>`
+const EXCLUDE_KINDS={"":"Any attribute",ip:"IP address",user:"Account",event:"Event name"};
+/* One list for every finding. */
+function exclusionsHtml(){
+ if(!excluding)return"";
+ const list=answer.exclusions||[],known=new Set(list.map(item=>item.value.toLowerCase()));
+ return`<section class="exclude-form" id="finding-exclusions" aria-label="Exclusions"><form data-exclude-form class="trace-form"><label class="trace-value">Leave out of every finding <input name="value" type="text" list="exclude-values" placeholder="IP address, range, account, app, computer…" autocomplete="off" required></label><datalist id="exclude-values">${commonValues(answer.findings).filter(value=>!known.has(value.toLowerCase())).slice(0,30).map(value=>`<option value="${esc(value)}">`).join("")}</datalist>
+ <label>Look in <select name="kind">${Object.entries(EXCLUDE_KINDS).map(([kind,label])=>`<option value="${kind}">${label}</option>`).join("")}</select></label><label>Why <input name="note" type="text" placeholder="Our office" autocomplete="off"></label><label>Use in <select name="where"><option value="">This case</option><option value="everywhere">Every case on this computer</option></select></label><button class="pri">Exclude</button>${help("An event is left out when one of its values is the same as yours. Use * for any text, such as *@example.com, or a range, such as 203.0.113.0/24.\n\nThis hides everything that matches, also a stolen account that is used from your office. The events stay in the logs, and you can still trace them.","exclusions")}</form>
+ ${list.map(item=>`<div class="finding-line finding-subject"><div><strong class="mono">${esc(item.value)}</strong> <span class="sub">${esc([item.kind?EXCLUDE_KINDS[item.kind]:"",item.note,number(item.events,"event"),item.everywhere?"Every case on this computer":""].filter(Boolean).join(" · "))}</span></div><button type="button" data-exclusion-remove="${esc(item.id)}" data-everywhere="${item.everywhere}">Remove</button></div>`).join("")}</section>`
 }
 function findingBody({finding,subjects},hidden){
  const place=answer.findings.indexOf(finding);
- return`${excluding?.id==finding.id?excludeFormHtml(finding):""}<p>${esc(finding.description)}${finding.normal.length?help("This can be normal:\n"+finding.normal.join("\n"),"when this is normal"):""}</p>
+ return`<p>${esc(finding.description)}${finding.normal.length?help("This can be normal:\n"+finding.normal.join("\n"),"when this is normal"):""}</p>
  ${subjects.map(subject=>subjectHtml(finding,subject,`${place}:${finding.subjects.indexOf(subject)}`)).join("")}
  ${hidden?`<p class="sub">${number(hidden,"more account or address","more accounts or addresses")} not listed.</p>`:""}
  <p class="sub finding-author">${techniques(finding.techniques)} ${finding.own?"Your rule":"Rule"} by ${esc(finding.author||"an unnamed author")}${finding.references.filter(link=>/^https?:\/\//i.test(link)).map(link=>` · <a href="${esc(link)}" target="_blank" rel="noopener">Reference</a>`).join("")}</p>`
@@ -146,19 +145,15 @@ const unlisted=finding=>shown==(findReview(C.findings,finding)?.state=="dismisse
 function findingHtml(entry){
  const {finding,subjects}=entry,hidden=unlisted(finding),open=openFindings.has(finding.id),count=subjects.length+hidden,more=shown=="open"?newSince(C.findings,finding):0,isDismissed=shown=="dismissed";
  return`<article class="finding" data-finding="${esc(finding.id)}" data-level="${severityClass(finding.level)}"><details data-finding-card ${open?"open":""}><summary>${badge(finding.level)}<span class="finding-name">${esc(finding.title)}${more?` <span class="badge">${number(more,"new event")} since you dismissed it</span>`:""}</span><span class="finding-count"><b>${count.toLocaleString("en-US")}</b> ${subjectNames(subjects)[count==1?0:1]}</span></summary><div class="finding-body">${open?findingBody(entry,hidden):""}</div></details>
- <div class="finding-actions">${shown=="kept"?"":isDismissed?`<button type="button" data-finding-whole="open">Bring back</button>`:`<button type="button" data-finding-exclude="ip">Exclude…</button><button type="button" data-finding-whole="dismissed" title="Dismiss this finding for all its accounts and addresses">Dismiss all</button>`}</div></article>`
-}
-function exclusionsHtml(){
- const list=answer?.exclusions||[];if(!list.length)return"";
- return`<details class="guide-card" id="finding-exclusions"><summary>Exclusions (${list.length})</summary>${list.map(item=>`<div class="finding-line finding-subject"><div><strong class="mono">${esc(item.value)}</strong> ${exclusionScope(item)}${item.note?` · ${esc(item.note)}`:""}<div class="sub">${number(item.hidden,"event")} left out · ${item.everywhere?"Every case on this computer":"This case"}</div></div><button type="button" data-exclusion-remove="${esc(item.id)}" data-everywhere="${item.everywhere}">Remove</button></div>`).join("")}</details>`
+ <div class="finding-actions">${shown=="kept"?"":isDismissed?`<button type="button" data-finding-whole="open">Bring back</button>`:`<button type="button" data-finding-whole="dismissed" title="Dismiss this finding for all its accounts and addresses">Dismiss all</button>`}</div></article>`
 }
 function findingsHtml(){
  if(failure)return`<div class="empty">Could not check the logs: ${esc(failure)}</div>`;
  if(!answer)return`<div class="empty">Checking the logs…</div>`;
  if(!answer.events)return`<div class="empty">No logs in this case yet. Import some on the <a href="#/case/${CID}/logs">Logs tab</a>, and what looks suspicious is listed here.</div>`;
  const list=visibleFindings(answer,C.findings,shown);
- return`<div class="finding-tabs" role="group" aria-label="Which findings to show">${[["open","To review"],["kept","Kept"],["dismissed","Dismissed"]].map(([state,label])=>`<button type="button" data-finding-show="${state}" aria-pressed="${state==shown}">${label}</button>`).join("")}</div>
- ${list.length?list.map(findingHtml).join(""):`<div class="empty">${shown!="open"?`Nothing ${shown} yet.`:answer.findings.length?"Everything has been reviewed.":"No rule matched. That doesn't prove that nothing happened: see below what could be checked in each file."}</div>`}`
+ return`<div class="finding-tabs" role="group" aria-label="Which findings to show">${[["open","To review"],["kept","Kept"],["dismissed","Dismissed"]].map(([state,label])=>`<button type="button" data-finding-show="${state}" aria-pressed="${state==shown}">${label}</button>`).join("")}<button type="button" id="finding-exclude" aria-expanded="${excluding}">Exclude${answer.exclusions?.length?` <span class="badge">${answer.exclusions.length}</span>`:""}</button></div>${exclusionsHtml()}
+ ${list.length?list.map(findingHtml).join(""):`<div class="empty">${shown!="open"?`Nothing ${shown} yet.`:answer.findings.length?"Everything has been reviewed.":answer.exclusions?.some(({events})=>events)?"Nothing is left after your exclusions.":"No rule matched. That doesn't prove that nothing happened: see below what could be checked in each file."}</div>`}`
 }
 function coverageHtml(){
  if(!answer?.events)return"";
@@ -196,10 +191,9 @@ function rulesHtml(){
 function draw(){
  const box=pane();if(!box||!isOpen(caseId))return;
  const opened=new Set([...box.querySelectorAll("details[open]")].map(detailsKey)),known=new Set([...box.querySelectorAll("details")].map(detailsKey)),scroll=root.document.getElementById("panes").scrollTop;
- const layout=root.document.body.dataset.layout=="wide"?"wide":"column";
- box.innerHTML=`<div class="findings-page"><div class="finding-heading">${asked.value?`<button type="button" id="trace-close">← All findings</button>`:""}<h2>${asked.value?"Trace back":"Findings"}</h2><div class="finding-tabs" role="group" aria-label="Page width">${[["column","Column"],["wide","Wide"]].map(([name,label])=>`<button type="button" data-finding-layout="${name}" aria-pressed="${name==layout}">${label}</button>`).join("")}</div></div>
+ box.innerHTML=`<div class="findings-page"><div class="finding-heading">${asked.value?`<button type="button" id="trace-close">← All findings</button>`:""}<h2>${asked.value?"Trace back":"Findings"}</h2></div>
  <section class="guide-card" id="trace-card"><form id="trace-form" class="trace-form"><label>Type <select id="trace-kind"><option value="">Detect</option>${Object.entries(KIND_NAMES).map(([kind,label])=>`<option value="${kind}" ${kind==asked.kind?"selected":""}>${label}</option>`).join("")}</select></label><label class="trace-value">Trace something bad back to where it began <input id="trace-value" type="search" value="${esc(asked.value)}" placeholder="Account, IP address, link, file hash or app" autocomplete="off"></label><button class="pri" ${tracing?"disabled":""}>Trace back</button></form><div id="trace-result" aria-live="polite">${traceHtml()}</div></section>
- ${asked.value?"":`<div id="finding-list">${findingsHtml()}</div>${exclusionsHtml()}${coverageHtml()}
+ ${asked.value?"":`<div id="finding-list">${findingsHtml()}</div>${coverageHtml()}
  <details class="guide-card" id="finding-rules"><summary>Rules</summary>${rulesHtml()}</details>`}</div>`;
  box.querySelectorAll("details:not([data-finding-card])").forEach(item=>{const key=detailsKey(item);if(known.has(key))item.open=opened.has(key)});
  root.document.getElementById("panes").scrollTop=scroll;
@@ -221,14 +215,14 @@ function connect(box){
   const {finding:id}=card.closest("[data-finding]").dataset;
   if(card.open==openFindings.has(id))return;
   const body=card.querySelector(".finding-body");
-  if(!card.open){openFindings.delete(id);if(excluding?.id==id)excluding=null;body.innerHTML="";return}
+  if(!card.open){openFindings.delete(id);body.innerHTML="";return}
   openFindings.add(id);
   const entry=visibleFindings(answer,C.findings,shown).find(({finding})=>finding.id==id);
   if(entry){body.innerHTML=findingBody(entry,unlisted(entry.finding));connectRows(body)}
  });
  each("[data-finding-whole]",button=>{
   const id=button.closest("[data-finding]").dataset.finding,finding=answer.findings.find(item=>item.id==id),state=button.dataset.findingWhole;
-  C.findings=setWholeReview(C.findings,finding,state,Date.now());openFindings.delete(id);if(excluding?.id==id)excluding=null;
+  C.findings=setWholeReview(C.findings,finding,state,Date.now());openFindings.delete(id);
   dirty();draw();toast(state=="dismissed"?"Dismissed. Find it under Dismissed.":"Back to review")
  });
  each("[data-exclusion-remove]",async button=>{
@@ -238,7 +232,7 @@ function connect(box){
   }else{C.finding_exclusions=C.finding_exclusions.filter(item=>item.id!=button.dataset.exclusionRemove);await saveNow()}
   await loadFindings()
  });
- each("[data-finding-layout]",button=>{applyLayout(button.dataset.findingLayout);draw()});
+ each("#finding-exclude",()=>{excluding=!excluding;draw();if(excluding)root.document.querySelector("[data-exclude-form]").elements.value.focus()});
  connectTrace(box)
 }
 /* The server reads exclusions from the saved case. */
@@ -251,24 +245,19 @@ function connectRows(box){
   C.findings=setReview(C.findings,answer.findings[finding],answer.findings[finding].subjects[subject],state,Date.now());
   dirty();draw();toast(state=="kept"?"Kept":state=="dismissed"?"Dismissed":"Back to review")
  });
- each("[data-finding-exclude]",button=>{
-  const card=button.closest("[data-finding]"),finding=answer.findings.find(item=>item.id==card.dataset.finding);
-  excluding={id:finding.id,kind:button.dataset.findingExclude,value:button.dataset.value||commonAddresses(finding)[0]||""};openFindings.add(finding.id);draw();
-  const form=box.ownerDocument.querySelector("[data-exclude-form]");form?.scrollIntoView({block:"nearest"});form?.elements.value.select()
- });
- each("[data-exclude-cancel]",()=>{excluding=null;draw()});
  box.querySelectorAll("[data-exclude-form]").forEach(form=>form.onsubmit=async event=>{
   event.preventDefault();
-  const {kind,value,note,scope,where}=form.elements,problem=exclusionProblem(kind.value,value.value),finding=answer.findings.find(item=>item.id==excluding.id);
+  const {kind,value,note,where}=form.elements,problem=exclusionProblem(kind.value,value.value);
   if(problem)return toast(problem);
-  const item={id:uid(),finding:scope.value?"":finding.id,title:scope.value?"":finding.title,kind:kind.value,value:value.value.trim(),note:note.value.trim(),at:Date.now()};
+  const item={id:uid(),kind:kind.value,value:value.value.trim(),note:note.value.trim(),at:Date.now()};
   if(where.value){
    const response=await api("/finding-exclusions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(item)});
    if(!response.ok)return toast("Could not exclude it: "+await response.text())
   }else{C.finding_exclusions=[...(C.finding_exclusions||[]),item];await saveNow()}
-  excluding=null;await loadFindings(true);
-  const hidden=answer?.exclusions?.find(other=>other.id==item.id)?.hidden;
-  toast(hidden?`${number(hidden,"event")} left out`:"Excluded, but no event matches it here")
+  await loadFindings(true);
+  const hidden=answer?.exclusions?.find(other=>other.id==item.id)?.events;
+  toast(hidden?`${number(hidden,"event")} left out of the findings`:"Excluded, but no event matches it here");
+  root.document.querySelector("[data-exclude-form]")?.elements.value.focus()
  });
  each("[data-finding-pin]",button=>{const {event,repos,note,origin}=eventAt(button.dataset.findingPin);if(pinEvent(event,repos,note,origin))toast("Pinned to timeline");draw()});
  each("[data-trace-ioc]",button=>{const {kind,value,why}=trace.values[button.dataset.traceIoc];toast(addIoc(indicatorKind(kind),value,why=="You asked about it"?"":why,"",traceOrigin())?"Added to IOCs":"Already in IOCs")});
@@ -344,7 +333,7 @@ async function runTrace(kind,value){
  tracing=false;trace=next;traceFailure=error;draw()
 }
 function rFindings(){
- if(caseId!=CID){caseId=CID;answer=null;failure="";trace=null;traceFailure="";tracing=false;traceRequest++;asked={kind:"",value:""};shown="open";upload=null;excluding=null;linked=false;openFindings.clear()}
+ if(caseId!=CID){caseId=CID;answer=null;failure="";trace=null;traceFailure="";tracing=false;traceRequest++;asked={kind:"",value:""};shown="open";upload=null;excluding=false;linked=false;openFindings.clear()}
  const wanted=new URLSearchParams(root.location.hash.split("?")[1]||""),value=wanted.get("value");wantedFinding=wanted.get("finding")||"";
  // The address says what is traced, so the Findings tab and the browser's back button lead out of it.
  if(!value&&linked)clearTrace();
