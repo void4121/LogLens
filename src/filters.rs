@@ -480,6 +480,15 @@ pub(crate) async fn update_event_attack_techniques(
             return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
         }
         mark_events_saved(case, repo_id);
+        let event = case.events.iter().find(|event| event.id == event_id);
+        let name = event.map_or("", |event| event.event.as_str());
+        let (before, after) = (previous.join("\n"), techniques.join("\n"));
+        let change =
+            audit::Change::new("changed", "events", &format!("{repo_id}:{event_id}"), name);
+        audit::record(
+            &case.folder,
+            vec![change.field("techniques", &before, &after)],
+        );
     }
     Json(techniques).into_response()
 }
@@ -1106,21 +1115,21 @@ mod log_facet_tests {
                 field: "Sender".into(),
                 value: "Alice@example.com".into(),
                 event_ids: vec![7, 8],
-                note: String::new(),
+                ..CaseEntity::default()
             },
             CaseEntity {
                 id: "two".into(),
                 field: "Recipients".into(),
                 value: "alice@example.com".into(),
                 event_ids: vec![7],
-                note: String::new(),
+                ..CaseEntity::default()
             },
             CaseEntity {
                 id: "three".into(),
                 field: "Subject".into(),
                 value: "Invoice".into(),
                 event_ids: vec![9],
-                note: String::new(),
+                ..CaseEntity::default()
             },
         ];
 

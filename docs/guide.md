@@ -5,6 +5,7 @@ The [README](../README.md) shows how to get started. This guide covers the detai
 - [Take the guided tour](#take-the-guided-tour)
 - [Cases, tasks and playbooks](#cases-tasks-and-playbooks)
 - [Import notes with an AI assistant](#import-notes-with-an-ai-assistant)
+- [See where something came from](#see-where-something-came-from)
 - [Possible duplicates](#possible-duplicates)
 - [Know which logs to pull](#know-which-logs-to-pull)
 - [Work with logs](#work-with-logs)
@@ -59,6 +60,14 @@ The notes icon at the end of the tabs opens a journal that you can use from any 
 
 **Undo** removes everything that was added, until you change something else in the case.
 
+## See where something came from
+
+Anything added from another part of LogLens has a small mark that says where it came from, such as **Findings**, **Trace back**, **Logs**, **Graph**, **Investigator notes** or **AI import**. Marks are on the **Overview**, **Tasks**, **Timeline**, **IOCs** and **Evidence** tabs.
+
+Click a mark to open that finding, trace, log event, graph or note. Use your browser's Back button to return. Marks without a link, such as **AI import** and **Playbook**, have no page to open. What you typed yourself has no mark, and marks are not in the report.
+
+Older cases show a mark where it can be worked out, such as for events pinned from logs. Under a text box, the mark names the line. It stays with the line while you edit it, and goes away when you replace most of the text.
+
 ## Possible duplicates
 
 When two entries look alike, a **Possible duplicate** banner shows them side by side. It appears on the **Timeline** and **IOCs** tabs, and below the matching field on the **Overview** tab.
@@ -79,6 +88,8 @@ On the **Logs** tab, choose **Log guide**. A window opens over the logs and list
 2. Read the suggested logs. They follow the incident type, so payment fraud doesn't suggest endpoint logs. The others are still there, under **Not usually needed**.
 3. Choose **Add request** on a log you want. LogLens fills in the affected accounts or computers from the case, and dates around the reported date. Change them as needed.
 4. Set the request to **Requested** or **Received** as you go. If you need more people or a longer period later, choose **Ask for more**.
+
+A label shows who each log came from. **LogLens suggests** means it fits the incident type or what is in the case. **Added by hand** means someone on your team chose it. Requests from before this was recorded may have no label.
 
 Missing a tool? Choose **Add another tool** and enter its logs, one per line. Your browser remembers it for other cases.
 
@@ -132,14 +143,15 @@ The **Findings** tab checks every log in the case, in all log sets, and lists wh
 
 ### Leave out what you know is fine
 
-Failed sign-ins from your own office can fill a finding. Choose **Exclude**, and enter the office's public IP address, a range such as `203.0.113.0/24`, or an account. LogLens suggests the address that most accounts in the finding share.
+Failed sign-ins from your own office can fill the list. Choose **Exclude**, above the findings, and enter what to leave out: an IP address, an account, an app, a computer or any other value in the logs. LogLens suggests the values that appear the most.
 
-- It applies to **this finding only**, unless you choose **All findings**. Be careful with that: a stolen account that is used from the office would then not show either.
+- It counts for **every finding**. An event is left out when one of its values is the same as yours.
+- Use `*` for any text, such as `*@example.com`, or a range, such as `203.0.113.0/24`.
+- **Look in** limits it to the IP address, the account or the event name. With **Any attribute**, excluding an account also hides what others did to it.
 - It applies to **this case**, unless you choose **Every case on this computer**. Those are kept in the settings folder and aren't part of a case handoff.
-- The same finding still lists other addresses, so an attack from elsewhere shows.
 - The events stay in the logs. You can trace them, but Trace back no longer counts them as a sign of an attack.
 
-**Exclusions**, below the findings, shows how many events each one leaves out, and removes it.
+Be careful with your office's address: a stolen account that is used from the office won't show either. The same panel shows how many events each exclusion matches, and removes it.
 
 ### Trace back to the start
 
@@ -316,6 +328,16 @@ Several people can use one shared folder, either a network share or one that a s
 Update everyone together. An older version still opens the same cases, but saving one with it drops newer details such as saved lookups.
 
 The Knowledge Base and playbooks can be shared too, under **Workspace → Data folder**. When two people change playbooks, their changes are combined. The IOC Registry and API keys stay on each PC.
+
+## See what changed in a case
+
+The **Audit** tab lists every change to the case, the newest first: what was changed, its text before and after, when, and on which computer. **Go to change** opens the place, as long as it is still in the case. Filter the list by tab, by person or with the search box.
+
+- Text you type is saved as you go, and is listed as one change until you pause for 10 minutes. If more than 20 alike changes are made at once, such as adding a long list of indicators, they are one entry.
+- LogLens has no sign-in. An entry shows the account that was signed in to the computer and the computer's name, not who was at the keyboard.
+- The entries are files in the `history` folder of the case. Anyone who can open the case folder can edit them, so use the list to follow the work, not as proof.
+- The list goes along when you hand a case over, including the account and computer names in it. It is not in the report.
+- Changes made before version 0.9.0, or by a coworker who still uses an older version, are not listed. Neither are exclusions that apply to every case, because they are not part of a case.
 
 ## Hand a case to someone else
 

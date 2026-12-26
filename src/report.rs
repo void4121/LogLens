@@ -762,7 +762,7 @@ mod tests {
                 note: "First instance of the malicious IP".into(),
                 source: "Identity logs".into(),
                 ev: None,
-                repo: String::new(),
+                ..Default::default()
             }],
             ..Case::default()
         };
@@ -838,7 +838,7 @@ mod tests {
                 note: "First instance of the malicious IP".into(),
                 source: "Identity logs".into(),
                 ev: None,
-                repo: String::new(),
+                ..Default::default()
             }],
             evidence: vec![crate::Evidence {
                 id: "image-1".into(),

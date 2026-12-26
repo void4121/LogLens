@@ -52,7 +52,7 @@ const STEPS=[
  {part:"IOCs",at:"iocs",on:".ioc-summary",title:"All indicators in one place",text:"Every indicator by type, ready to copy into a block list, ticket or message."},
 
  {part:"Graph",at:"graph",on:"#gwrap",open:"network",title:"Graph",text:"Shows who and what appears together in the logs. Filled dots are indicators and hollow ones were only seen in the logs. Drag to move a dot, scroll to zoom, and click one to see its connections."},
- {part:"Graph",at:"graph",on:"#gtoolbar",title:"Six views",text:"Switch from the network to one entity and its neighbors, a timeline, a table, traffic from source to destination, or a map. <b>Capture graph for report</b> saves the current view as evidence."},
+ {part:"Graph",at:"graph",on:"#gtoolbar",title:"Five views",text:"Switch from the network to one entity and its neighbors, <b>How it spread</b> from account to account, traffic from source to destination, or a map. <b>Capture graph for report</b> saves the current view as evidence."},
  {part:"Graph",at:"graph",on:"#gwrap",open:"map",title:"IP locations",text:"The map works offline. For city estimates, install the free GeoLite2 database under <b>Workspace → API keys</b>. Locations are estimates and often show a provider or VPN, not the person."},
 
  {part:"Evidence",at:"evidence",on:"#edrop",title:"Add evidence",text:"Drop screenshots, emails and other files here. LogLens records a SHA-256 hash of each file, and warns you if the file ever changes."},
@@ -62,6 +62,8 @@ const STEPS=[
  {part:"Report",at:"report",on:".report-preview-panel",title:"Live preview",text:"Shows the report as you edit. <b>Not provided</b> marks what is still missing."},
  {part:"Report",at:"report",on:".report-qa-panel",open:"review",title:"Review and finalize",text:"Mark each section as reviewed, then finalize the report. If something changes afterwards, LogLens tells you to review that section again."},
  {part:"Report",at:"report",on:".report-export",title:"Export to Word",text:"Saves a Word document that you can still edit. To use your own header and logo, save a Word file named <code>ir_template.docx</code> in the settings folder."},
+
+ {part:"Audit",at:"audit",on:"#audit-list",title:"What changed",text:"Every change to the case, the newest first, with the account and computer it was made on. <b>Go to change</b> opens the place. This helps when you pick up a case from someone else.",tip:"LogLens has no sign-in, so this shows which computer was used, not who was at it."},
 
  {part:"Notes",at:"overview",on:"#notes-content",open:"notes",title:"Investigator notes",text:"A working journal that you can open from any tab, with the icon after the last tab. Notes stay out of the report. <b>To timeline</b> copies one to the timeline.",tip:"<b>Ctrl+Enter</b> adds the note."},
 

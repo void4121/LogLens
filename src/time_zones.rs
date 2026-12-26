@@ -274,7 +274,12 @@ pub(crate) async fn set_time_zone(
         Err(error) => return load_failed(error),
     };
     match change_zone(data, &change, &repo_id, zone) {
-        Ok(done) => Json(done).into_response(),
+        Ok(done) => {
+            let recorded = audit::Change::new("changed", "logs", &repo_id, &change.file);
+            let recorded = recorded.field("zone", "", &change.zone).count(done.events);
+            audit::record(&data.folder, vec![recorded]);
+            Json(done).into_response()
+        }
         Err(error) => (StatusCode::CONFLICT, error).into_response(),
     }
 }

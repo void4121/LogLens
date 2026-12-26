@@ -41,6 +41,7 @@ pub(crate) fn case_package_bytes(app: &App, id: &str) -> Result<Vec<u8>, String>
         repositories,
         repository_events,
         repository_next_event_id,
+        history: audit::read(&folder).0,
     };
     let manifest =
         serde_json::to_vec(&package).map_err(|error| format!("Could not encode case: {error}"))?;
@@ -471,6 +472,7 @@ pub(crate) async fn import_case_package(
         let _ = fs::remove_dir_all(&case_dir);
         return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
     }
+    audit::record_import(&case_dir, package.history, &original_title);
     let next_id = package
         .events
         .iter()
@@ -576,6 +578,7 @@ mod case_package_tests {
             }],
             repository_events: HashMap::new(),
             repository_next_event_id: 0,
+            history: Vec::new(),
         }
     }
 
@@ -689,6 +692,7 @@ mod case_package_tests {
             repositories: Vec::new(),
             repository_events: HashMap::new(),
             repository_next_event_id: 0,
+            history: Vec::new(),
         };
         let bytes = package_bytes(&package, &[]);
 
