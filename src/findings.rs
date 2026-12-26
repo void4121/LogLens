@@ -720,7 +720,7 @@ fn describe_subject(events: &[Seen], subject: (&str, &str), places: &[usize]) ->
 }
 
 /// Whom an event is about: the account, or else the address or computer.
-fn subject_of(event: &Seen) -> (&'static str, String) {
+pub(crate) fn subject_of(event: &Seen) -> (&'static str, String) {
     if let Some(person) = event.person() {
         return ("user", person);
     }
