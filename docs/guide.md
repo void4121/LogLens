@@ -89,6 +89,8 @@ On the **Logs** tab, choose **Log guide**. A window opens over the logs and list
 3. Choose **Add request** on a log you want. LogLens fills in the affected accounts or computers from the case, and dates around the reported date. Change them as needed.
 4. Set the request to **Requested** or **Received** as you go. If you need more people or a longer period later, choose **Ask for more**.
 
+A label shows who each log came from. **LogLens suggests** means it fits the incident type or what is in the case. **Added by hand** means someone on your team chose it. Requests from before this was recorded may have no label.
+
 Missing a tool? Choose **Add another tool** and enter its logs, one per line. Your browser remembers it for other cases.
 
 ### See what to pull next

@@ -1,7 +1,7 @@
 // Run with: node --test tests/log-guide.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { GUIDE_TOOLS, GUIDE_WHO, guideTools, guideSections, suggestedDates, suggestedTargets, guideLines } = require("../static/log-guide.js");
+const { GUIDE_TOOLS, GUIDE_WHO, guideTools, guideSections, logFrom, requestFrom, suggestedDates, suggestedTargets, guideLines } = require("../static/log-guide.js");
 
 const names = sections => sections.map(section => section.tool.name);
 
@@ -45,6 +45,16 @@ test("requests stay visible when a tool is unticked, edited or removed", () => {
   assert.equal(needed[0].suggested.find(log => log.id == "signins").requests[0].id, "a");
   assert.deepEqual(needed[1].loose.map(request => request.id), ["b"]);
   assert.deepEqual(lost.map(request => request.id), ["c"]);
+});
+
+test("a log and its requests say who recommended them", () => {
+  const signins = { id: "signins", for: ["account"] }, okta = { id: "okta" }, own = { id: "custom-1", custom: true };
+  assert.equal(logFrom(okta, signins, "account"), "suggested");
+  assert.equal(logFrom(okta, signins, "malware"), "");
+  assert.equal(logFrom(own, signins, "account"), "person");
+  assert.equal(requestFrom({ origin: { from: "suggested" } }, okta), "suggested");
+  assert.equal(requestFrom({}, own), "person");
+  assert.equal(requestFrom({}, okta), "");
 });
 
 test("dates start before the report and never reach into the future", () => {
