@@ -5,6 +5,7 @@ The [README](../README.md) shows how to get started. This guide covers the detai
 - [Take the guided tour](#take-the-guided-tour)
 - [Cases, tasks and playbooks](#cases-tasks-and-playbooks)
 - [Import notes with an AI assistant](#import-notes-with-an-ai-assistant)
+- [See where something came from](#see-where-something-came-from)
 - [Possible duplicates](#possible-duplicates)
 - [Know which logs to pull](#know-which-logs-to-pull)
 - [Work with logs](#work-with-logs)
@@ -59,6 +60,14 @@ The notes icon at the end of the tabs opens a journal that you can use from any 
 
 **Undo** removes everything that was added, until you change something else in the case.
 
+## See where something came from
+
+Anything added from another part of LogLens has a small mark that says where it came from, such as **Findings**, **Trace back**, **Logs**, **Graph**, **Investigator notes** or **AI import**. Marks are on the **Overview**, **Tasks**, **Timeline**, **IOCs** and **Evidence** tabs.
+
+Click a mark to open that finding, trace, log event, graph or note. Use your browser's Back button to return. Marks without a link, such as **AI import** and **Playbook**, have no page to open. What you typed yourself has no mark, and marks are not in the report.
+
+Older cases show a mark where it can be worked out, such as for events pinned from logs. Under a text box, the mark names the line. It stays with the line while you edit it, and goes away when you replace most of the text.
+
 ## Possible duplicates
 
 When two entries look alike, a **Possible duplicate** banner shows them side by side. It appears on the **Timeline** and **IOCs** tabs, and below the matching field on the **Overview** tab.
@@ -79,6 +88,8 @@ On the **Logs** tab, choose **Log guide**. A window opens over the logs and list
 2. Read the suggested logs. They follow the incident type, so payment fraud doesn't suggest endpoint logs. The others are still there, under **Not usually needed**.
 3. Choose **Add request** on a log you want. LogLens fills in the affected accounts or computers from the case, and dates around the reported date. Change them as needed.
 4. Set the request to **Requested** or **Received** as you go. If you need more people or a longer period later, choose **Ask for more**.
+
+A label shows who each log came from. **LogLens suggests** means it fits the incident type or what is in the case. **Added by hand** means someone on your team chose it. Requests from before this was recorded may have no label.
 
 Missing a tool? Choose **Add another tool** and enter its logs, one per line. Your browser remembers it for other cases.
 

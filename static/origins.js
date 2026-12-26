@@ -1,0 +1,126 @@
+"use strict";
+/* Where something in a case was added from: a finding, Trace back, a log event, the graph, a note and so on.
+   Each entry keeps its own `origin`. Lines of the text boxes on Overview have no entry of their own, so theirs are in
+   `C.line_origins`, found by the text of the line. The mark that shows an origin opens the place it names. */
+(root=>{
+const inNode=typeof module!=="undefined"&&module.exports;
+const NAMES={finding:"Findings",trace:"Trace back",logs:"Logs",graph:"Graph",note:"Investigator notes",ai:"AI import",details:"Case details",playbook:"Playbook"};
+const trimmed=text=>String(text??"").trim();
+
+/* ---------- entries ---------- */
+/* The places a timeline entry came from: where it was added, and its log event. Older entries only say it in their source. */
+function timelineOrigins(entry,notes=[]){
+ const found=[];
+ if(entry.origin)found.push(entry.origin);
+ else if(entry.ev==null&&entry.source==="analyst note")found.push({from:"note",target:notes.find(note=>note.text===entry.detail)?.id||""});
+ else if(entry.ev==null&&entry.source==="AI import")found.push({from:"ai"});
+ if(entry.ev!=null&&entry.origin?.from!=="logs")found.push({from:"logs",name:entry.source,ev:entry.ev,repo:entry.repo||"default"});
+ return found
+}
+/* Older indicators don't say where they are from, but may be linked to an attribute that was saved from a log event. */
+function entityOrigin(entity){
+ if(entity.origin)return entity.origin;
+ return entity.event_ids?.length?{from:"logs",name:entity.field,ev:entity.event_ids[0]}:null
+}
+function iocOrigin(ioc,entities=[]){
+ if(ioc.origin)return ioc.origin;
+ const entity=entities.find(({id})=>(ioc.source_entities||[]).includes(id));
+ return entity?entityOrigin(entity):null
+}
+
+/* ---------- lines ---------- */
+const lineOrigin=(list,field,text)=>(list||[]).find(item=>item.field===field&&item.text===trimmed(text))?.origin||null;
+/* Remembers where new lines came from. `lines` is the whole field as it is now: what is no longer in it is forgotten. */
+function markLines(list,field,added,origin,lines){
+ const now=new Set(lines.map(trimmed)),fresh=new Set(added.map(trimmed).filter(text=>text&&now.has(text)));
+ return[...(list||[]).filter(item=>item.field!==field||now.has(item.text)&&!fresh.has(item.text)),...[...fresh].map(text=>({field,text,origin}))]
+}
+/* Still the same line after an edit. One that was mostly replaced is the analyst's own. */
+function stillThere(before,after){
+ const shorter=Math.min(before.length,after.length);let start=0,end=0;
+ while(start<shorter&&before[start]===after[start])start++;
+ while(end<shorter-start&&before.at(-1-end)===after.at(-1-end))end++;
+ return after.length>0&&(start+end)*3>=before.length
+}
+/* Keeps the origins of lines while they are edited. `before` and `after` are all lines of the field. */
+function followLines(list,field,before,after){
+ if(!(list||[]).some(item=>item.field===field))return list||[];
+ const old=before.map(trimmed),now=after.map(trimmed);let start=0,end=0;
+ while(start<Math.min(old.length,now.length)&&old[start]===now[start])start++;
+ while(end<Math.min(old.length,now.length)-start&&old.at(-1-end)===now.at(-1-end))end++;
+ const changed=new Map();
+ for(let i=start;i<Math.min(old.length,now.length)-end;i++)if(old[i]&&!now.includes(old[i])&&stillThere(old[i],now[i]))changed.set(old[i],now[i]);
+ return changed.size?list.map(item=>item.field===field&&changed.has(item.text)?{...item,text:changed.get(item.text)}:item):list
+}
+/* The marks of one text box: which lines came from where. Lines from the same place are listed together. */
+function lineGroups(list,field,lines){
+ const groups=new Map();
+ lines.forEach((line,index)=>{
+  const origin=lineOrigin(list,field,line);if(!origin)return;
+  const {at,...place}=origin,key=JSON.stringify(place);
+  if(groups.has(key))groups.get(key).lines.push(index+1);else groups.set(key,{origin,lines:[index+1]})
+ });
+ return[...groups.values()]
+}
+/* "Line 2" or "Lines 2-4, 7" */
+function lineNumbers(numbers){
+ const runs=[];
+ for(const number of numbers){const last=runs.at(-1);if(last&&last[1]===number-1)last[1]=number;else runs.push([number,number])}
+ return`${numbers.length===1?"Line":"Lines"} ${runs.map(([from,to])=>from===to?from:`${from}-${to}`).join(", ")}`
+}
+
+/* ---------- going back ---------- */
+/* The address that opens the place, or "" when there is nothing to open. A note has none, because it opens over the page. */
+function originHref(origin,caseId){
+ const at=(tab,values)=>`#/case/${encodeURIComponent(caseId)}/${tab}?${Object.entries(values).filter(([,value])=>value!=null&&value!=="").map(([key,value])=>`${key}=${encodeURIComponent(value)}`).join("&")}`;
+ if(origin.from==="finding"&&origin.target)return at("findings",{finding:origin.target});
+ if(origin.from==="trace"&&origin.value)return at("findings",{kind:origin.kind,value:origin.value});
+ if(origin.from==="logs"&&origin.ev!=null)return at("logs",{repo:origin.repo,event:origin.ev});
+ if(origin.from==="graph"&&origin.target)return at("graph",{view:origin.target});
+ if(origin.from==="graph"&&origin.value)return at("graph",{focus:`${origin.kind}:${origin.value}`});
+ return""
+}
+const tested={timelineOrigins,entityOrigin,iocOrigin,lineOrigin,markLines,followLines,lineGroups,lineNumbers,originHref};
+if(inNode){module.exports=tested;return}
+
+/* ---------- the page ---------- */
+const newOrigin=(from,more={})=>({from,...more,at:Date.now()});
+const eventOrigin=event=>newOrigin("logs",{name:event.file||event.source,ev:event.id,repo:activeLogRepoId});
+/* `prefix` says what the mark is about, when it isn't the whole entry. */
+function originMark(origin,prefix=""){
+ if(!origin||!NAMES[origin.from])return"";
+ const name=NAMES[origin.from],href=originHref(origin,CID),note=origin.from==="note"&&origin.target&&C.notes_log?.some(({id})=>id===origin.target);
+ const added=origin.at?`Added from ${name} on ${fmtInDisplayZone(origin.at)}`:`From ${name}`,detail=origin.name?`: ${origin.name}`:"";
+ const inside=`${prefix?`<span>${esc(prefix)}</span>`:""}<b>${esc(name)}</b>${origin.name?`<span class="origin-name">${esc(origin.name)}</span>`:""}`;
+ if(href)return`<a class="origin-mark" href="${esc(href)}" title="${esc(`${added}${detail}. Click to open it.`)}">${inside}</a>`;
+ if(note)return`<button type="button" class="origin-mark" data-origin-note="${esc(origin.target)}" title="${esc(`${added}. Click to open the note.`)}">${inside}</button>`;
+ return`<span class="origin-mark" title="${esc(added+detail)}">${inside}</span>`
+}
+const originMarks=origins=>{const marks=origins.map(origin=>originMark(origin)).join("");return marks?`<div class="origin-marks">${marks}</div>`:""};
+/* The marks of a field on Overview: under the text box, or under each bullet of an assisted write-up. */
+const lineMarkBox=(field,index="")=>`<div class="origin-marks" data-line-marks="${esc(field)}" data-line-index="${index}"></div>`;
+function drawLineMarks(field=""){
+ root.document.querySelectorAll("#p-overview [data-line-marks]").forEach(box=>{
+  const name=box.dataset.lineMarks,index=box.dataset.lineIndex;if(field&&name!==field)return;
+  const lines=duplicateLines(name).lines;
+  box.innerHTML=index!==""?originMark(lineOrigin(C.line_origins,name,lines[index])):lineGroups(C.line_origins,name,lines).map(group=>originMark(group.origin,lines.filter(trimmed).length>1?lineNumbers(group.lines):"")).join("")
+ })
+}
+/* Call after adding lines to a field. */
+function markAdded(field,added,origin){C.line_origins=markLines(C.line_origins,field,added,origin,duplicateLines(field).lines)}
+/* Changes a text box that the analyst types in. `change` stores the new text. */
+function editLines(field,change){
+ const before=[...duplicateLines(field).lines];change();
+ C.line_origins=followLines(C.line_origins,field,before,duplicateLines(field).lines);drawLineMarks(field)
+}
+root.document.addEventListener("click",event=>{
+ const mark=event.target.closest?.("[data-origin-note]");if(!mark)return;
+ openCaseNotes();const note=root.document.querySelector(`#notes-content [data-note-id="${CSS.escape(mark.dataset.originNote)}"]`);
+ if(note)showPlace(note.parentElement)
+});
+/* Brings a place into view and highlights it for a moment. */
+function showPlace(element){
+ element.scrollIntoView({block:"center"});element.classList.remove("origin-found");void element.offsetWidth;element.classList.add("origin-found")
+}
+Object.assign(root,tested,{newOrigin,eventOrigin,originMark,originMarks,lineMarkBox,drawLineMarks,markAdded,editLines,showPlace})
+})(globalThis);
