@@ -7,12 +7,14 @@ test("the tour visits every tab, and only tabs that exist",()=>{
  const visited=new Set(TOUR_STEPS.map(step=>step.at).filter(at=>!at.startsWith("#")));
  assert.deepEqual([...visited].sort(),[...tabs].sort())
 });
+/* Some tabs are drawn by a file of their own. */
+const drawn=page+fs.readFileSync(path.join(__dirname,"../static/findings.js"),"utf8");
 test("every step points at something in the page and can be opened",()=>{
  for(const step of TOUR_STEPS){
   assert.ok(step.part&&step.title&&step.text,JSON.stringify(step));
   if(step.open)assert.ok(TOUR_OPENERS.includes(step.open),step.open);
-  for(const [,kind,name] of (step.on||"").matchAll(/([#.])([\w-]+)/g))assert.match(page,kind=="#"?new RegExp(`id="${name}"|\\.id="${name}"`):new RegExp(`class="[^"]*\\b${name}\\b`),step.on);
-  for(const [,name] of (step.on||"").matchAll(/\[([\w-]+)/g))assert.ok(page.includes(name),step.on)
+  for(const [,kind,name] of (step.on||"").matchAll(/([#.])([\w-]+)/g))assert.match(drawn,kind=="#"?new RegExp(`id="${name}"|\\.id="${name}"`):new RegExp(`class="[^"]*\\b${name}\\b`),step.on);
+  for(const [,name] of (step.on||"").matchAll(/\[([\w-]+)/g))assert.ok(drawn.includes(name),step.on)
  }
 });
 test("the steps of one part are together",()=>{

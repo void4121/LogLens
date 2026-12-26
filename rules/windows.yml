@@ -1,0 +1,159 @@
+title: A Windows event log was cleared
+id: 8f0708ac-b243-5809-b3b0-784cd2f99217
+status: experimental
+description: Attackers clear logs to hide what they did.
+author: LogLens
+logsource:
+  product: loglens
+  service: windows-evtx
+detection:
+  security:
+    EventID: 1102
+  system:
+    EventID: 104
+    Channel: System
+  condition: security or system
+falsepositives:
+  - Rare outside of test machines.
+level: high
+tags:
+  - attack.defense-evasion
+  - attack.t1070.001
+  - loglens.act
+---
+title: A new service was installed
+id: 3763cca6-8d13-5c8c-a74f-eab93d4b5831
+status: experimental
+description: Services start by themselves, so attackers use them to stay or to run commands on another computer.
+author: LogLens
+logsource:
+  product: loglens
+  service: windows-evtx
+detection:
+  system:
+    EventID: 7045
+  security:
+    EventID: 4697
+  condition: system or security
+falsepositives:
+  - Installing software does this too. Check the path.
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1543.003
+  - loglens.persist
+---
+title: A scheduled task was created
+id: f5b367c4-7e34-5c57-b89a-60d01299f341
+status: experimental
+description: Tasks start by themselves, so attackers use them to stay.
+author: LogLens
+logsource:
+  product: loglens
+  service: windows-evtx
+detection:
+  selection:
+    EventID:
+      - 4698
+  condition: selection
+falsepositives:
+  - Installing or updating software does this too.
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1053.005
+  - loglens.persist
+---
+title: A Windows account was created
+id: 7971ad57-49c7-5406-bf93-490367109100
+status: experimental
+description: A new account lets an attacker come back.
+author: LogLens
+logsource:
+  product: loglens
+  service: windows-evtx
+detection:
+  selection:
+    EventID:
+      - 4720
+  condition: selection
+falsepositives:
+  - Expected when staff are added.
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1136
+  - loglens.persist
+---
+title: Someone was added to an administrators group
+id: 6f16094b-64cb-5428-8899-ad1129d287a1
+status: experimental
+description: Members of these groups control the computer or the whole domain.
+author: LogLens
+logsource:
+  product: loglens
+  service: windows-evtx
+detection:
+  event:
+    EventID:
+      - 4728
+      - 4732
+      - 4756
+  group:
+    TargetUserName|contains:
+      - Admin
+      - Remote Desktop Users
+      - Backup Operators
+  condition: event and group
+falsepositives:
+  - New staff in the IT team.
+level: high
+tags:
+  - attack.privilege-escalation
+  - attack.t1098.007
+  - loglens.persist
+---
+title: Windows found malware or lost its protection
+id: dc29c03c-4a23-5791-98fc-da6a308c75c2
+status: experimental
+description: Microsoft Defender Antivirus found something, or was turned off.
+author: LogLens
+logsource:
+  product: loglens
+  service: windows-evtx
+detection:
+  event:
+    EventID:
+      - 1116
+      - 1117
+      - 5001
+    Channel|contains: Windows Defender
+  condition: event
+falsepositives:
+  - Turned off for a moment during some installations.
+level: high
+tags:
+  - attack.defense-evasion
+  - attack.t1562.001
+  - loglens.alert
+---
+title: Remote desktop sign-in
+id: 884e0589-9dca-5819-83fd-5a9bca3c7ee5
+status: experimental
+description: Used to follow an attacker, not shown as a finding.
+author: LogLens
+logsource:
+  product: loglens
+  service: windows-evtx
+detection:
+  selection:
+    EventID: 4624
+    LogonType: 10
+  condition: selection
+falsepositives:
+  - Common.
+level: informational
+tags:
+  - attack.lateral-movement
+  - attack.t1021.001
+  - loglens.signin

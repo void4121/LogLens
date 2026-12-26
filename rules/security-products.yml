@@ -1,0 +1,154 @@
+title: Check Point raised a serious alert
+id: 022b6c73-8e1e-5fc9-85b1-8248aa8b443e
+status: experimental
+description: Check Point rated this event high or critical.
+author: LogLens
+logsource:
+  product: loglens
+  service: checkpoint-harmony
+detection:
+  selection:
+    Severity:
+      - High
+      - Critical
+  condition: selection
+falsepositives:
+  - Blocked events need less attention than detected ones. See the action.
+level: medium
+tags:
+  - loglens.alert
+---
+title: CrowdStrike raised a serious alert
+id: f8234dee-1816-51c5-b156-f8cbc38a60e8
+status: experimental
+description: CrowdStrike rated this detection high or critical.
+author: LogLens
+logsource:
+  product: loglens
+  service: crowdstrike-detections
+detection:
+  number:
+    severity|gte: 60
+  word:
+    severity_name:
+      - High
+      - Critical
+  condition: number or word
+falsepositives:
+  - Some tools that administrators use look like attacks.
+level: high
+tags:
+  - loglens.alert
+---
+title: SentinelOne found a threat
+id: 5d49f21a-5f18-59de-b142-fd30a1b35fe9
+status: experimental
+description: SentinelOne recorded this as a threat.
+author: LogLens
+logsource:
+  product: loglens
+  service: sentinelone
+detection:
+  selection:
+    threatInfo.threatName|exists: true
+  condition: selection
+falsepositives:
+  - Some tools that administrators use look like attacks.
+level: high
+tags:
+  - loglens.alert
+---
+title: Microsoft Defender raised a serious incident
+id: 1c4601e7-131f-57d7-8a29-a55c805e85b4
+status: experimental
+description: Defender rated this incident high.
+author: LogLens
+logsource:
+  product: loglens
+  service: defender-incidents
+detection:
+  selection:
+    Severity: High
+  condition: selection
+falsepositives:
+  - Some tools that administrators use look like attacks.
+level: high
+tags:
+  - loglens.alert
+---
+title: Stellar Cyber scored this event as serious
+id: 2e4b4f5a-e3e0-5e6c-8e53-8b6e682282a4
+status: experimental
+description: The event has a score of 75 or more out of 100.
+author: LogLens
+logsource:
+  product: loglens
+  service: stellar
+detection:
+  selection:
+    event_score|gte: 75
+  condition: selection
+falsepositives:
+  - Unusual but allowed activity can score high.
+level: medium
+tags:
+  - loglens.alert
+---
+title: The firewall found an attack or malware
+id: 2e86dbed-945a-5f91-a937-5a46a28b3613
+status: experimental
+description: The firewall's own checks matched this traffic.
+author: LogLens
+logsource:
+  product: loglens
+  service: fortinet, paloalto, cisco-firewall
+detection:
+  fortinet:
+    type: utm
+    subtype:
+      - ips
+      - virus
+    level:
+      - alert
+      - critical
+      - emergency
+  paloalto:
+    Type: THREAT
+    Severity:
+      - high
+      - critical
+  cisco:
+    - '%FTD-1-430001'
+    - '%FTD-1-430005'
+  condition: 1 of them
+falsepositives:
+  - Scans from the internet cause many of these. Traffic from inside matters more.
+level: medium
+tags:
+  - loglens.alert
+---
+title: The firewall's settings were changed
+id: cd378e62-65fc-54f7-8700-e105b856b859
+status: experimental
+description: A changed rule or administrator can open the network.
+author: LogLens
+logsource:
+  product: loglens
+  service: fortinet, cisco-firewall
+detection:
+  fortinet:
+    logdesc|contains:
+      - Admin added
+      - Object attribute configured
+      - Configuration changed
+  asa:
+    - '%ASA-5-111008'
+    - '%ASA-5-111010'
+  condition: fortinet or asa
+falsepositives:
+  - Expected during planned changes.
+level: low
+tags:
+  - attack.defense-evasion
+  - attack.t1562.004
+  - loglens.persist

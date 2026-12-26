@@ -4,6 +4,7 @@ mod column_match;
 mod evidence;
 mod excel;
 mod filters;
+mod findings;
 mod geolocation;
 mod graph;
 mod guard;
@@ -19,7 +20,9 @@ mod model;
 mod package;
 mod parse;
 mod report;
+mod rules;
 mod search;
+mod seen;
 mod settings;
 mod sources;
 mod storage;
@@ -27,6 +30,7 @@ mod sync;
 mod time_zones;
 mod times;
 mod tour;
+mod trace;
 use axum::{
     extract::{DefaultBodyLimit, Multipart, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
@@ -39,6 +43,7 @@ use cases::*;
 use column_match::*;
 use evidence::*;
 use filters::*;
+use findings::*;
 use graph::*;
 use library::*;
 use log_coverage::*;
@@ -48,6 +53,7 @@ use logs::*;
 use model::*;
 use package::*;
 use parse::Event;
+use rules::*;
 use search::*;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -182,6 +188,10 @@ fn api_routes() -> Router<Shared> {
             get(list_time_zones).post(set_time_zone),
         )
         .route("/api/cases/:id/log-coverage", post(log_coverage))
+        .route("/api/cases/:id/findings", get(case_findings))
+        .route("/api/cases/:id/trace", post(trace::trace_case))
+        .route("/api/rules", get(list_rules).post(add_rules))
+        .route("/api/rules/:name", axum::routing::delete(delete_rules))
         .route("/api/cases/:id/timeline-marks", get(list_timeline_marks))
         .route("/api/cases/:id/clear", axum::routing::delete(clear))
 }
@@ -286,6 +296,15 @@ async fn main() {
                 (
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
                     include_str!("../static/merge.js"),
+                )
+            }),
+        )
+        .route(
+            "/findings.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/findings.js"),
                 )
             }),
         )
