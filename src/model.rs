@@ -342,6 +342,9 @@ impl Case {
 pub struct FindingReview {
     /// The rule and whom it is about, such as `rule-id|user:name@example.com`, or `rule-id|*` for the whole finding.
     pub id: String,
+    /// The finding's name, for the audit trail.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
     /// `kept`, `dismissed`, or `open` for one that stays while the rest of the finding is dismissed.
     pub state: String,
     #[serde(default)]
@@ -458,6 +461,9 @@ pub(crate) struct CasePackage {
     pub(crate) repository_events: HashMap<String, Vec<Event>>,
     #[serde(default)]
     pub(crate) repository_next_event_id: u64,
+    /// The audit trail, which is not part of `case`.
+    #[serde(default)]
+    pub(crate) history: Vec<audit::Entry>,
 }
 
 pub(crate) const CASE_PACKAGE_FORMAT: &str = "LogLensCasePackage";

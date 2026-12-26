@@ -63,6 +63,8 @@ const STEPS=[
  {part:"Report",at:"report",on:".report-qa-panel",open:"review",title:"Review and finalize",text:"Mark each section as reviewed, then finalize the report. If something changes afterwards, LogLens tells you to review that section again."},
  {part:"Report",at:"report",on:".report-export",title:"Export to Word",text:"Saves a Word document that you can still edit. To use your own header and logo, save a Word file named <code>ir_template.docx</code> in the settings folder."},
 
+ {part:"Audit",at:"audit",on:"#audit-list",title:"What changed",text:"Every change to the case, the newest first, with the account and computer it was made on. <b>Go to change</b> opens the place. This helps when you pick up a case from someone else.",tip:"LogLens has no sign-in, so this shows which computer was used, not who was at it."},
+
  {part:"Notes",at:"overview",on:"#notes-content",open:"notes",title:"Investigator notes",text:"A working journal that you can open from any tab, with the icon after the last tab. Notes stay out of the report. <b>To timeline</b> copies one to the timeline.",tip:"<b>Ctrl+Enter</b> adds the note."},
 
  {part:"Across cases",at:"#/ioc-registry",on:"#v-play .global-page",title:"IOC Registry",text:"Every indicator from every case, with the cases it was seen in. Click one to classify it, set your confidence and add tags. Open it with the fingerprint icon at the top."},

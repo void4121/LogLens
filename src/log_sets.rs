@@ -109,6 +109,8 @@ pub(crate) async fn create_log_repository(
     }
     data.repositories = repositories;
     data.repository_next_event_id = next_event_id;
+    let change = audit::Change::new("added", "log_sets", &repository.id, name);
+    audit::record(&data.folder, vec![change]);
     Json(repository).into_response()
 }
 
@@ -249,6 +251,8 @@ pub(crate) fn save_current_log_repository(
     data.folder = folder;
     data.repositories = repositories;
     data.repository_next_event_id = next_event_id;
+    let change = audit::Change::new("added", "log_sets", &repository.id, name);
+    audit::record(&data.folder, vec![change.count(events.len())]);
     if data.loaded_repo_id.as_deref() == Some("default") {
         data.events.clear();
     }
@@ -351,8 +355,20 @@ pub(crate) fn update_log_repository(
     repository.name = name.to_string();
     repository.description = description.to_string();
     let updated = repository.clone();
+    let change = |field, before: &str, after: &str| {
+        audit::Change::new("changed", "log_sets", repo_id, name).field(field, before, after)
+    };
+    let old = data.repositories.iter().find(|set| set.id == repo_id);
+    let old = old.cloned().unwrap_or_else(|| updated.clone());
+    let changes = [
+        change("name", &old.name, name),
+        change("description", &old.description, description),
+    ];
+    let changes = changes.into_iter().filter(|one| one.before != one.after);
+    let changes = changes.collect();
     save_log_repositories(&data.folder, &repositories, data.repository_next_event_id)?;
     data.repositories = repositories;
+    audit::record(&data.folder, changes);
     Ok(updated)
 }
 
@@ -438,6 +454,9 @@ pub(crate) fn delete_log_repository(
     data.case = case;
     data.folder = folder;
     data.repositories = repositories;
+    let mut change = audit::Change::new("removed", "log_sets", repo_id, &removed.name);
+    change.count = removed.event_count;
+    audit::record(&data.folder, vec![change]);
     if data.loaded_repo_id.as_deref() == Some(repo_id) {
         data.events.clear();
         data.events_loaded = false;

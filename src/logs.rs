@@ -188,6 +188,14 @@ pub(crate) struct RepoSelection {
     pub(crate) repo: Option<String>,
 }
 
+/// The log set's name as the audit trail shows it. The set that new files go to has no name of its own.
+pub(crate) fn log_set_name(data: &CaseData, repo_id: &str) -> String {
+    let set = data.repositories.iter().find(|set| set.id == repo_id);
+    set.filter(|set| set.id != "default")
+        .map(|set| set.name.clone())
+        .unwrap_or_default()
+}
+
 pub(crate) async fn upload(
     State(app): State<Shared>,
     Path(id): Path<String>,
@@ -287,6 +295,9 @@ pub(crate) async fn upload(
                         results.push(json!({"file": fname, "error": error}));
                         continue;
                     }
+                    let set = log_set_name(d, repo_id);
+                    let imported = audit::Change::new("added", "logs", repo_id, &fname);
+                    audit::record(&d.folder, vec![imported.field("", "", &set).count(n)]);
                     results.push(
                         json!({"file": fname, "events": n, "log_type": kind, "undated": undated, "warnings": warnings,
                         "source": src, "unknown_zone": unknown_zone}),
@@ -339,7 +350,9 @@ pub(crate) async fn clear(
     let Some(d) = g.get_mut(&id) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let set = log_set_name(d, repo_id);
     if c.source.is_none() {
+        let cleared = d.events.len();
         if let Err(error) = save_repository_events(&d.folder, repo_id, &[]) {
             return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
         }
@@ -365,13 +378,14 @@ pub(crate) async fn clear(
         {
             return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
         }
+        let removed = audit::Change::new("removed", "logs", repo_id, "");
+        audit::record(&d.folder, vec![removed.field("", &set, "").count(cleared)]);
         return StatusCode::NO_CONTENT.into_response();
     }
     let old_events = d.events.clone();
-    match c.source {
-        Some(s) => d.events.retain(|e| e.source.as_ref() != s),
-        None => d.events.clear(),
-    }
+    let source = c.source.unwrap_or_default();
+    d.events.retain(|e| *e.source != *source);
+    let removed = old_events.len() - d.events.len();
     if let Err(error) = save_repository_events(&d.folder, repo_id, &d.events) {
         d.events = old_events;
         return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
@@ -398,6 +412,10 @@ pub(crate) async fn clear(
         save_log_repositories(&d.folder, &d.repositories, d.repository_next_event_id)
     {
         return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
+    }
+    if removed > 0 {
+        let change = audit::Change::new("removed", "logs", repo_id, &source);
+        audit::record(&d.folder, vec![change.field("", &set, "").count(removed)]);
     }
     StatusCode::NO_CONTENT.into_response()
 }

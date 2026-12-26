@@ -8,7 +8,7 @@ test("the tour visits every tab, and only tabs that exist",()=>{
  assert.deepEqual([...visited].sort(),[...tabs].sort())
 });
 /* Some tabs are drawn by a file of their own. */
-const drawn=page+fs.readFileSync(path.join(__dirname,"../static/findings.js"),"utf8");
+const drawn=page+["findings","audit"].map(name=>fs.readFileSync(path.join(__dirname,`../static/${name}.js`),"utf8")).join("");
 test("every step points at something in the page and can be opened",()=>{
  for(const step of TOUR_STEPS){
   assert.ok(step.part&&step.title&&step.text,JSON.stringify(step));

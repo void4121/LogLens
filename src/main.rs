@@ -1,3 +1,4 @@
+mod audit;
 mod case_store;
 mod cases;
 mod column_match;
@@ -188,6 +189,7 @@ fn api_routes() -> Router<Shared> {
             "/api/cases/:id/time-zones",
             get(list_time_zones).post(set_time_zone),
         )
+        .route("/api/cases/:id/audit", get(audit::case_audit))
         .route("/api/cases/:id/log-coverage", post(log_coverage))
         .route("/api/cases/:id/findings", get(case_findings))
         .route("/api/cases/:id/trace", post(trace::trace_case))
@@ -311,6 +313,15 @@ async fn main() {
                 (
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
                     include_str!("../static/origins.js"),
+                )
+            }),
+        )
+        .route(
+            "/audit.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/audit.js"),
                 )
             }),
         )

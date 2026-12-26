@@ -329,6 +329,16 @@ Update everyone together. An older version still opens the same cases, but savin
 
 The Knowledge Base and playbooks can be shared too, under **Workspace → Data folder**. When two people change playbooks, their changes are combined. The IOC Registry and API keys stay on each PC.
 
+## See what changed in a case
+
+The **Audit** tab lists every change to the case, the newest first: what was changed, its text before and after, when, and on which computer. **Go to change** opens the place, as long as it is still in the case. Filter the list by tab, by person or with the search box.
+
+- Text you type is saved as you go, and is listed as one change until you pause for 10 minutes. If more than 20 alike changes are made at once, such as adding a long list of indicators, they are one entry.
+- LogLens has no sign-in. An entry shows the account that was signed in to the computer and the computer's name, not who was at the keyboard.
+- The entries are files in the `history` folder of the case. Anyone who can open the case folder can edit them, so use the list to follow the work, not as proof.
+- The list goes along when you hand a case over, including the account and computer names in it. It is not in the report.
+- Changes made before version 0.9.0, or by a coworker who still uses an older version, are not listed. Neither are exclusions that apply to every case, because they are not part of a case.
+
 ## Hand a case to someone else
 
 Choose **Case handoff** on the Overview tab to export a case as a `.zip` file with its tasks, timeline, indicators, notes, evidence and logs. The other person chooses **Import case** on their dashboard. Links to other cases and your playbooks are not included.

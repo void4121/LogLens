@@ -19,7 +19,7 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 ## Included
 
-**If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups, reviewed findings, exclusions and the duplicates you chose to keep.
+**If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups, reviewed findings, exclusions and the duplicates you chose to keep. Its changes are also missing from the Audit tab.
 
 New in 0.9.0:
 
@@ -28,6 +28,7 @@ New in 0.9.0:
 - **Where it came from:** what was added from another tab has a small mark. Click it to go back to the finding, trace, log event, graph or note.
 - **Log guide:** each log and request says whether LogLens suggests it or someone added it by hand.
 - **Your own rules:** add Sigma rules under **Findings → Rules**.
+- **Audit:** a new tab lists what changed in a case, when, and on which computer, with a button to go to each change. It starts with changes made in this version.
 - **Less text, easier to read:** explanations moved behind a **?** button, text is larger with more contrast, and what matters stands out. Severity and status now show beside the case title on every tab.
 - **Okta logs:** the account is now recognized. Import the file again to see it on the Logs tab.
 

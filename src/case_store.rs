@@ -43,6 +43,7 @@ pub(crate) fn save_case(
     let bytes = serde_json::to_vec_pretty(case)
         .map_err(|error| format!("Could not encode case '{}': {error}", case.title))?;
     let target = root.join(case_folder_name(case));
+    let before = current_folder.and_then(audit::saved);
     let (folder, moved_from, created_new) = match current_folder {
         Some(current) if current != target => {
             if target.exists() {
@@ -96,6 +97,7 @@ pub(crate) fn save_case(
             case.title
         ));
     }
+    audit::record_save(&folder, before, case, current_folder.is_none());
     Ok(folder)
 }
 

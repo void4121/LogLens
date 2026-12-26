@@ -9,6 +9,7 @@ const STEP_NAMES={deliver:"Message arrived",click:"Link or file opened",entry:"B
 const PART_NAMES={entered:"Probably used by someone else",clicked:"Opened the link or file",tried:"Sign-ins tried, none seen to work",received:"Received the message"};
 
 const reviewId=(finding,subject)=>`${finding.id}|${subject?`${subject.kind}:${subject.value}`:"*"}`;
+const reviewTitle=(finding,subject)=>[finding.title,subject?.value].filter(Boolean).join(": "); // for the audit trail
 const findReview=(reviews,finding,subject)=>(reviews||[]).find(item=>item.id==reviewId(finding,subject));
 /* A dismissed finding comes back when it has more events than the analyst saw. A decision about one account
    counts before one about the whole finding. */
@@ -20,12 +21,12 @@ function reviewOf(reviews,finding,subject){
 }
 function setReview(reviews,finding,subject,state,at){
  const id=reviewId(finding,subject),rest=(reviews||[]).filter(item=>item.id!=id);
- return state=="open"&&!findReview(rest,finding)?rest:[...rest,{id,state,at,events:subject.count}]
+ return state=="open"&&!findReview(rest,finding)?rest:[...rest,{id,title:reviewTitle(finding,subject),state,at,events:subject.count}]
 }
 /* Dismisses everything in a finding except what was kept, or brings all of that back. */
 function setWholeReview(reviews,finding,state,at){
  const rest=(reviews||[]).filter(item=>!item.id.startsWith(finding.id+"|")||item.state=="kept");
- return state=="open"?rest:[...rest,{id:reviewId(finding),state,at,events:finding.events}]
+ return state=="open"?rest:[...rest,{id:reviewId(finding),title:reviewTitle(finding),state,at,events:finding.events}]
 }
 /* The events that a dismissed finding got since. */
 function newSince(reviews,finding){
