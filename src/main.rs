@@ -26,6 +26,7 @@ mod search;
 mod seen;
 mod settings;
 mod sources;
+mod spread;
 mod storage;
 mod sync;
 mod time_zones;
@@ -191,6 +192,7 @@ fn api_routes() -> Router<Shared> {
         .route("/api/cases/:id/log-coverage", post(log_coverage))
         .route("/api/cases/:id/findings", get(case_findings))
         .route("/api/cases/:id/trace", post(trace::trace_case))
+        .route("/api/cases/:id/spread", post(spread::case_spread))
         .route("/api/finding-exclusions", post(exclusions::add_exclusion))
         .route(
             "/api/finding-exclusions/:id",
@@ -320,6 +322,15 @@ async fn main() {
                 (
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
                     include_str!("../static/findings.js"),
+                )
+            }),
+        )
+        .route(
+            "/spread.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/spread.js"),
                 )
             }),
         )

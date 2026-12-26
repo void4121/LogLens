@@ -20,6 +20,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | change what an exclusion can match | `src/exclusions.rs` |
 | map a product's columns for the rules | `src/seen.rs` |
 | change how an attack is traced | `src/trace.rs` |
+| change "How it spread" on the Graph tab | `src/spread.rs` for which events count, `static/spread.js` for the order, the lines and the drawing |
 | change the Findings tab | `static/findings.js` |
 | change a screen | `static/index.html` |
 | explain something on a screen | `help(text, about)` in `static/index.html`, which hides it behind a "?". Keep on the page only what someone needs every time |
@@ -53,6 +54,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 - `node --test tests/duplicates.test.js` tests which entries are flagged as possible duplicates.
 - `node --test tests/ai-import.test.js` tests how AI answers are read, checked and added to a case.
 - `node --test tests/findings.test.js` tests how findings are sorted and reviewed, and how the coverage of a file is explained.
+- `node --test tests/spread.test.js` tests the order of accounts in "How it spread", what connects them, and its time axis.
 - `node --test tests/origins.test.js` tests where entries and lines came from, and what their marks open.
 - `node --test tests/tour.test.js` tests that the tour covers every tab and points at parts of the page that exist.
 - `cargo run` starts LogLens at http://127.0.0.1:8787. Set `LOGLENS_DATA` to a scratch folder first.

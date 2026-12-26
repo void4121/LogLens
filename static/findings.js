@@ -352,5 +352,5 @@ function rFindings(){
  draw();loadFindings();if(!library)loadRules();
  if(value&&(value!=asked.value||wanted.get("kind")!=asked.kind)){root.document.getElementById("panes").scrollTop=0;runTrace(wanted.get("kind")||guessKind(value),value)}
 }
-Object.assign(root,{rFindings,runTrace,clearTrace,traceAddress})
+Object.assign(root,{reviewOf,rFindings,runTrace,clearTrace,traceAddress})
 })(globalThis);
