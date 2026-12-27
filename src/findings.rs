@@ -348,7 +348,7 @@ pub(crate) struct Pattern {
     pub(crate) description: &'static str,
     pub(crate) normal: &'static str,
     pub(crate) technique: &'static str,
-    /// The functions in this file that do it, for the Findings rules page.
+    /// The functions in this file that do it, for the Detection rules page.
     functions: &'static [&'static str],
 }
 /// This file, so that the page can show exactly what a check does.

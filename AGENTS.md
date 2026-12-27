@@ -16,7 +16,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | change what a case stores | `src/model.rs`. Older case files must still open, so give new fields a default |
 | change how cases are read or saved | `src/case_store.rs` and `src/sync.rs` |
 | add or change a rule for findings | `rules/*.yml`, in the Sigma format. Add an event it finds to the tests in `src/rules.rs` |
-| change the Findings rules page or its writing guide | `static/rules-page.js` |
+| change the Detection rules page or its writing guide | `static/rules-page.js` |
 | add a check that compares several events | `src/findings.rs` |
 | change what an exclusion can match | `src/exclusions.rs` |
 | map a product's columns for the rules | `src/seen.rs` |
@@ -56,7 +56,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 - `node --test tests/duplicates.test.js` tests which entries are flagged as possible duplicates.
 - `node --test tests/ai-import.test.js` tests how AI answers are read, checked and added to a case.
 - `node --test tests/findings.test.js` tests how findings are sorted and reviewed, and how the coverage of a file is explained.
-- `node --test tests/spread.test.js` tests the order of accounts in "How it spread", what connects them, and how it is worded.
+- `node --test tests/spread.test.js` tests the order of accounts in "How it spread", what connects them, and how it is worded and laid out.
 - `node --test tests/origins.test.js` tests where entries and lines came from, and what their marks open.
 - `node --test tests/audit.test.js` tests how recorded changes are told, filtered and found again.
 - `node --test tests/tour.test.js` tests that the tour covers every tab and points at parts of the page that exist.

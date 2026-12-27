@@ -40,7 +40,7 @@ On the **Overview** tab, **Fill in from case details** drafts the response write
 - **Assisted** offers suggestions for that type of incident. Replace the parts in `[brackets]`.
 - **Manual** gives you plain text boxes.
 
-The notes icon at the end of the tabs opens a journal that you can use from any tab.
+**Notes**, after the last tab, opens a journal that you can use from any tab.
 
 ## Import notes with an AI assistant
 
@@ -141,7 +141,7 @@ The **Findings** tab checks every log in the case, in all log sets, and lists wh
 - Findings start closed, with the number of accounts or addresses in each. Click one to see them, why it matters and when it can be normal.
 - **Keep** marks one that matters. **Dismiss** hides one that is normal, and it returns if more events arrive. Both are saved with the case. **Dismiss all** does this for an entire finding, except for what you kept.
 - **Exclude** leaves out a source you trust, as described below.
-- **Pin to timeline** adds an event to the timeline. Nothing is added by itself, and the report doesn't list findings.
+- **Pin to timeline** adds an event to the timeline. Nothing is added by itself, and the report doesn't list findings. **Pinned to Timeline** then opens that entry and marks it.
 
 ### Leave out what you know is fine
 
@@ -183,9 +183,9 @@ This list shows how LogLens read each file and how many rules fit it:
 
 If accounts or addresses are missing, [match the columns](#import-other-kinds-of-logs) of that file. If its time zone is unknown, [set it](#time-zones), so that its events can be compared with other files.
 
-### Findings rules
+### Detection rules
 
-Choose **Workspace → Findings rules**, or the link at the bottom of the Findings tab, to see every rule. Open one to read what it checks, when a match is normal, and its exact text.
+Choose **Workspace → Detection rules**, or the link at the bottom of the Findings tab, to see every rule. Open one to read what it checks, when a match is normal, and its exact text.
 
 - **Turn a rule off** with the switch beside it. This applies to every case on your computer. All rules are on at first.
 - **Clues** are rules that never make a finding. Trace back uses them to tell the steps of an attack apart.
@@ -299,7 +299,7 @@ Locations are estimates. They often show an internet provider, a hosting company
 
 ## Reports
 
-The **Report** tab puts each section next to a live preview. You can mark sections as reviewed and finalize the report. If something changes afterwards, LogLens tells you to review it again. Page breaks in Word can differ from the preview.
+The **Report** tab lists the sections, with an index to jump between them. In the index, green is reviewed and orange has changed since. **Live preview**, with the eye, shows the finished report beside what you edit. You can mark sections as reviewed and finalize the report. If something changes afterwards, LogLens tells you to review it again. Page breaks in Word can differ from the preview.
 
 Evidence images can have a title for the report. The original file name is kept.
 
@@ -358,7 +358,7 @@ Choose **Case handoff** on the Overview tab to export a case as a `.zip` file wi
 
 ## Settings
 
-**Themes and layout.** **Workspace → Personalization** has three themes, two page widths and an animated background. It can also show the tabs of a case as icons instead of words.
+**Themes and layout.** **Workspace → Personalization** has three themes, two page widths and an animated background. It can also replace the row of case tabs with a menu that slides out from the left, which leaves more room on a small screen.
 
 **Port and data folder.** Set these environment variables before you start LogLens:
 
