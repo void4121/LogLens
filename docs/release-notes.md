@@ -29,6 +29,7 @@ New in 0.9.0:
 - **Log guide:** each log and request says whether LogLens suggests it or someone added it by hand.
 - **Your own rules:** add Sigma rules under **Findings → Rules**.
 - **Audit:** a new tab lists what changed in a case, when, and on which computer, with a button to go to each change. It starts with changes made in this version.
+- **Personalization:** a page under **Workspace** for the theme, page width, background and guided tour. It can also show the case tabs as icons.
 - **Less text, easier to read:** explanations moved behind a **?** button, text is larger with more contrast, and what matters stands out. Severity and status now show beside the case title on every tab.
 - **Okta logs:** the account is now recognized. Import the file again to see it on the Logs tab.
 
@@ -38,7 +39,7 @@ New in 0.8.1:
 
 New in 0.8.0:
 
-- **Guided tour:** choose **Workspace → Guided tour** to be walked through every tab with a made-up case. Each step highlights a part of the screen and says what it is for. You can click and type as you go. It runs apart from your own cases, and ending it takes you back to where you were.
+- **Guided tour:** choose **Workspace → Personalization → Start the tour** to be walked through every tab with a made-up case. Each step highlights a part of the screen and says what it is for. You can click and type as you go. It runs apart from your own cases, and ending it takes you back to where you were.
 
 New in 0.7.1:
 

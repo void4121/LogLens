@@ -72,7 +72,8 @@ const STEPS=[
  {part:"Across cases",at:"#/playbooks",on:".playbook-layout",title:"Playbooks",text:"What each type of case starts with: its tasks, intake questions and suggested wording. Edit them, add your own, or share them with your team."},
 
  {part:"Settings",at:"#/",on:"#time-zone-display",title:"The clock",text:"Click it to switch every time in LogLens between UTC, Eastern and local."},
- {part:"Settings",at:"#/",on:"#workspace-menu",open:"menu",title:"Workspace menu",text:"Change the theme and page width here, and find API keys, the data folder and playbooks. <b>You can start this tour again from here</b> at any time."},
+ {part:"Settings",at:"#/",on:"#workspace-menu",open:"menu",title:"Workspace menu",text:"Find the settings here: how LogLens looks, API keys, the data folder and playbooks."},
+ {part:"Settings",at:"#/personalization",on:"#personalization",title:"Personalization",text:"Choose a theme and page width, and show the case tabs as words or icons. <b>You can start this tour again from here</b> at any time."},
  {part:"Settings",at:"#/configuration/api",on:"#v-config .settings-content",title:"API keys",text:"Add keys for lookups and for the detailed map. They are stored on your computer and never shown again."},
  {part:"Settings",at:"#/configuration/data",on:"#v-config .settings-content",title:"Data folder",text:"See where your cases are kept, or choose a shared folder so that several people can work on them. If two people change the same case, LogLens combines their changes. In the tour, this shows the temporary folder of the sample."},
 
@@ -128,7 +129,7 @@ const keep=(key,value)=>{try{sessionStorage.setItem(key,value)}catch(error){/* t
 
 /* Choices made in the tour, such as log columns, must not change the real ones. Only the appearance is shared. */
 function separateStorage(){
- const real=window.localStorage,own=new Map(),shared=key=>["ll-theme","ll-layout","ll-background"].includes(key);
+ const real=window.localStorage,own=new Map(),shared=key=>["ll-theme","ll-layout","ll-tabs","ll-background"].includes(key);
  Object.defineProperty(window,"localStorage",{configurable:true,value:{
   getItem:key=>shared(key)?real.getItem(key):own.get(key)??null,
   setItem:(key,value)=>shared(key)?real.setItem(key,value):void own.set(key,String(value)),

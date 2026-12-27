@@ -21,13 +21,13 @@ The [README](../README.md) shows how to get started. This guide covers the detai
 
 ## Take the guided tour
 
-Choose **Workspace → Guided tour**. It walks through every tab with a made-up phishing case, highlights a part of the screen at each step and says how to use it.
+Choose **Workspace → Personalization**, then **Start the tour**. It walks through every tab with a made-up phishing case, highlights a part of the screen at each step and says how to use it.
 
 - **Next** and **Back** move between steps. The list at the top of the box jumps to a part, such as **Logs**.
 - You can click and type at any time. To look around without the box, close it, then choose **Continue the tour** at the top of the page.
 - **End tour** removes the sample and takes you back to where you were.
 
-The tour never opens or changes your own cases. Its sample is kept in a temporary folder, so don't put real work in it. Lookups, API keys and folder choices are off during the tour. The theme and page width you pick stay.
+The tour never opens or changes your own cases. Its sample is kept in a temporary folder, so don't put real work in it. Lookups, API keys and folder choices are off during the tour. What you choose under Personalization stays.
 
 ## Cases, tasks and playbooks
 
@@ -345,7 +345,7 @@ Choose **Case handoff** on the Overview tab to export a case as a `.zip` file wi
 
 ## Settings
 
-**Themes and layout.** The **Workspace** menu has three themes, two page widths and an animated background.
+**Themes and layout.** **Workspace → Personalization** has three themes, two page widths and an animated background. It can also show the tabs of a case as icons instead of words.
 
 **Port and data folder.** Set these environment variables before you start LogLens:
 
