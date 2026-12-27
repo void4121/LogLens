@@ -159,7 +159,7 @@ function graphSvg({story,way},selected){
    done.slice(0,3).map(({mark,title},index)=>text(`${clock(mark.first)}  ${title}`,x,y+52+index*19,13,fg)).join("")+
    (x3>0?text(`and ${x3} more`,x,y+110,12,mut):""))
  }).join("");
- const links=boxes.filter(item=>item.parent).map(item=>{const {via}=item.entry.row;return arrow(item.parent,item,`Same ${item.entry.shares}${via.to.first-via.from.first<MINUTE?"":`, ${lengthOf(via.to.first-via.from.first)} later`}`,via.value)}).join("");
+ const links=boxes.filter(item=>item.parent).map(item=>{const {via}=item.entry.row;return arrow(item.parent,item,`Same ${item.entry.shares}${via.to.first-via.from.first<MINUTE?"":`, +${lengthOf(via.to.first-via.from.first)}`}`,via.value)}).join("");
  const alone=boxes.filter(item=>!item.parent&&item!=first).map(item=>text("Not linked",left(1)-86,top(item.line)+TALL/2+4,13,mut,"",80)).join("");
  return{width,height,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="Segoe UI,system-ui,sans-serif" role="group" aria-label="How the attack spread">${
   arrow(start,first,gap>=MINUTE?`${lengthOf(gap)} later`:event&&nameOf(event.actor).toLowerCase()==first.entry.row.account?"Same account":"Then","")}${links}${alone}${
