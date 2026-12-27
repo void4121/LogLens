@@ -31,6 +31,7 @@ New in 0.9.0:
 - **Audit:** a new tab lists what changed in a case, when, and on which computer, with a button to go to each change. It starts with changes made in this version.
 - **Personalization:** a page under **Workspace** for the theme, page width, background and guided tour. It can also put the case tabs in a menu that slides out from the left.
 - **Report:** the sections use the full width, with an index that shows what is reviewed or has changed. The eye button turns on the live preview.
+- **Notes:** a larger window lists your notes along a line, with search, headings, lists and quotes.
 - **Less text, easier to read:** explanations moved behind a **?** button, text is larger with more contrast, and what matters stands out. Severity and status now show beside the case title on every tab.
 - **Okta logs:** the account is now recognized. Import the file again to see it on the Logs tab.
 

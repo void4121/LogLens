@@ -198,7 +198,7 @@ function editLines(field,change){
 function editChoice(field,change){change();markAdded(field,fieldLines(field),typedOrigin());drawLineMarks(field)}
 root.document.addEventListener("click",event=>{
  const mark=event.target.closest?.("[data-origin-note]");if(!mark)return;
- openCaseNotes();const note=root.document.querySelector(`#notes-content [data-note-id="${CSS.escape(mark.dataset.originNote)}"]`);
+ openCaseNotes(mark.dataset.originNote);const note=root.document.querySelector(`#notes-content [data-note-id="${CSS.escape(mark.dataset.originNote)}"]`);
  if(note)showPlace(note.parentElement)
 });
 /* Brings a place into view and highlights it for a moment. */

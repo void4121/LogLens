@@ -40,7 +40,7 @@ On the **Overview** tab, **Fill in from case details** drafts the response write
 - **Assisted** offers suggestions for that type of incident. Replace the parts in `[brackets]`.
 - **Manual** gives you plain text boxes.
 
-**Notes**, after the last tab, opens a journal that you can use from any tab.
+**Notes**, the page icon at the end of the tabs, opens a journal that you can use from any tab. Your notes are listed along a line, the newest first. You can format them with headings, lists and quotes. They are not in the report, but **Add to timeline** copies one to the timeline.
 
 ## Import notes with an AI assistant
 

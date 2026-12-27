@@ -87,6 +87,8 @@ function mergeValue(base,mine,theirs,label,conflicts){
   const from=isObject(base)?base:{},merged={};
   for(const key of new Set([...Object.keys(theirs),...Object.keys(mine)])){
    if(TIMES.has(key)){merged[key]=Math.max(Number(mine[key])||0,Number(theirs[key])||0);continue}
+   // The formatting of a note goes with its text. If the other text is chosen, the note is shown without it.
+   if(key==="html"){merged[key]=same(from.text,mine.text)&&same(from.html,mine.html)?theirs[key]:mine[key];continue}
    if(key==="lookups"&&isIoc(mine)){merged[key]=mergeLookups(mine[key]||[],theirs[key]||[]);continue}
    /* Two people may add the same thing from different places. Either place will do, so nobody is asked. */
    if(key==="origin"){merged[key]=theirs[key]||mine[key];continue}

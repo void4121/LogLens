@@ -64,6 +64,9 @@ pub struct Note {
     #[serde(default)]
     pub by: String,
     pub text: String,
+    /// The same text with its formatting, when it has any. See `static/notes.js`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub html: String,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Evidence {
