@@ -3,7 +3,7 @@
 //! `save_case` compares the case with what was on disk, so every way of changing a case is covered. Changes to logs
 //! are recorded where they are made. Each computer and account writes files of its own in `<case>/history/`, so
 //! people who share a folder never overwrite each other's entries (docs/adr/0008).
-use crate::*;
+use crate::{undo::Edit, *};
 use serde_json::Value;
 use std::{path::Path as FsPath, sync::OnceLock};
 
@@ -12,6 +12,7 @@ const FOLDER: &str = "history";
 const EARLIER: &str = "before-import.json";
 /// A full file is left alone and a new one is started, so saving stays fast and nothing is dropped.
 const MAX_IN_FILE: usize = 1000;
+const MAX_FILE_BYTES: u64 = 512 * 1024;
 /// Typing saves every half second. Edits of one text within this time become one entry.
 const SAME_EDIT_MS: i64 = 10 * 60 * 1000;
 const MAX_TEXT: usize = 2000;
@@ -21,6 +22,9 @@ const MAX_ALIKE: usize = 20;
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
 #[serde(default)]
 pub(crate) struct Entry {
+    /// Names the entry, so that it can be undone.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) key: String,
     pub(crate) at: i64,
     /// When the first of several edits was made that are one entry.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -35,7 +39,7 @@ pub(crate) struct Entry {
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
 #[serde(default)]
 pub(crate) struct Change {
-    /// `added`, `removed`, `changed`, `created` or `imported`.
+    /// `added`, `removed`, `changed`, `created` or `imported`, or `undone` or `redone`.
     pub(crate) action: String,
     /// The part of the case, such as `timeline`.
     pub(crate) area: String,
@@ -55,9 +59,29 @@ pub(crate) struct Change {
     pub(crate) count: Option<usize>,
     /// Text that is typed, so that edits right after each other are one entry.
     #[serde(skip)]
-    typed: bool,
+    pub(crate) typed: bool,
+    /// Set when the change followed from a change to a log file, such as its time zone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) with_logs: bool,
+    /// For an undo or redo: the entry it is about, what that did, and how many steps there were before.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) of: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) was: String,
+    #[serde(skip_serializing_if = "is_first")]
+    pub(crate) turn: u32,
+    /// The values before and after, to undo it with. The page doesn't get them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) edits: Vec<Edit>,
+}
+fn is_first(turn: &u32) -> bool {
+    *turn == 0
 }
 impl Change {
+    fn edit(mut self, edit: Edit) -> Self {
+        self.edits = vec![edit];
+        self
+    }
     pub(crate) fn new(action: &str, area: &str, id: &str, name: &str) -> Self {
         Self {
             action: action.into(),
@@ -168,7 +192,7 @@ const WRITE_UP: [&str; 8] = [
     "operations",
 ];
 
-fn text(value: Option<&Value>) -> String {
+pub(crate) fn text(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null | Value::Bool(false)) => String::new(),
         Some(Value::String(text)) => text.trim().to_string(),
@@ -193,16 +217,30 @@ fn name_of(item: &Value, names: &[&str]) -> String {
     let name = name.into_iter().find(|name| !name.is_empty());
     shorten(name.unwrap_or_default().lines().next().unwrap_or(""), 120)
 }
-fn items(case: &Value, path: &str) -> Vec<Value> {
-    case.pointer(path)
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
+pub(crate) fn items<'a>(case: &'a Value, path: &str) -> &'a [Value] {
+    let items = case.pointer(path).and_then(Value::as_array);
+    items.map_or(&[], Vec::as_slice)
+}
+/// The values of an item in a list that an analyst sees and changes.
+pub(crate) fn visible(path: &str) -> Vec<&'static str> {
+    if let Some(list) = LISTS.iter().find(|list| list.path == path) {
+        return list.texts.iter().chain(list.choices).copied().collect();
+    }
+    match path {
+        "/checklist" => vec!["text", "done", "due", "note", "owner"],
+        _ => vec!["label"],
+    }
 }
 /// The same key that `static/merge.js` uses: a corrected indicator keeps the ID of what it was before.
-fn item_id(item: &Value, area: &str) -> String {
+/// Tasks and graph connections have none, so their text and their ends are used.
+pub(crate) fn item_id(item: &Value, path: &str) -> String {
+    match path {
+        "/checklist" => return text(item.get("text")),
+        "/edges" => return format!("{} – {}", text(item.get("a")), text(item.get("b"))),
+        _ => {}
+    }
     let id = text(item.get("id"));
-    if id.is_empty() && area == "iocs" {
+    if id.is_empty() && path == "/iocs" {
         let value = text(item.get("value")).to_lowercase();
         return format!("ioc:{}|{value}", text(item.get("kind")));
     }
@@ -224,7 +262,7 @@ fn compare_list(changes: &mut Vec<Change>, list: &List, old: &Value, new: &Value
     let (old, new) = (items(old, list.path), items(new, list.path));
     let named = |action: &str, item: &Value| {
         let name = name_of(item, list.names);
-        Change::new(action, list.area, &item_id(item, list.area), &name)
+        Change::new(action, list.area, &item_id(item, list.path), &name)
     };
     // What an item said, for when it is gone.
     let content = |item: &Value| {
@@ -237,19 +275,39 @@ fn compare_list(changes: &mut Vec<Change>, list: &List, old: &Value, new: &Value
             .collect::<Vec<_>>()
             .join("\n")
     };
-    let find = |all: &[Value], id: &str| {
-        let found = all.iter().find(|item| item_id(item, list.area) == id);
-        found.cloned()
+    let ids = |all: &[Value]| -> HashMap<String, usize> {
+        // The first one counts when two have the same ID.
+        let ids = all.iter().enumerate().rev();
+        ids.map(|(at, item)| (item_id(item, list.path), at))
+            .collect()
     };
-    for item in &new {
-        let Some(before) = find(&old, &item_id(item, list.area)) else {
-            changes.push(named("added", item).field("", "", &content(item)));
+    let (old_ids, new_ids) = (ids(old), ids(new));
+    // A file can't be brought back or taken away here, only the text about it.
+    let files = list.area == "evidence";
+    for (place, item) in new.iter().enumerate() {
+        let Some(before) = old_ids.get(&item_id(item, list.path)).map(|at| &old[*at]) else {
+            let mut change = named("added", item).field("", "", &content(item));
+            if !files {
+                change = change.edit(Edit::added(list.path, place, item));
+            }
+            changes.push(change);
             continue;
         };
         for (keys, typed) in [(list.texts, true), (list.choices, false)] {
             for key in keys {
                 let mut base = named("changed", item);
                 base.field = key.to_string();
+                // These go with it: how many events a decision was for, and the formatting of a note.
+                let keys: &[&str] = if list.area == "findings" {
+                    &[key, "events", "at"]
+                } else if list.area == "notes" {
+                    &[key, "html"]
+                } else {
+                    &[key]
+                };
+                if text(before.get(*key)) != text(item.get(*key)) {
+                    base = base.edit(Edit::fields(list.path, before, item, keys));
+                }
                 compare_text(
                     changes,
                     base,
@@ -271,9 +329,13 @@ fn compare_list(changes: &mut Vec<Change>, list: &List, old: &Value, new: &Value
             }
         }
     }
-    for item in &old {
-        if find(&new, &item_id(item, list.area)).is_none() {
-            changes.push(named("removed", item).field("", &content(item), ""));
+    for (place, item) in old.iter().enumerate() {
+        if !new_ids.contains_key(&item_id(item, list.path)) {
+            let mut change = named("removed", item).field("", &content(item), "");
+            if !files {
+                change = change.edit(Edit::removed(list.path, place, item));
+            }
+            changes.push(change);
         }
     }
 }
@@ -305,6 +367,9 @@ fn compare_tasks(changes: &mut Vec<Change>, old: &Value, new: &Value) {
         ] {
             let mut base = named("changed", item);
             base.field = key.into();
+            if text(before.get(key)) != text(item.get(key)) {
+                base = base.edit(Edit::fields("/checklist", before, item, &[key]));
+            }
             compare_text(
                 changes,
                 base,
@@ -319,32 +384,56 @@ fn compare_tasks(changes: &mut Vec<Change>, old: &Value, new: &Value) {
             .then(|| left[index].take())
             .flatten();
         match renamed {
-            Some(before) => changes.push(named("changed", item).field(
-                "text",
-                &text(before.get("text")),
-                &text(item.get("text")),
-            )),
-            None => changes.push(named("added", item)),
+            Some(before) => {
+                let (old, new) = (text(before.get("text")), text(item.get("text")));
+                let edit = Edit::fields("/checklist", before, item, &["text"]);
+                changes.push(named("changed", item).field("text", &old, &new).edit(edit));
+            }
+            None => {
+                let edit = Edit::added("/checklist", index, item);
+                changes.push(named("added", item).edit(edit));
+            }
         }
     }
-    changes.extend(
-        left.into_iter()
-            .flatten()
-            .map(|item| named("removed", item)),
-    );
+    let gone = left.into_iter().enumerate();
+    let gone = gone.filter_map(|(place, item)| Some((place, item?)));
+    changes.extend(gone.map(|(place, item)| {
+        let edit = Edit::removed("/checklist", place, item);
+        named("removed", item).edit(edit)
+    }));
     if order.windows(2).any(|pair| pair[0] > pair[1]) {
-        changes.push(Change::new("changed", "tasks", "", "").field("order", "", ""));
+        let names = |tasks: &[Value]| tasks.iter().map(|task| text(task.get("text"))).collect();
+        let mut change = Change::new("changed", "tasks", "", "").field("order", "", "");
+        // Together with other changes, the old order alone can't be put back.
+        if order.len() == old.len() && order.len() == new.len() {
+            change = change.edit(Edit::Order {
+                old: names(old),
+                new: names(new),
+            });
+        }
+        changes.push(change);
     }
 }
-fn write_up(case: &Value, key: &str) -> String {
-    // A missing mode means a case from before there were modes, which is written by hand.
-    let by_hand = matches!(text(case.get("response_mode")).as_str(), "" | "manual");
-    let part = if by_hand {
+/// A missing mode means a case from before there were modes, which is written by hand.
+pub(crate) fn written_by_hand(case: &Value) -> bool {
+    matches!(text(case.get("response_mode")).as_str(), "" | "manual")
+}
+fn write_up_value<'a>(case: &'a Value, key: &str) -> &'a Value {
+    let part = if written_by_hand(case) {
         "fields"
     } else {
         "response_attributes"
     };
-    text(case.get(part).and_then(|part| part.get(key)))
+    let part = case.get(part).and_then(|part| part.get(key));
+    part.unwrap_or(&Value::Null)
+}
+pub(crate) fn write_up_text(value: &Value) -> String {
+    let text = text(Some(value));
+    let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    lines.collect::<Vec<_>>().join("\n")
+}
+pub(crate) fn write_up(case: &Value, key: &str) -> String {
+    write_up_text(write_up_value(case, key))
 }
 fn compare_case(changes: &mut Vec<Change>, old: &Value, new: &Value) {
     for (key, typed) in [
@@ -355,6 +444,9 @@ fn compare_case(changes: &mut Vec<Change>, old: &Value, new: &Value) {
     ] {
         let mut base = Change::new("changed", "case", key, "");
         base.field = key.into();
+        if key != "category_label" {
+            base = base.edit(Edit::keys(&[], old, new, &[key]));
+        }
         compare_text(changes, base, text(old.get(key)), text(new.get(key)), typed);
     }
     let keys = |case: &Value, part: &str| -> Vec<String> {
@@ -371,6 +463,7 @@ fn compare_case(changes: &mut Vec<Change>, old: &Value, new: &Value) {
         }
         let mut base = Change::new("changed", "details", &key, "");
         base.field = key.clone();
+        base = base.edit(Edit::keys(&["fields"], old, new, &[key.as_str()]));
         let at = |case: &Value| text(case.get("fields").and_then(|fields| fields.get(&key)));
         let typed = !matches!(key.as_str(), "status" | "severity" | "date");
         compare_text(changes, base, at(old), at(new), typed);
@@ -378,11 +471,17 @@ fn compare_case(changes: &mut Vec<Change>, old: &Value, new: &Value) {
     for key in WRITE_UP {
         let mut base = Change::new("changed", "writeup", key, "");
         base.field = key.into();
+        base = base.edit(Edit::WriteUp {
+            key: key.into(),
+            old: write_up_value(old, key).clone(),
+            new: write_up_value(new, key).clone(),
+        });
         compare_text(changes, base, write_up(old, key), write_up(new, key), true);
     }
     let tools = |case: &Value| text(case.pointer("/log_guide/tools"));
     let mut base = Change::new("changed", "log_tools", "", "");
     base.field = "tools".into();
+    base = base.edit(Edit::keys(&["log_guide"], old, new, &["tools"]));
     compare_text(changes, base, tools(old), tools(new), true);
 }
 fn compare_report(changes: &mut Vec<Change>, old: &Value, new: &Value) {
@@ -398,11 +497,10 @@ fn compare_report(changes: &mut Vec<Change>, old: &Value, new: &Value) {
         // Reviewing a section again after an edit counts, although it had been approved before.
         if before.get(section) != Some(review) {
             let state = |review: Option<&Value>| text(review.and_then(|one| one.get("state")));
-            changes.push(Change::new("changed", "report", section, "").field(
-                "review",
-                &state(before.get(section)),
-                &state(Some(review)),
-            ));
+            let (was, is) = (state(before.get(section)), state(Some(review)));
+            let change = Change::new("changed", "report", section, "").field("review", &was, &is);
+            let path = ["report_workflow", "qa"];
+            changes.push(change.edit(Edit::keys(&path, old, new, &[section.as_str()])));
         }
     }
     let finalized = |case: &Value| text(case.pointer("/report_workflow/finalized_at"));
@@ -413,32 +511,39 @@ fn compare_report(changes: &mut Vec<Change>, old: &Value, new: &Value) {
         } else {
             "finalized"
         };
-        changes.push(Change::new("changed", "report", "", "").field(field, "", ""));
+        let keys = ["finalized_at", "finalized_by", "finalized_hash"];
+        let edit = Edit::keys(&["report_workflow"], old, new, &keys);
+        let change = Change::new("changed", "report", "", "").field(field, "", "");
+        changes.push(change.edit(edit));
     }
 }
 fn compare_edges(changes: &mut Vec<Change>, old: &Value, new: &Value) {
-    let edges = |case: &Value| -> BTreeMap<String, String> {
-        let name = |edge: &Value| format!("{} – {}", text(edge.get("a")), text(edge.get("b")));
-        let edges = items(case, "/edges");
-        let edges = edges
-            .iter()
-            .map(|edge| (name(edge), text(edge.get("label"))));
-        edges.collect()
+    let edges = |case| -> BTreeMap<String, (usize, &Value)> {
+        let edges = items(case, "/edges").iter().enumerate().rev();
+        edges
+            .map(|(place, edge)| (item_id(edge, "/edges"), (place, edge)))
+            .collect()
     };
+    let label = |edge: &Value| text(edge.get("label"));
     let (old, new) = (edges(old), edges(new));
-    for (name, label) in &new {
+    for (name, (place, edge)) in &new {
+        let change = |action| Change::new(action, "graph", name, name);
         match old.get(name) {
-            None => changes.push(Change::new("added", "graph", name, name).field("", "", label)),
-            Some(before) if before != label => {
-                changes.push(
-                    Change::new("changed", "graph", name, name).field("label", before, label),
-                );
+            None => {
+                let edit = Edit::added("/edges", *place, edge);
+                changes.push(change("added").field("", "", &label(edge)).edit(edit));
+            }
+            Some((_, before)) if label(before) != label(edge) => {
+                let edit = Edit::fields("/edges", before, edge, &["label"]);
+                let change = change("changed").field("label", &label(before), &label(edge));
+                changes.push(change.edit(edit));
             }
             Some(_) => {}
         }
     }
-    for (name, label) in old.iter().filter(|(name, _)| !new.contains_key(*name)) {
-        changes.push(Change::new("removed", "graph", name, name).field("", label, ""));
+    for (name, (place, edge)) in old.iter().filter(|(name, _)| !new.contains_key(*name)) {
+        let change = Change::new("removed", "graph", name, name).field("", &label(edge), "");
+        changes.push(change.edit(Edit::removed("/edges", *place, edge)));
     }
 }
 
@@ -484,7 +589,12 @@ fn group_alike(changes: Vec<Change>) -> Vec<Change> {
             ("", names.as_str())
         };
         let change = Change::new(&action, &area, "", "").field(&field, before, after);
-        vec![change.count(group.len())]
+        let mut change = change.count(group.len());
+        // Either all of them can be undone, or none.
+        if group.iter().all(|one| !one.edits.is_empty()) {
+            change.edits = group.into_iter().flat_map(|one| one.edits).collect();
+        }
+        vec![change]
     };
     groups.into_iter().flat_map(one).collect()
 }
@@ -530,12 +640,20 @@ fn open_file(folder: &FsPath, stem: &str) -> (PathBuf, Vec<Entry>) {
     let last = numbers.max().unwrap_or(0);
     let path = |number: u32| folder.join(format!("{stem}{number}.json"));
     if last > 0 {
+        let small = fs::metadata(path(last)).is_ok_and(|file| file.len() < MAX_FILE_BYTES);
         match read_file(&path(last)) {
-            Ok(entries) if entries.len() < MAX_IN_FILE => return (path(last), entries),
+            Ok(entries) if small && entries.len() < MAX_IN_FILE => return (path(last), entries),
             _ => {}
         }
     }
     (path(last + 1), Vec::new())
+}
+/// Unlike any other in the case, also when two computers save at the same moment.
+fn new_key(who: &(String, String), at: i64) -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let hash = Sha256::digest(format!("{who:?} {} {next} {at}", std::process::id()));
+    format!("{at:x}-{}", &format!("{hash:x}")[..12])
 }
 /// Adds a change, or makes it part of the entry for the text that is being typed.
 fn add(entries: &mut Vec<Entry>, mut change: Change, who: &(String, String), at: i64) {
@@ -550,12 +668,14 @@ fn add(entries: &mut Vec<Entry>, mut change: Change, who: &(String, String), at:
         change.typed
             && entry.change.action == "changed"
             && entry.change.count.is_none()
+            && entry.change.edits.len() == change.edits.len()
             && entry.change.after == change.before
             && (0..=SAME_EDIT_MS).contains(&(at - entry.at))
     });
     let Some(index) = earlier else {
         let (by, computer) = who.clone();
         entries.push(Entry {
+            key: new_key(who, at),
             at,
             since: None,
             by,
@@ -572,6 +692,9 @@ fn add(entries: &mut Vec<Entry>, mut change: Change, who: &(String, String), at:
     entry.at = at;
     entry.change.name = change.name;
     entry.change.after = change.after;
+    for (edit, later) in entry.change.edits.iter_mut().zip(change.edits) {
+        edit.extend(later);
+    }
     entries.push(entry);
 }
 fn write(folder: &FsPath, changes: Vec<Change>, who: &(String, String), at: i64) {
@@ -599,12 +722,36 @@ pub(crate) fn record(folder: &FsPath, changes: Vec<Change>) {
 pub(crate) fn saved(folder: &FsPath) -> Option<Value> {
     serde_json::from_slice(&fs::read(folder.join("case.json")).ok()?).ok()
 }
+/// How a save is recorded.
+pub(crate) enum Record {
+    /// What differs from the case on disk.
+    Changes,
+    /// The same, for changes that followed from a change to a log file.
+    WithLogs,
+    /// An undo or redo.
+    As(Change),
+}
 /// Records what a save changed. `old` is `None` when there was nothing readable to compare with.
-pub(crate) fn record_save(folder: &FsPath, old: Option<Value>, new: &Case, created: bool) {
-    if created {
+pub(crate) fn record_save(
+    folder: &FsPath,
+    old: Option<Value>,
+    new: &Case,
+    created: bool,
+    how: Record,
+) {
+    if let Record::As(change) = how {
+        record(folder, vec![change]);
+    } else if created {
         record(folder, vec![Change::new("created", "case", "", &new.title)]);
     } else if let (Some(old), Ok(new)) = (old, serde_json::to_value(new)) {
-        record(folder, compare(&old, &new));
+        let mut changes = compare(&old, &new);
+        if matches!(how, Record::WithLogs) {
+            for change in &mut changes {
+                change.with_logs = true;
+                change.edits.clear();
+            }
+        }
+        record(folder, changes);
     }
 }
 
@@ -628,9 +775,15 @@ pub(crate) fn read(folder: &FsPath) -> (Vec<Entry>, usize) {
     }
     all.reverse();
     all.sort_by_key(|entry| std::cmp::Reverse(entry.at));
-    // A sync service may leave a second copy of a file.
+    // A sync service may leave a second copy of a file, perhaps with an entry as it was before more was typed.
     let mut seen = HashSet::new();
-    all.retain(|entry| seen.insert(serde_json::to_string(entry).unwrap_or_default()));
+    all.retain(|entry| {
+        seen.insert(if entry.key.is_empty() {
+            serde_json::to_string(entry).unwrap_or_default()
+        } else {
+            entry.key.clone()
+        })
+    });
     (all, unreadable)
 }
 /// Keeps the entries that came with an imported case, and records the import.
@@ -652,14 +805,21 @@ pub(crate) async fn case_audit(State(app): State<Shared>, Path(id): Path<String>
     if let Some(error) = refresh_case(&app, &id) {
         return error;
     }
-    let folder = {
+    let found = {
         let cases = app.cases.read().unwrap();
-        cases.get(&id).map(|data| data.folder.clone())
+        cases
+            .get(&id)
+            .map(|data| (data.folder.clone(), data.case.clone()))
     };
-    let Some(folder) = folder else {
+    let Some((folder, case)) = found else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    match tokio::task::spawn_blocking(move || read(&folder)).await {
+    match tokio::task::spawn_blocking(move || {
+        let (entries, unreadable) = read(&folder);
+        (undo::listed(&entries, &case), unreadable)
+    })
+    .await
+    {
         Ok((entries, unreadable)) => {
             let (by, computer) = here();
             Json(json!({"entries": entries, "unreadable": unreadable, "here": {"by": by, "computer": computer}}))

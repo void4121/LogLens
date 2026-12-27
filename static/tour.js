@@ -63,7 +63,7 @@ const STEPS=[
  {part:"Report",at:"report",on:".report-qa-panel",open:"review",title:"Review and finalize",text:"Mark each section as reviewed, then finalize the report. If something changes afterwards, LogLens tells you to review that section again."},
  {part:"Report",at:"report",on:".report-export",title:"Export to Word",text:"Saves a Word document that you can still edit. To use your own header and logo, save a Word file named <code>ir_template.docx</code> in the settings folder."},
 
- {part:"Audit",at:"audit",on:"#audit-list",title:"What changed",text:"Every change to the case, the newest first, with the account and computer it was made on. <b>Go to change</b> opens the place. This helps when you pick up a case from someone else.",tip:"LogLens has no sign-in, so this shows which computer was used, not who was at it."},
+ {part:"Audit",at:"overview",on:"#case-audit-content",open:"audit",title:"What changed",text:"Every change to the case, the newest first, with the account and computer it was made on. Open it from any tab. <b>Go to change</b> opens the place, and <b>Undo</b> puts back what was there before. This helps when you pick up a case from someone else.",tip:"LogLens has no sign-in, so this shows which computer was used, not who was at it."},
 
  {part:"Notes",at:"overview",on:"#notes-content",open:"notes",title:"Investigator notes",text:"A working journal that you can open from any tab, with the page icon at the end of the tabs. They stay out of the report. <b>Add to timeline</b> copies one to the timeline.",tip:"<b>Ctrl+Enter</b> adds the note."},
 
@@ -107,6 +107,7 @@ const OPENERS={
  tabs(){if(!element("tabs").children.length)return false;if(document.body.dataset.menu=="side")openCaseMenu(true);return true},
  review(){const panel=document.querySelector(".report-qa-panel");if(panel)panel.open=true;return!!panel},
  notes(){if(!element("case-notes-open"))return false;if(!element("case-notes-dialog").open)openCaseNotes();return true},
+ audit(){if(!element("case-audit-open"))return false;if(!element("case-audit-dialog").open)openAudit();return!!element("audit-list")},
  menu(){if(element("workspace-menu").hidden)element("workspace-menu-button").click();return true}
 };
 const logsReady=()=>TAB=="logs"&&!!D?.events?.length;

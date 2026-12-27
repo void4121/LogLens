@@ -345,12 +345,21 @@ The Knowledge Base and playbooks can be shared too, under **Workspace → Data f
 
 ## See what changed in a case
 
-The **Audit** tab lists every change to the case, the newest first: what was changed, its text before and after, when, and on which computer. **Go to change** opens the place, as long as it is still in the case. Filter the list by tab, by person or with the search box.
+**Audit**, the clock icon beside the case tabs, opens a list of every change to the case, the newest first: what was changed, its text before and after, when, and on which computer. **Go to change** opens the place, as long as it is still in the case. Filter the list by tab, by person or with the search box.
+
+**Undo** puts back what was there before, and **Redo** brings the change in again. Both are listed as changes too. If something was changed again later, undo the later change first, so that no work is lost. **Can't undo** has a **?** that says why. These can't be undone:
+
+- Changes to log files, log sets, time zones, columns and ATT&CK techniques. Change them on the Logs tab.
+- Adding or removing an evidence file. Its title, caption and **In report** can be undone.
+- Lookup results, and the category of a case.
+- Changes recorded by a version that had no Undo.
+
+Also good to know:
 
 - Text you type is saved as you go, and is listed as one change until you pause for 10 minutes. If more than 20 alike changes are made at once, such as adding a long list of indicators, they are one entry.
 - LogLens has no sign-in. An entry shows the account that was signed in to the computer and the computer's name, not who was at the keyboard.
 - The entries are files in the `history` folder of the case. Anyone who can open the case folder can edit them, so use the list to follow the work, not as proof.
-- The list goes along when you hand a case over, including the account and computer names in it. It is not in the report.
+- The list goes along when you hand a case over, including account and computer names, and text that was changed or removed. It is not in the report.
 - Changes made before version 0.9.0, or by a coworker who still uses an older version, are not listed. Neither are exclusions that apply to every case, because they are not part of a case.
 
 ## Hand a case to someone else

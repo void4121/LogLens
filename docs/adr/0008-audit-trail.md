@@ -17,7 +17,7 @@ Each entry has the time, the computer's signed-in account and its name.
 
 - It is a record of the work, not proof. Anyone who can open the folder can edit it, and the page says so.
 - Edits of the same text within 10 minutes are one entry, because typing saves twice a second. More than 20 alike changes in one save are one entry too.
-- A file is closed after 1,000 entries and a new one is started. Nothing is deleted.
+- A file is closed after 1,000 entries or 512 KB, and a new one is started. Nothing is deleted.
 - If an entry can't be written, the change itself is still saved.
 - Saves by versions before 0.9.0 leave no entry.
 - A case package carries the entries. After an import they are in `before-import.json`.

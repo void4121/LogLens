@@ -19,7 +19,7 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 ## Included
 
-**If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups, reviewed findings, exclusions and the duplicates you chose to keep. Its changes are also missing from the Audit tab.
+**If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups, reviewed findings, exclusions and the duplicates you chose to keep. Its changes are also missing from Audit.
 
 New in 0.9.0:
 
@@ -28,7 +28,7 @@ New in 0.9.0:
 - **Where it came from:** what was added from another tab has a small mark. Click it to go back to the finding, trace, log event, graph or note. What someone typed is marked **Investigator**. Each kind of source has its own color.
 - **Log guide:** what you or a coworker asked for is marked **Investigator requested**, with the date. **LogLens suggests** marks the logs nobody has requested yet.
 - **Detection rules:** a page under **Workspace** shows every rule with its exact text. Turn rules on or off, add Sigma rules, or write your own with the guide or your AI assistant.
-- **Audit:** a new tab lists what changed in a case, when, and on which computer, with a button to go to each change. It starts with changes made in this version.
+- **Audit:** a window you can open from any case tab lists what changed in a case, when, and on which computer. Go to a change, undo it, or redo it. Changes to logs and evidence files can't be undone. It starts with changes made in this version.
 - **Personalization:** a page under **Workspace** for the theme, page width, background and guided tour. It can also put the case tabs in a menu that slides out from the left.
 - **Report:** the sections use the full width, with an index that shows what is reviewed or has changed. The eye button turns on the live preview.
 - **Notes:** a larger window lists your notes along a line, with search, headings, lists and quotes.

@@ -32,10 +32,19 @@ pub(crate) fn case_folder_name(case: &Case) -> String {
     format!("{slug} - {}", case.id)
 }
 
+/// Saves a case and records what changed in it.
 pub(crate) fn save_case(
     root: &std::path::Path,
     current_folder: Option<&std::path::Path>,
     case: &Case,
+) -> Result<PathBuf, String> {
+    save_case_as(root, current_folder, case, audit::Record::Changes)
+}
+pub(crate) fn save_case_as(
+    root: &std::path::Path,
+    current_folder: Option<&std::path::Path>,
+    case: &Case,
+    record: audit::Record,
 ) -> Result<PathBuf, String> {
     if !valid_case_id(&case.id) {
         return Err("Case has an invalid ID; it was not saved.".into());
@@ -97,7 +106,7 @@ pub(crate) fn save_case(
             case.title
         ));
     }
-    audit::record_save(&folder, before, case, current_folder.is_none());
+    audit::record_save(&folder, before, case, current_folder.is_none(), record);
     Ok(folder)
 }
 

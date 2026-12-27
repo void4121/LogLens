@@ -22,6 +22,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | map a product's columns for the rules | `src/seen.rs` |
 | change how an attack is traced | `src/trace.rs` |
 | change what the audit trail records | `src/audit.rs`. Changes to `case.json` are found by comparing, so add a new part of a case to `LISTS`. For anything else, call `audit::record`. How an entry is told and opened is in `static/audit.js` |
+| change what can be undone | `src/undo.rs`. Each change in `src/audit.rs` carries an `Edit` with the values before and after. A change without one is listed as "Can't undo", with the reason from `never` |
 | change "How it spread" on the Graph tab | `src/spread.rs` for which events count, `static/spread.js` for the order, the links and the wording |
 | change the investigator notes | `static/notes.js`. The text box that they share with the Knowledge Base is `static/text-editor.js` |
 | change the Findings tab | `static/findings.js` |
