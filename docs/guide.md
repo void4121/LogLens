@@ -40,7 +40,7 @@ On the **Overview** tab, **Fill in from case details** drafts the response write
 - **Assisted** offers suggestions for that type of incident. Replace the parts in `[brackets]`.
 - **Manual** gives you plain text boxes.
 
-The notes icon at the end of the tabs opens a journal that you can use from any tab.
+**Notes**, after the last tab, opens a journal that you can use from any tab.
 
 ## Import notes with an AI assistant
 
@@ -297,7 +297,7 @@ Locations are estimates. They often show an internet provider, a hosting company
 
 ## Reports
 
-The **Report** tab puts each section next to a live preview. You can mark sections as reviewed and finalize the report. If something changes afterwards, LogLens tells you to review it again. Page breaks in Word can differ from the preview.
+The **Report** tab lists the sections, with an index to jump between them. In the index, green is reviewed and orange has changed since. **Live preview**, with the eye, shows the finished report beside what you edit. You can mark sections as reviewed and finalize the report. If something changes afterwards, LogLens tells you to review it again. Page breaks in Word can differ from the preview.
 
 Evidence images can have a title for the report. The original file name is kept.
 
@@ -356,7 +356,7 @@ Choose **Case handoff** on the Overview tab to export a case as a `.zip` file wi
 
 ## Settings
 
-**Themes and layout.** **Workspace → Personalization** has three themes, two page widths and an animated background. It can also show the tabs of a case as icons instead of words.
+**Themes and layout.** **Workspace → Personalization** has three themes, two page widths and an animated background. It can also replace the row of case tabs with a menu that slides out from the left, which leaves more room on a small screen.
 
 **Port and data folder.** Set these environment variables before you start LogLens:
 

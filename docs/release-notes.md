@@ -29,7 +29,8 @@ New in 0.9.0:
 - **Log guide:** what you or a coworker asked for is marked **Investigator requested**, with who and when. **LogLens suggests** marks the logs nobody has requested yet.
 - **Findings rules:** a page under **Workspace** shows every rule with its exact text. Turn rules on or off, add Sigma rules, or write your own with the guide or your AI assistant.
 - **Audit:** a new tab lists what changed in a case, when, and on which computer, with a button to go to each change. It starts with changes made in this version.
-- **Personalization:** a page under **Workspace** for the theme, page width, background and guided tour. It can also show the case tabs as icons.
+- **Personalization:** a page under **Workspace** for the theme, page width, background and guided tour. It can also put the case tabs in a menu that slides out from the left.
+- **Report:** the sections use the full width, with an index that shows what is reviewed or has changed. The eye button turns on the live preview.
 - **Less text, easier to read:** explanations moved behind a **?** button, text is larger with more contrast, and what matters stands out. Severity and status now show beside the case title on every tab.
 - **Okta logs:** the account is now recognized. Import the file again to see it on the Logs tab.
 

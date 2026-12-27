@@ -16,7 +16,7 @@ const STEPS=[
  {part:"Dashboard",at:"#/",on:".new-case-dialog",open:"newCase",title:"Start a case",text:"Choose <b>New case</b> on the dashboard. An <b>incident</b> is about containing and recovering, an <b>investigation</b> about finding out what happened. The playbook you pick fills in the first tasks and the intake questions."},
  {part:"Dashboard",at:"#/",on:"#dashboard-import",title:"Import a case",text:"If a coworker sent you a case as a <code>.zip</code> file, bring it in here. It comes with its logs, evidence and timeline."},
 
- {part:"Overview",at:"overview",on:"#tabs",title:"Inside a case",text:"Each tab is one part of the work, from the first facts on <b>Overview</b> to the finished <b>Report</b>. Changes are saved as you type. The top of the page shows when that is done."},
+ {part:"Overview",at:"overview",on:"#tabs",open:"tabs",title:"Inside a case",text:"Each tab is one part of the work, from the first facts on <b>Overview</b> to the finished <b>Report</b>. Changes are saved as you type. The top of the page shows when that is done."},
  {part:"Overview",at:"overview",on:"#p-overview .grid",title:"Case details",text:"Record who reported it, who is affected, the status and the severity. The report uses these fields, and so do the log suggestions."},
  {part:"Overview",at:"overview",on:"[data-response-phase=analysis]",open:"writeup",title:"The write-up",text:"Write what you found and did, one point per line. <b>Assisted</b> offers suggestions for this type of incident, and <b>Manual</b> gives you plain text boxes. <b>Fill in from case details</b> drafts lines from what the case already has.",tip:"Replace the parts in <code>[brackets]</code> before you export."},
  {part:"Overview",at:"overview",on:"#ai-import-content",open:"aiImport",title:"AI import",text:"Turn notes, chats and tickets into case entries with the AI assistant you already use. Copy the prompt, paste the answer back, and tick what to add. LogLens sends nothing itself.",tip:"Pasting the prompt shares your notes with that assistant, so use one that your organization allows."},
@@ -58,14 +58,14 @@ const STEPS=[
  {part:"Evidence",at:"evidence",on:"#edrop",title:"Add evidence",text:"Drop screenshots, emails and other files here. LogLens records a SHA-256 hash of each file, and warns you if the file ever changes."},
  {part:"Evidence",at:"evidence",on:".evidence-table-wrap",title:"What goes in the report",text:"Pictures appear in the report with the title and caption you give them. Untick <b>In report</b> to leave a file out."},
 
- {part:"Report",at:"report",on:".report-sections",title:"Edit the report",text:"Open a section to edit it. These are the same details as on the other tabs, so you never type anything twice."},
- {part:"Report",at:"report",on:".report-preview-panel",title:"Live preview",text:"Shows the report as you edit. <b>Not provided</b> marks what is still missing."},
+ {part:"Report",at:"report",on:".report-sections",title:"Edit the report",text:"Open a section to edit it, or jump to it from the list on the left. Green is reviewed, orange has changed since. These are the same details as on the other tabs, so you never type anything twice."},
+ {part:"Report",at:"report",on:".report-preview-panel",open:"preview",title:"Live preview",text:"Turn it on with the eye button. It shows the report as you edit. <b>Not provided</b> marks what is still missing."},
  {part:"Report",at:"report",on:".report-qa-panel",open:"review",title:"Review and finalize",text:"Mark each section as reviewed, then finalize the report. If something changes afterwards, LogLens tells you to review that section again."},
  {part:"Report",at:"report",on:".report-export",title:"Export to Word",text:"Saves a Word document that you can still edit. To use your own header and logo, save a Word file named <code>ir_template.docx</code> in the settings folder."},
 
  {part:"Audit",at:"audit",on:"#audit-list",title:"What changed",text:"Every change to the case, the newest first, with the account and computer it was made on. <b>Go to change</b> opens the place. This helps when you pick up a case from someone else.",tip:"LogLens has no sign-in, so this shows which computer was used, not who was at it."},
 
- {part:"Notes",at:"overview",on:"#notes-content",open:"notes",title:"Investigator notes",text:"A working journal that you can open from any tab, with the icon after the last tab. Notes stay out of the report. <b>To timeline</b> copies one to the timeline.",tip:"<b>Ctrl+Enter</b> adds the note."},
+ {part:"Notes",at:"overview",on:"#notes-content",open:"notes",title:"Investigator notes",text:"A working journal that you can open from any tab, under <b>Notes</b>, after the last tab. Notes stay out of the report. <b>To timeline</b> copies one to the timeline.",tip:"<b>Ctrl+Enter</b> adds the note."},
 
  {part:"Across cases",at:"#/ioc-registry",on:"#v-play .global-page",title:"IOC Registry",text:"Every indicator from every case, with the cases it was seen in. Click one to classify it, set your confidence and add tags. Open it with the fingerprint icon at the top."},
  {part:"Across cases",at:"#/knowledge-base",on:".knowledge-layout",title:"Knowledge Base",text:"Pages for what your team wants to keep, such as procedures and contacts. Sort them into folders and export them to Word. Open it with the book icon at the top."},
@@ -74,7 +74,7 @@ const STEPS=[
 
  {part:"Settings",at:"#/",on:"#time-zone-display",title:"The clock",text:"Click it to switch every time in LogLens between UTC, Eastern and local."},
  {part:"Settings",at:"#/",on:"#workspace-menu",open:"menu",title:"Workspace menu",text:"Find the settings here: how LogLens looks, API keys, the data folder and playbooks."},
- {part:"Settings",at:"#/personalization",on:"#personalization",title:"Personalization",text:"Choose a theme and page width, and show the case tabs as words or icons. <b>You can start this tour again from here</b> at any time."},
+ {part:"Settings",at:"#/personalization",on:"#personalization",title:"Personalization",text:"Choose a theme and page width, and have the case tabs in a row or in a menu on the left. <b>You can start this tour again from here</b> at any time."},
  {part:"Settings",at:"#/configuration/api",on:"#v-config .settings-content",title:"API keys",text:"Add keys for lookups and for the detailed map. They are stored on your computer and never shown again."},
  {part:"Settings",at:"#/configuration/data",on:"#v-config .settings-content",title:"Data folder",text:"See where your cases are kept, or choose a shared folder so that several people can work on them. If two people change the same case, LogLens combines their changes. In the tour, this shows the temporary folder of the sample."},
 
@@ -103,6 +103,8 @@ const OPENERS={
  },
  network(){return graphView("network")},
  map(){return graphView("locations")},
+ preview(){if(!element("report-preview-toggle"))return false;if(!reportPreviewOn)showReportPreview(true);return true},
+ tabs(){if(!element("tabs").children.length)return false;if(document.body.dataset.menu=="side")openCaseMenu(true);return true},
  review(){const panel=document.querySelector(".report-qa-panel");if(panel)panel.open=true;return!!panel},
  notes(){if(!element("case-notes-open"))return false;if(!element("case-notes-dialog").open)openCaseNotes();return true},
  menu(){if(element("workspace-menu").hidden)element("workspace-menu-button").click();return true}
@@ -120,6 +122,8 @@ function closeOpened(){
  document.querySelectorAll("dialog[open]").forEach(dialog=>dialog.close());
  element("modal").classList.add("hide");
  if(!element("workspace-menu").hidden)element("workspace-menu-button").click();
+ if(element("tabs").classList.contains("open"))openCaseMenu(false);
+ if(reportPreviewOn&&element("report-preview-toggle"))showReportPreview(false);
  if(element("detail").classList.contains("open"))closeDetail();
  if(logExclusionsOpen){logExclusionsOpen=false;syncLogExclusionDrawer()}
 }
@@ -130,7 +134,7 @@ const keep=(key,value)=>{try{sessionStorage.setItem(key,value)}catch(error){/* t
 
 /* Choices made in the tour, such as log columns, must not change the real ones. Only the appearance is shared. */
 function separateStorage(){
- const real=window.localStorage,own=new Map(),shared=key=>["ll-theme","ll-layout","ll-tabs","ll-background"].includes(key);
+ const real=window.localStorage,own=new Map(),shared=key=>["ll-theme","ll-layout","ll-menu","ll-background"].includes(key);
  Object.defineProperty(window,"localStorage",{configurable:true,value:{
   getItem:key=>shared(key)?real.getItem(key):own.get(key)??null,
   setItem:(key,value)=>shared(key)?real.setItem(key,value):void own.set(key,String(value)),

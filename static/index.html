@@ -264,7 +264,7 @@ a.origin-mark b,button.origin-mark b{color:var(--acc)}a.origin-mark:hover,button
 .map-controls{position:absolute;right:12px;top:12px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;z-index:2}.map-controls button{width:auto;min-width:38px;height:36px;padding:5px 10px;background:#fff;color:#203040;border-color:#cbd5da;box-shadow:0 1px 5px #0002;font-size:13px;font-weight:600;white-space:nowrap}.map-attribution{position:absolute;right:0;bottom:0;z-index:1;padding:3px 7px;background:#ffffffd9;color:#43525b;font-size:12px;line-height:1.2}.map-attribution a{color:#246b8c;text-decoration:none}.map-attribution a:hover{text-decoration:underline}.map-status{position:absolute;left:10px;bottom:8px;z-index:1;max-width:70%;padding:5px 8px;border-radius:4px;background:#ffffffdf;color:#40515b;font-size:13px}.map-status:empty{display:none}.map-tooltip{position:absolute;display:none;pointer-events:none;z-index:3;max-width:min(360px,calc(100% - 16px));padding:8px 10px;border:1px solid #cbd5da;border-radius:6px;background:#fff;color:#203040;box-shadow:0 2px 10px #0003;font-size:13px;line-height:1.45;white-space:pre-line}
 .detail-value{position:relative}.detail-filters{position:absolute;right:4px;top:2px;display:none;gap:4px;padding:2px;border-radius:6px;background:var(--pan)}tr:hover>.detail-value .detail-filters,.detail-value:focus-within .detail-filters{display:flex}#detail .detail-filters button{min-width:0;padding:3px 7px;font:600 11px "Segoe UI",system-ui,sans-serif}@media(hover:none){.detail-filters{display:flex;position:static;margin-top:4px;background:none}}
 #log-pinned-only[aria-pressed="true"]{border-color:var(--acc);color:var(--acc)}
-.case-notes-nav{align-self:center;margin-left:6px;padding:7px 11px;border-radius:8px;font-size:13px;white-space:nowrap}
+
 @media(max-width:850px){.pane{padding:22px 20px 32px}#v-cases{padding:26px 22px}nav.tabs{padding-left:12px;padding-right:12px}.case-transfer-nav{margin-left:auto}}
 @media(max-width:980px){.ioc-layout{grid-template-columns:1fr}.ioc-summary{position:static}}
 @media(max-width:680px){body{font-size:14px}header{height:auto;min-height:54px;padding:8px 10px;gap:6px;flex-wrap:wrap}header>b{font-size:14px!important}header .t{flex:1 1 140px;min-width:100px}header #saved,header #sp{display:none!important}nav.tabs{gap:2px}.pane{padding:18px 14px 28px}#v-cases{padding:22px 14px}#v-cases>div:first-child{flex-wrap:wrap}#v-cases input#newt{width:auto!important;flex:1;min-width:170px}.grid{grid-template-columns:1fr}.grid .full{grid-column:auto}#p-overview>h3+.grid{padding:13px}.bar{padding:9px;gap:7px}.bar input{min-width:0}.log-custom-range{flex-wrap:wrap}.log-custom-range input{width:min(190px,38vw)}.log-search-row{flex-wrap:wrap}.log-search-row input{flex:1 1 100%;max-width:none}.log-search-row .log-filter-count{margin-left:0;flex:1 1 100%}.chart-axis-labels{font-size:12px}.pagebar{flex-wrap:wrap;white-space:normal}.pagebar .page-status{min-width:0}#p-logs.on{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(190px,32vh) minmax(0,1fr)}#p-logs aside{padding:10px 12px;border-right:0;border-bottom:1px solid var(--line-soft)}#p-logs .lmain{min-width:0}#p-logs .bar input[type=datetime-local]{flex:1 1 140px;width:auto!important;min-width:0}.timeline-add{grid-template-columns:1fr 1fr}.timeline-add .timeline-wide{grid-column:span 2}.timeline-item-top{grid-template-columns:1fr 1fr}.timeline-item-top>div:nth-child(2){grid-column:span 2}.playbook-layout{gap:12px}.playbook-sidebar,.playbook-editor{padding:14px}dialog#handoff,dialog#facet-picker,dialog#case-transfer-dialog,dialog#case-notes-dialog{padding:16px}.case-notes-fab{right:14px;bottom:14px;min-height:44px;padding:0 14px}}
@@ -539,11 +539,31 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 .task-count{font-size:17px}.task{font-size:15px}.task.done{opacity:.62}.task input.unset:not(:hover,:focus){opacity:.4}.task .over{border-color:var(--bad);font-weight:700}
 .drop strong{color:var(--tx);font-size:15px}
 .report-qa-summary{margin-left:auto}.report-preview-state{border-color:var(--acc);color:var(--acc)}
-/* Personalization, and case tabs shown as icons. */
+/* Personalization. */
 .look-option small{display:block;color:var(--mut);font-size:12px;font-weight:400}
-.look-tabs{display:flex;gap:9px;flex:none;color:var(--mut)}.tab-icon{width:20px;height:20px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-nav.tabs .tab-icon{display:none}body[data-tabs="icons"] nav.tabs a{padding:9px 15px 10px}body[data-tabs="icons"] nav.tabs .tab-icon{display:block;width:22px;height:22px}
-body[data-tabs="icons"] nav.tabs .tab-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}body[data-tabs="icons"] nav.tabs a{position:relative}
+/* The tabs of a case: a row, or a menu that slides out from the left (Workspace → Personalization). */
+.tab-icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav.tabs :is(a,button){display:flex;align-items:center;gap:7px;padding:9px 11px 10px;font-size:14px;font-weight:600;white-space:nowrap}
+nav.tabs button{border:1px solid transparent;border-bottom:0;border-radius:9px 9px 0 0;background:transparent;color:var(--mut)}nav.tabs :is(a,button):hover{color:var(--tx)}
+nav.tabs [data-tab="audit"]{margin-left:auto}#case-menu-open{display:none}
+@media(max-width:1240px){body:not([data-menu="side"]) nav.tabs :is(a,button){padding-left:7px;padding-right:7px;gap:5px;font-size:13px}}
+body[data-menu="side"]:has(#v-case:not(.hide)) #case-menu-open{display:flex;align-items:center;gap:8px;flex:none;font-weight:600;color:var(--tx)}
+body[data-menu="side"] nav.tabs{position:fixed;inset:0 auto 0 0;z-index:90;flex-direction:column;gap:3px;width:230px;padding:14px 10px;border:0;border-right:1px solid var(--line);overflow:hidden auto;visibility:hidden;transform:translateX(-100%);transition:transform .16s,visibility .16s}
+body[data-menu="side"] nav.tabs.open{visibility:visible;transform:none;box-shadow:0 0 0 100vmax #0007}
+body[data-menu="side"] nav.tabs :is(a,button){gap:11px;padding:10px 12px;border:0;border-radius:8px;text-align:left}body[data-menu="side"] nav.tabs :is(a,button):hover{background:var(--pan2)}body[data-menu="side"] nav.tabs a.on{background:var(--pan2);box-shadow:inset 3px 0 0 var(--acc)}
+body[data-menu="side"] nav.tabs [data-tab="audit"]{margin:auto 0 0}
+@media(prefers-reduced-motion:reduce){body[data-menu="side"] nav.tabs{transition:none}}
+/* Report: an index beside the sections, and the preview when it is turned on. */
+.report-tools{display:flex;gap:8px;flex-wrap:wrap}.report-tools button{display:flex;align-items:center;gap:7px}.report-tools button[aria-pressed="true"]{border-color:var(--acc);color:var(--acc)}
+.report-layout{grid-template-columns:200px minmax(0,1fr)}.report-layout.with-preview{grid-template-columns:44px minmax(0,1fr) minmax(0,1fr)}.report-layout:not(.with-preview) .report-preview-panel{display:none}
+.report-index{position:sticky;top:0;display:grid;gap:5px;max-height:calc(100vh - 130px);overflow:auto}
+.report-index button{display:flex;align-items:center;gap:9px;padding:8px 10px;border:1px solid var(--line-soft);border-left:4px solid var(--mut);background:var(--pan);color:var(--tx);font-size:13px;font-weight:600;text-align:left}.report-index button:hover{background:var(--pan2)}.report-index b{color:var(--mut)}
+.report-index .approved{border-left-color:var(--reviewed);background:color-mix(in srgb,var(--reviewed) 13%,var(--pan))}.report-index .approved b{color:var(--reviewed)}
+.report-index :is(.stale,.changes){border-left-color:var(--changed);background:color-mix(in srgb,var(--changed) 15%,var(--pan))}.report-index :is(.stale,.changes) b{color:var(--changed)}
+:root{--reviewed:#45bf7b;--changed:#e2a840}:root[data-theme="light"]{--reviewed:#1f7a48;--changed:#a35a00}
+.with-preview .report-index button{justify-content:center;padding:9px 4px}.with-preview .report-index span{display:none}
+.report-section{scroll-margin-top:10px}
+@media(max-width:850px){.report-layout,.report-layout.with-preview{grid-template-columns:minmax(0,1fr)}.report-index{position:static;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));max-height:none}.with-preview .report-index span{display:inline}}
 /* The guided tour (static/tour.js). */
 #tour-bar{display:flex;align-items:center;gap:10px;padding:7px 18px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--acc) 16%,var(--pan));font-size:13px}#tour-bar span{margin-right:auto}
 #tour-light{position:fixed;z-index:90;border:2px solid var(--acc);border-radius:10px;box-shadow:0 0 0 200vmax #0006;pointer-events:none}
@@ -552,7 +572,7 @@ body[data-tabs="icons"] nav.tabs .tab-name{position:absolute;width:1px;height:1p
 #tour-card h2{margin:10px 0 4px;color:var(--tx);font-size:17px;letter-spacing:0;text-transform:none}#tour-card p{margin:0 0 8px}
 .tour-top,.tour-actions{display:flex;align-items:center;gap:8px}.tour-top select{width:auto;max-width:170px}.tour-top .sub{margin-right:auto}.tour-actions{margin-top:12px}.tour-actions span{margin-right:auto}
 </style></head><body>
-<header><a href="#/" id="home-brand" class="brand" title="Go to dashboard" aria-label="LogLens dashboard"><img src="/loglens-logo.svg" alt="" width="28" height="28" style="vertical-align:middle;margin-right:7px"><span>LogLens</span></a><input class="t hide" id="ctitle" autocomplete="off" aria-label="Case title"><span id="case-badges"></span><span class="sub hide" id="saved"></span><span style="flex:1" id="sp"></span><a class="header-icon" id="nav-ioc" href="#/ioc-registry" title="IOC Registry" aria-label="IOC Registry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9"/><path d="M12 3a9 9 0 0 1 9 9"/><path d="M12 6a6 6 0 0 0-6 6"/><path d="M12 6a6 6 0 0 1 6 6v1"/><path d="M12 9a3 3 0 0 0-3 3v3a3 3 0 0 0 3 3"/><path d="M15 12v3a6 6 0 0 1-3 5.2"/><path d="M6 13v1a6 6 0 0 0 2.5 4.9"/><path d="M18 13v1a7 7 0 0 1-.7 3.1"/></svg></a><a class="header-icon" id="nav-kb" href="#/knowledge-base" title="Knowledge Base" aria-label="Knowledge Base"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-1.7-1.4-4-2-7-2H3v14h3c2.4 0 4.4.6 6 1.8z"/><path d="M12 6.5c1.7-1.4 4-2 7-2h2v14h-3c-2.4 0-4.4.6-6 1.8z"/><path d="M12 6.5v13.8"/><path d="M6 8.5h2.5M6 11.5h3M18 8.5h-2.5M18 11.5h-3"/></svg></a><button type="button" class="time-zone-control" id="time-zone-display" title="Click to switch between UTC and local time" aria-label="Current time; click to switch UTC or local">Loading…</button><div class="workspace-menu-wrap"><button type="button" class="workspace-menu-button" id="workspace-menu-button" aria-haspopup="menu" aria-expanded="false">Workspace</button><div class="workspace-menu" id="workspace-menu" role="menu" hidden><div class="workspace-menu-links"><a href="#/personalization">Personalization</a><a href="#/findings-rules">Findings rules</a><a href="#/configuration/api">API keys</a><a href="#/configuration/data">Data folder</a><a href="#/playbooks">Playbooks</a></div></div></div>
+<header><a href="#/" id="home-brand" class="brand" title="Go to dashboard" aria-label="LogLens dashboard"><img src="/loglens-logo.svg" alt="" width="28" height="28" style="vertical-align:middle;margin-right:7px"><span>LogLens</span></a><button type="button" id="case-menu-open" aria-controls="tabs" aria-expanded="false"></button><input class="t hide" id="ctitle" autocomplete="off" aria-label="Case title"><span id="case-badges"></span><span class="sub hide" id="saved"></span><span style="flex:1" id="sp"></span><a class="header-icon" id="nav-ioc" href="#/ioc-registry" title="IOC Registry" aria-label="IOC Registry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9"/><path d="M12 3a9 9 0 0 1 9 9"/><path d="M12 6a6 6 0 0 0-6 6"/><path d="M12 6a6 6 0 0 1 6 6v1"/><path d="M12 9a3 3 0 0 0-3 3v3a3 3 0 0 0 3 3"/><path d="M15 12v3a6 6 0 0 1-3 5.2"/><path d="M6 13v1a6 6 0 0 0 2.5 4.9"/><path d="M18 13v1a7 7 0 0 1-.7 3.1"/></svg></a><a class="header-icon" id="nav-kb" href="#/knowledge-base" title="Knowledge Base" aria-label="Knowledge Base"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-1.7-1.4-4-2-7-2H3v14h3c2.4 0 4.4.6 6 1.8z"/><path d="M12 6.5c1.7-1.4 4-2 7-2h2v14h-3c-2.4 0-4.4.6-6 1.8z"/><path d="M12 6.5v13.8"/><path d="M6 8.5h2.5M6 11.5h3M18 8.5h-2.5M18 11.5h-3"/></svg></a><button type="button" class="time-zone-control" id="time-zone-display" title="Click to switch between UTC and local time" aria-label="Current time; click to switch UTC or local">Loading…</button><div class="workspace-menu-wrap"><button type="button" class="workspace-menu-button" id="workspace-menu-button" aria-haspopup="menu" aria-expanded="false">Workspace</button><div class="workspace-menu" id="workspace-menu" role="menu" hidden><div class="workspace-menu-links"><a href="#/personalization">Personalization</a><a href="#/findings-rules">Findings rules</a><a href="#/configuration/api">API keys</a><a href="#/configuration/data">Data folder</a><a href="#/playbooks">Playbooks</a></div></div></div>
 </header>
 
 <div id="v-cases">
@@ -905,18 +925,21 @@ const col=t=>colors[t]||(colors[t]=PAL[Object.keys(colors).length%PAL.length]);
 const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","checkpoint-harmony","cloudtrail","crowdstrike","defender","duo","entra-id","proofpoint","unknown"];
 TYPES.forEach(t=>$("ltype").add(new Option("Log type: "+t,t)));
 const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["logs","Logs"],["findings","Findings"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"],["audit","Audit"]];
-/* One drawing for each tab, for people who choose icons under Workspace → Personalization. */
+/* One drawing for each tab, and for the notes beside them. */
 const TAB_ICONS={
  overview:'<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
  tasks:'<path d="M3 6l1.8 1.8L8 4.5M3 13l1.8 1.8L8 11.5M12 6h9M12 13h9M12 20h9M3.5 20h4"/>',
  timeline:'<path d="M6 2.5v2.3M6 9.2v4.6M6 18.2v3.3"/><circle cx="6" cy="7" r="2.2"/><circle cx="6" cy="16" r="2.2"/><path d="M12 5.5h9M12 8.5h5M12 14.5h9M12 17.5h5"/>',
- logs:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12.5 15H17"/>',
+ logs:'<path d="M3.5 7V5.7a2.2 2.2 0 0 1 4.4 0v12.6a2.2 2.2 0 0 0 4.4 0V17H21v1.3a2.2 2.2 0 0 1-2.2 2.2H10.1M3.5 7h4.4M5.700 3.5h10.6a2.2 2.2 0 0 1 2.2 2.2V17M11 8h4.5M11 12h4.5"/>',
  findings:'<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M12 8v4.5M12 15.8v.1"/>',
  iocs:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
  graph:'<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.8 7.2L6.2 15.8M13.2 7.2l4.6 8.6M7.5 18h9"/>',
  evidence:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
  report:'<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9.5 17.5v-3M12.5 17.5v-6M15.5 17.5v-2"/>',
- audit:'<path d="M3.5 12a8.5 8.5 0 1 0 2.7-6.2L3.5 8.3"/><path d="M3.5 3.5v4.8h4.8M12 7.5V12l3.2 2"/>'
+ audit:'<path d="M3.5 12a8.5 8.5 0 1 0 2.7-6.2L3.5 8.3"/><path d="M3.5 3.5v4.8h4.8M12 7.5V12l3.2 2"/>',
+ notes:'<path d="M20 11V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M8 9h8M8 13h4"/><path d="M15 20l.6-2.6 4.5-4.5 2 2-4.5 4.5z"/>',
+ menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+ preview:'<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>'
 };
 const tabIcon=tab=>`<svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">${TAB_ICONS[tab]}</svg>`;
 
@@ -1109,10 +1132,17 @@ $("mgo").onclick=async()=>{
 $("mcancel").onclick=()=>$("modal").classList.add("hide");
 $("newt").onkeydown=event=>{if(event.key=="Enter")$("mgo").click()};
 document.addEventListener("keydown",event=>{if(event.key=="Escape")$("modal").classList.add("hide")});
+/* The left menu of a case. It covers the page and closes again after each choice. */
+function openCaseMenu(open){$("tabs").classList.toggle("open",open);$("case-menu-open").setAttribute("aria-expanded",String(open));if(open)$("tabs").querySelector("a.on").focus()}
+$("case-menu-open").onclick=event=>{event.stopPropagation();openCaseMenu(!$("tabs").classList.contains("open"))};
+document.addEventListener("click",event=>{if($("tabs").classList.contains("open")&&(!$("tabs").contains(event.target)||event.target.closest("a")))openCaseMenu(false)});
+document.addEventListener("keydown",event=>{if(event.key=="Escape"&&$("tabs").classList.contains("open")){openCaseMenu(false);$("case-menu-open").focus()}});
 function showCase(){C.iocs=C.iocs||[];C.entities=C.entities||[];C.iocs.forEach(ioc=>{if(!Array.isArray(ioc.source_entities))ioc.source_entities=[]});$("panes").classList.remove("report-scroll-layout");$("p-report").classList.remove("report-full-mode");$("v-cases").classList.add("hide");$("v-play").classList.add("hide");$("v-config").classList.add("hide");$("v-case").classList.remove("hide");if(TAB!="logs"){closeDetail();logExclusionsOpen=false;logSidebarOpen=false}syncLogExclusionDrawer();["ctitle","saved"].forEach(i=>$(i).classList.remove("hide"));
  $("ctitle").value=C.title;drawCaseBadges();
- $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" class="${k==TAB?"on":""}" title="${l}">${tabIcon(k)}<span class="tab-name">${l}</span></a>`).join("")+`<button type="button" id="case-notes-open" class="case-notes-nav" title="Open investigator notes" aria-label="Open investigator notes"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8.5 12h7M8.5 16h7"/></svg></button>`;
- $("case-notes-open").onclick=openCaseNotes;
+ $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" data-tab="${k}" class="${k==TAB?"on":""}" ${k==TAB?'aria-current="page"':""}>${tabIcon(k)}${l}</a>`).join("")+`<button type="button" id="case-notes-open" title="Open investigator notes">${tabIcon("notes")}Notes</button>`;
+ $("case-menu-open").innerHTML=tabIcon("menu")+TABS.find(tab=>tab[0]==TAB)[1];$("case-menu-open").setAttribute("aria-label",`Case menu, now on ${TABS.find(tab=>tab[0]==TAB)[1]}`);
+ openCaseMenu(false);
+ $("case-notes-open").onclick=()=>{openCaseMenu(false);openCaseNotes()};
  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id=="p-"+TAB));
  if(TAB=="logs"&&window._pq){$("q").value=window._pq;window._pq=null}
  ({overview:rOverview,report:rReport,tasks:rTasks,timeline:rTimeline,logs:load,findings:rFindings,iocs:rIocs,graph:rGraph,evidence:rEvidence,audit:rAudit})[TAB]()}
@@ -2122,12 +2152,13 @@ function reportEditorMarkup(key){
  return `<p class="sub">${count?`${count} included in this section.`:"Nothing is included in this section yet."}</p>${reportSources(key)}<a class="btn" href="#/case/${CID}/${tab}">Edit ${label}</a>`
 }
 function refreshReportEditor(){
- const preview=$("report-preview-content");if(preview)preview.innerHTML=reportPreviewMarkup();
+ const preview=$("report-preview-content");if(preview&&reportPreviewOn)preview.innerHTML=reportPreviewMarkup();
  const states=REPORT_SECTIONS.map(([key,sectionLabel])=>({key,sectionLabel,...reportReviewState(key)}));
  const approved=states.filter(state=>state.current&&state.state=="approved").length,allApproved=approved==REPORT_SECTIONS.length,missingTitle=!String(C.title||"").trim();
  const summary=$("report-qa-summary");if(summary)summary.textContent=`${approved} of ${REPORT_SECTIONS.length} sections reviewed`;
  const list=$("report-qa-list");if(list)list.innerHTML=states.map(state=>`<li><span class="report-qa-indicator ${state.state}"></span><strong>${esc(state.sectionLabel)}</strong><span class="report-qa-status ${state.state}">${esc(state.label)}</span></li>`).join("");
  document.querySelectorAll("[data-report-status]").forEach(element=>{const state=reportReviewState(element.dataset.reportStatus);element.className=`report-qa-status ${state.state}`;element.textContent=state.label});
+ document.querySelectorAll("[data-report-jump]").forEach(button=>{const state=states.find(state=>state.key==button.dataset.reportJump);button.className=state.state;button.title=`${state.sectionLabel}: ${state.label}`;button.setAttribute("aria-label",button.title)});
  const previewTitle=$("report-preview-title");if(previewTitle)previewTitle.textContent=C.title||"Untitled report";
  const previewCategory=$("report-preview-category");if(previewCategory)previewCategory.textContent=C.category_label||"Incident response";
  const finalize=$("report-finalize");if(finalize)finalize.disabled=!allApproved||missingTitle;
@@ -2139,12 +2170,14 @@ function refreshReportEditor(){
   const reopen=$("report-reopen");if(reopen)reopen.classList.toggle("hide",!finalized)
  }
 }
+let reportPreviewOn=false;
+function showReportPreview(on){reportPreviewOn=on;document.querySelector(".report-layout").classList.toggle("with-preview",on);$("report-preview-toggle").setAttribute("aria-pressed",String(on));refreshReportEditor()}
 function rReport(){
  ensureReportWorkflow();const content=$("p-report");
  $("panes").classList.remove("report-scroll-layout");$("p-report").classList.remove("report-full-mode");
- content.innerHTML=`<div class="report-full-page"><div class="report-page-heading"><div><h2>Report editor</h2></div><a class="btn pri report-export" href="${API_ROOT}/cases/${CID}/report.docx">Export Word report</a></div>
+ content.innerHTML=`<div class="report-full-page"><div class="report-page-heading"><div><h2>Report editor</h2></div><div class="report-tools"><button type="button" id="report-preview-toggle" aria-pressed="${reportPreviewOn}">${tabIcon("preview")}Live preview</button><a class="btn pri report-export" href="${API_ROOT}/cases/${CID}/report.docx">Export Word report</a></div></div>
  <div class="report-final-state" id="report-final-state" role="status"></div>
- <div class="report-layout report-full-layout"><div class="report-edit-column"><details class="report-qa-panel"><summary class="report-qa-heading"><div><h3>Quality Review${help("Mark each section as reviewed, then finalize the report. If you edit a section afterwards, it needs a new review.","the quality review")}</h3></div><span id="report-qa-summary" class="report-qa-summary"></span><span class="report-chevron" aria-hidden="true"></span></summary><div class="report-qa-body"><ul id="report-qa-list" class="report-qa-list"></ul><div class="report-finalize-row"><button type="button" class="pri" id="report-finalize">Finalize report</button><button type="button" id="report-reopen" class="hide">Reopen as draft</button><span id="report-finalize-help" class="sub"></span></div></div></details>
+ <div class="report-layout report-full-layout ${reportPreviewOn?"with-preview":""}"><nav class="report-index" id="report-index" aria-label="Report sections">${REPORT_SECTIONS.map(([key,label],index)=>`<button type="button" data-report-jump="${key}"><b>${String(index+1).padStart(2,"0")}</b><span>${esc(label)}</span></button>`).join("")}</nav><div class="report-edit-column"><details class="report-qa-panel"><summary class="report-qa-heading"><div><h3>Quality Review${help("Mark each section as reviewed, then finalize the report. If you edit a section afterwards, it needs a new review.","the quality review")}</h3></div><span id="report-qa-summary" class="report-qa-summary"></span><span class="report-chevron" aria-hidden="true"></span></summary><div class="report-qa-body"><ul id="report-qa-list" class="report-qa-list"></ul><div class="report-finalize-row"><button type="button" class="pri" id="report-finalize">Finalize report</button><button type="button" id="report-reopen" class="hide">Reopen as draft</button><span id="report-finalize-help" class="sub"></span></div></div></details>
  <div class="report-sections-scroll"><div class="report-sections">${REPORT_SECTIONS.map(([key,label,description],index)=>{const review=reportReviewState(key);return `<details class="report-section" data-report-section="${key}"><summary><span class="report-section-number">${String(index+1).padStart(2,"0")}</span><span class="report-section-heading"><strong>${esc(label)}</strong><small>${esc(description)}</small></span><span class="report-qa-status ${review.state}" data-report-status="${key}">${esc(review.label)}</span><span class="report-chevron"></span></summary><div class="report-section-body"><div class="report-section-editor">${reportEditorMarkup(key)}</div><div class="report-section-actions"><button type="button" data-report-review="approved" data-section="${key}">Mark reviewed</button><button type="button" data-report-review="changes" data-section="${key}">Needs changes</button></div></div></details>`}).join("")}</div></div></div>
  <aside class="report-preview-panel"><div class="report-preview-sticky"><div class="report-preview-heading"><div><h3 id="report-preview-title">${esc(C.title||"Untitled report")}</h3><p class="sub"><span id="report-preview-category">${esc(C.category_label||"Incident response")}</span></p></div><span class="report-preview-state">Live preview</span></div><div id="report-preview-content"></div></div></aside></div></div>`;
  const sections=content;
@@ -2154,6 +2187,8 @@ function rReport(){
  sections.querySelectorAll("[data-report-response]").forEach(input=>input.oninput=()=>{const key=input.dataset.reportResponse,value=input.value;C.response_attributes=C.response_attributes||{};editLines(key,()=>{if((C.response_mode||"assisted")=="manual")C.fields[key]=value;else C.response_attributes[key]=value.split(/\r?\n/)});dirty();refreshReportEditor()});
  sections.querySelectorAll("[data-report-mode]").forEach(button=>button.onclick=()=>{setResponseMode(button.dataset.reportMode);rReport()});
  sections.querySelectorAll("[data-report-review]").forEach(button=>button.onclick=()=>{const key=button.dataset.section;C.report_workflow.qa[key]={state:button.dataset.reportReview,content_hash:reportSectionHash(key),reviewed_at:Date.now(),reviewed_by:author()||"Analyst"};dirty();refreshReportEditor()});
+ $("report-preview-toggle").onclick=()=>showReportPreview(!reportPreviewOn);
+ sections.querySelectorAll("[data-report-jump]").forEach(button=>button.onclick=()=>{const section=sections.querySelector(`[data-report-section="${button.dataset.reportJump}"]`);section.open=true;section.scrollIntoView({block:"start"});section.querySelector("summary").focus({preventScroll:true})});
  $("report-finalize").onclick=()=>{refreshReportEditor();if($("report-finalize").disabled)return;if(!confirm("Finalize this reviewed report version? You can still edit the case later; any report content changes will mark this finalization stale."))return;C.report_workflow.finalized_at=Date.now();C.report_workflow.finalized_by=author()||"Analyst";C.report_workflow.finalized_hash=reportContentHash();dirty();refreshReportEditor();toast("Report version finalized.")};
  $("report-reopen").onclick=()=>{if(!confirm("Reopen the report as a draft?"))return;C.report_workflow.finalized_at=null;C.report_workflow.finalized_by="";C.report_workflow.finalized_hash="";dirty();refreshReportEditor();toast("Report reopened as a draft.")};
  drawLineMarks();refreshReportEditor();loadTimelineMarks(refreshReportEditor)
@@ -2915,7 +2950,7 @@ function showPersonalization(){
  $("v-config").innerHTML=`<div class="settings-content" id="personalization"><h1>Personalization</h1><p class="sub">Changes apply at once, on this computer only.</p>
   ${group("Theme",THEME_OPTIONS.map(([id,label,colors])=>lookOption("theme",id,label,"",`<span class="theme-swatches" aria-hidden="true">${colors.map(color=>`<i style="background:${color}"></i>`).join("")}</span>`)))}
   ${group("Page width",[lookOption("layout","column","Column","Centered, easier to read"),lookOption("layout","wide","Wide","Uses the whole screen")])}
-  ${group("Case tabs",[lookOption("tabs","words","Words","Overview, Tasks, Timeline"),lookOption("tabs","icons","Icons","Point at one for its name",`<span class="look-tabs" aria-hidden="true">${["overview","tasks","timeline"].map(tabIcon).join("")}</span>`)])}
+  ${group("Case menu",[lookOption("menu","tabs","Tabs","A row under the case title"),lookOption("menu","side","Left menu","Slides out, and leaves more room")])}
   ${group("Background",[lookOption("background","off","Off","Plain"),lookOption("background","aurora","Aurora","Moving colors")])}
   <section class="settings-section"><h2>Guided tour</h2><p class="sub">Walks through every tab with a made-up case. Your own cases are not touched.</p><button type="button" class="pri" data-tour-start>Start the tour</button></section></div>`;
  $("personalization").onclick=event=>{const option=event.target.closest("[data-look]");if(option)applyLook(option.dataset.look,option.dataset.value)}
@@ -4029,7 +4064,7 @@ $("match-apply").onclick=applyColumnMatch;$("match-close").onclick=()=>$("match-
 const dz=$("drop");dz.onclick=()=>$("file").click();dz.onkeydown=e=>{if(e.key=="Enter")$("file").click()};$("file").onchange=e=>{up(e.target.files);e.target.value=""};
 dz.ondragover=e=>{e.preventDefault();dz.classList.add("on")};dz.ondragleave=()=>dz.classList.remove("on");dz.ondrop=e=>{e.preventDefault();dz.classList.remove("on");up(e.dataTransfer.files)};
 /* What can be chosen for each part of the look. The first value is the default. */
-const LOOKS={theme:THEME_OPTIONS.map(option=>option[0]),layout:["column","wide"],tabs:["words","icons"],background:["off","aurora"]};
+const LOOKS={theme:THEME_OPTIONS.map(option=>option[0]),layout:["column","wide"],menu:["tabs","side"],background:["off","aurora"]};
 const lookHolder=kind=>kind=="theme"?document.documentElement:document.body;
 function lookNow(kind){return lookHolder(kind).dataset[kind]}
 function applyLook(kind,value,persist=true){
