@@ -148,11 +148,10 @@ const customTool=({id,name,logs})=>({id,name,custom:true,logs:uniqueText(logs||[
 const isSuggested=(log,category)=>BROAD.includes(category)||!KNOWN.includes(category)||log.for.includes(category);
 /* Whether to say that LogLens suggests a log: until someone requests it. A log of a tool that someone added is theirs. */
 const stillSuggested=(tool,log,category)=>!tool.custom&&!log.requests?.length&&isSuggested(log,category);
-/* Who asked for a log, and when. Every request was made by a person. Older ones don't say by whom, but the audit trail
-   may have it: `entries` are its entries. */
-function requestedBy(request,entries=[]){
+/* When someone asked for a log. Older requests don't say, but the audit trail may have it: `entries` are its entries. */
+function requestedAt(request,entries=[]){
  const entry=entries.find(({area,action,id})=>area=="log_requests"&&action=="added"&&id==request.id);
- return{who:request.origin?.name||[entry?.by,entry?.computer].filter(Boolean).join(" on "),at:request.origin?.at||entry?.at||null}
+ return request.origin?.at||entry?.at||null
 }
 /* The tools to choose from, as those listed first and the rest. `custom` ones follow the built-in ones. */
 function guideTools(custom=[],firstIds=FIRST_TOOLS){
@@ -199,6 +198,6 @@ function suggestedTargets(who,fields,iocs=[]){
  return who=="hosts"?from(["host","asset"],""):who=="network"?from(["src","dst","host"],"ip"):from(["comp_user","victim","host_user","subject"],"user")
 }
 const REQUEST_STATES=[["todo","To request"],["requested","Requested"],["received","Received"]];
-const exported={GUIDE_TOOLS:TOOLS,GUIDE_WHO:WHO,REQUEST_STATES,guideTools,guideSections,isSuggested,stillSuggested,requestedBy,addDays,suggestedDates,suggestedTargets,guideLines:text=>uniqueText(String(text??"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean))};
+const exported={GUIDE_TOOLS:TOOLS,GUIDE_WHO:WHO,REQUEST_STATES,guideTools,guideSections,isSuggested,stillSuggested,requestedAt,addDays,suggestedDates,suggestedTargets,guideLines:text=>uniqueText(String(text??"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean))};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);

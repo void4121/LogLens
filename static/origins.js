@@ -1,6 +1,6 @@
 "use strict";
 /* Where something in a case was added from: a finding, Trace back, a log event, the graph, a note and so on.
-   What someone typed has an origin too, with who it was.
+   What someone typed has an origin too, "person". It doesn't say who, because LogLens has no accounts.
    Each entry keeps its own `origin`. Lines of the text boxes on Overview have no entry of their own, so theirs are in
    `C.line_origins`, found by the text of the line. The mark that shows an origin opens the place it names. */
 (root=>{
@@ -60,27 +60,27 @@ function markTyped(list,field,before,after,origin){
  const fresh=[...now].filter(text=>text&&!old.has(text)&&!lineOrigin(kept,field,text));
  return[...kept,...fresh.map(text=>({field,text,origin}))]
 }
-/* Who wrote a line, from the audit trail. `entries` are its entries, the newest first. */
+/* When someone wrote a line, from the audit trail. `entries` are its entries, the newest first. */
 function writtenBy(entries,field,text){
  const lines=value=>String(value||"").split(/\r?\n/).map(trimmed),says=value=>trimmed(value)===text||lines(value).includes(text);
  const entry=entries.find(entry=>entry.field===(field==="case_title"?"title":field)&&["details","writeup","case"].includes(entry.area)&&says(entry.after)&&!says(entry.before));
- if(entry)return{from:"person",name:personName(entry),at:entry.at};
+ if(entry)return{from:"person",at:entry.at};
  const created=["case_title","status","owner","reference","severity","notes","date"].includes(field)&&entries.find(({area,action})=>area==="case"&&action==="created");
- return created?{from:"created",name:personName(created),at:created.at}:null
+ return created?{from:"created",at:created.at}:null
 }
-/* Who added an entry by hand, from the audit trail. */
+/* When someone added an entry by hand, from the audit trail. */
 function addedBy(entries,area,id){
  const entry=id&&entries.find(entry=>entry.area===area&&entry.action==="added"&&entry.id===id);
- return entry?{from:"person",name:personName(entry),at:entry.at}:null
+ return entry?{from:"person",at:entry.at}:null
 }
-/* An account and a computer, as the audit trail shows them. */
-const personName=entry=>[entry?.by,entry?.computer].filter(Boolean).join(" on ");
+/* Test builds kept the account and the computer of whoever typed something. They are not shown. */
+const noNames=origin=>["person","created"].includes(origin.from)?{from:origin.from,at:origin.at}:origin;
 /* The marks of one text box: which lines came from where. Lines from the same place are listed together. */
 function lineGroups(list,field,lines){
  const groups=new Map();
  lines.forEach((line,index)=>{
   const origin=lineOrigin(list,field,line);if(!origin)return;
-  const {at,...place}=origin,key=JSON.stringify(place);
+  const {at,...place}=noNames(origin),key=JSON.stringify(place);
   if(groups.has(key))groups.get(key).lines.push(index+1);else groups.set(key,{origin,lines:[index+1]})
  });
  return[...groups.values()]
@@ -108,32 +108,32 @@ function originHref(origin,caseId){
  if(origin.from==="graph"&&origin.value)return at("graph",{focus:`${origin.kind}:${origin.value}`});
  return""
 }
-const tested={timelineOrigins,entityOrigin,iocOrigin,lineOrigin,markLines,followLines,lineGroups,withGuesses,markTyped,writtenBy,addedBy,personName,lineNumbers,originHref};
+const tested={timelineOrigins,entityOrigin,iocOrigin,lineOrigin,markLines,followLines,lineGroups,withGuesses,markTyped,writtenBy,addedBy,lineNumbers,originHref};
 if(inNode){module.exports=tested;return}
 
 /* ---------- the page ---------- */
-/* The audit trail of the open case. It says who made older entries, and which account this is. */
-let audit={caseId:"",entries:[]},me="";
+/* The audit trail of the open case. It says which older entries someone typed, and when. */
+let audit={caseId:"",entries:[]};
 const auditEntries=()=>audit.caseId===C?.id?audit.entries:[];
 async function loadCaseAudit(){
  const caseId=C.id;if(audit.caseId===caseId)return;
  audit={caseId,entries:[]};
  try{
   const response=await api(`/cases/${encodeURIComponent(caseId)}/audit`);if(!response.ok)throw Error();
-  const {entries,here}=await response.json();me=personName(here);if(audit.caseId!==caseId)return;
+  const {entries}=await response.json();if(audit.caseId!==caseId)return;
   audit={caseId,entries,loaded:true};if(C?.id!==caseId)return;
   drawLineMarks();drawEntryMarks();drawRequested()
  }catch(error){if(audit.caseId===caseId)audit.caseId=""} // marks are shown without what only the audit trail knows
 }
-const typedOrigin=()=>newOrigin("person",me?{name:me}:{});
+const typedOrigin=()=>newOrigin("person");
 /* "Not recorded", once it is certain that nothing else is known. */
 const unknownOrigin=()=>audit.caseId===C.id&&audit.loaded?{from:"unknown"}:null;
-/* Every entry has a mark on Report: where it was added from, or else who added it. */
+/* Every entry has a mark on Report: where it was added from, or else that someone typed it. */
 function entryOrigins(area,item){
  const known=(area==="timeline"?timelineOrigins(item,C.notes_log):[area==="iocs"?iocOrigin(item,C.entities):item.origin]).filter(Boolean);if(known.length)return known;
  const category=CATS[C.category||"phishing"]||CATS.other;
  if(area==="tasks"&&(category.checklist||[]).some(({text})=>text===item.text))return[{from:"playbook",name:category.label||""}];
- if(area==="evidence"&&item.by)return[{from:"person",name:item.by,at:item.added}];
+ if(area==="evidence"&&item.by)return[{from:"person",at:item.added}];
  const id=area==="tasks"?item.text:area==="iocs"?item.id||`ioc:${item.kind}|${trimmed(item.value).toLowerCase()}`:item.id;
  return[addedBy(auditEntries(),area,id)||unknownOrigin()]
 }
@@ -145,15 +145,15 @@ function originMark(origin,prefix=""){
  if(!origin||!NAMES[origin.from])return"";
  if(origin.from==="unknown")return`<span class="origin-mark unknown" title="LogLens didn't keep track of this when it was added">${prefix?`<span>${esc(prefix)}</span>`:""}Source not recorded</span>`;
  if(["person","created"].includes(origin.from)){
-  const account=(origin.name||"").split(" on ")[0],how=origin.from==="person"?"Entered by":"Entered when the case was created by";
-  return`<span class="origin-mark" title="${esc(`${how} ${origin.name||"an investigator"}${origin.at?`, ${fmtInDisplayZone(origin.at)}`:""}`)}">${prefix?`<span>${esc(prefix)}</span>`:""}<b>${NAMES[origin.from]}</b>${account?`<span class="origin-name">${esc(account)}</span>`:""}</span>`
+  const how=origin.from==="person"?"Entered by an investigator":"Filled in when the case was created";
+  return`<span class="origin-mark" data-from="${origin.from}" title="${esc(`${how}${origin.at?`, ${fmtInDisplayZone(origin.at)}`:""}`)}">${prefix?`<span>${esc(prefix)}</span>`:""}<b>${NAMES[origin.from]}</b></span>`
  }
  const name=NAMES[origin.from],href=originHref(origin,CID),note=origin.from==="note"&&origin.target&&C.notes_log?.some(({id})=>id===origin.target);
  const added=origin.at?`Added from ${name} on ${fmtInDisplayZone(origin.at)}`:`From ${name}`,detail=origin.name?`: ${origin.name}`:"";
  const inside=`${prefix?`<span>${esc(prefix)}</span>`:""}<b>${esc(name)}</b>${origin.name?`<span class="origin-name">${esc(origin.name)}</span>`:""}`;
- if(href)return`<a class="origin-mark" href="${esc(href)}" title="${esc(`${added}${detail}. Click to open it.`)}">${inside}</a>`;
- if(note)return`<button type="button" class="origin-mark" data-origin-note="${esc(origin.target)}" title="${esc(`${added}. Click to open the note.`)}">${inside}</button>`;
- return`<span class="origin-mark" title="${esc(added+detail)}">${inside}</span>`
+ if(href)return`<a class="origin-mark" data-from="${origin.from}" href="${esc(href)}" title="${esc(`${added}${detail}. Click to open it.`)}">${inside}</a>`;
+ if(note)return`<button type="button" class="origin-mark" data-from="note" data-origin-note="${esc(origin.target)}" title="${esc(`${added}. Click to open the note.`)}">${inside}</button>`;
+ return`<span class="origin-mark" data-from="${origin.from}" title="${esc(added+detail)}">${inside}</span>`
 }
 const originMarks=origins=>{const marks=origins.map(origin=>originMark(origin)).join("");return marks?`<div class="origin-marks">${marks}</div>`:""};
 /* The marks of a field on Overview and Report: under the text box, or under each bullet of an assisted write-up. */
@@ -175,8 +175,8 @@ function drawLineMarks(field=""){
  const guess=lineGuesser(),known=(name,lines)=>withGuesses(C.line_origins,name,lines,text=>guess(name)(text)||unknownOrigin());
  root.document.querySelectorAll("#p-overview [data-line-sources]").forEach(box=>{
   const name=box.dataset.lineSources;if(field&&name!==field)return;
-  const lines=fieldLines(name),places=new Set(lineGroups(known(name,lines),name,lines).filter(({origin})=>origin.from!=="unknown").map(({origin})=>NAMES[origin.from]).filter(Boolean));
-  box.innerHTML=[...places].map(place=>`<span class="origin-mark" title="Some of this came from ${esc(place)}. Open the section to see which lines."><b>${esc(place)}</b></span>`).join("")
+  const lines=fieldLines(name),places=new Set(lineGroups(known(name,lines),name,lines).filter(({origin})=>origin.from!=="unknown").map(({origin})=>origin.from).filter(from=>NAMES[from]));
+  box.innerHTML=[...places].map(from=>`<span class="origin-mark" data-from="${from}" title="Open the section to see which lines are from here."><b>${NAMES[from]}</b></span>`).join("")
  });
  root.document.querySelectorAll(":is(#p-overview,#p-report) [data-line-marks]").forEach(box=>{
   const name=box.dataset.lineMarks,index=box.dataset.lineIndex;if(field&&name!==field)return;
@@ -198,7 +198,7 @@ function editLines(field,change){
 function editChoice(field,change){change();markAdded(field,fieldLines(field),typedOrigin());drawLineMarks(field)}
 root.document.addEventListener("click",event=>{
  const mark=event.target.closest?.("[data-origin-note]");if(!mark)return;
- openCaseNotes();const note=root.document.querySelector(`#notes-content [data-note-id="${CSS.escape(mark.dataset.originNote)}"]`);
+ openCaseNotes(mark.dataset.originNote);const note=root.document.querySelector(`#notes-content [data-note-id="${CSS.escape(mark.dataset.originNote)}"]`);
  if(note)showPlace(note.parentElement)
 });
 /* Brings a place into view and highlights it for a moment. */

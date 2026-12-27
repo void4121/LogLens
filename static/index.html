@@ -220,7 +220,7 @@ dialog#handoff::backdrop,dialog#facet-picker::backdrop,dialog#case-transfer-dial
 :is(input[type=password],input[type=email],input[type=search],input[type=url],input[type=tel]){width:100%;min-height:40px;background:color-mix(in srgb,var(--pan2) 76%,var(--bg));color:var(--tx);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:9px 11px;font:inherit}
 :focus-visible{outline-offset:3px}
 dialog#match-columns-dialog{width:min(620px,96vw);max-height:92vh;overflow:auto;background:var(--pan);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);padding:20px;box-shadow:var(--shadow-md)}dialog#match-columns-dialog::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}dialog#match-columns-dialog select{width:100%}
-dialog#case-notes-dialog{width:min(760px,96vw);max-height:88vh;overflow:auto;background:var(--pan);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);padding:20px;box-shadow:var(--shadow-md)}
+dialog#case-notes-dialog{width:min(1080px,96vw);max-height:92vh;overflow:auto;background:var(--pan);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);padding:20px;box-shadow:var(--shadow-md)}
 dialog#case-notes-dialog::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}
 .evidence-warning{color:var(--bad);font-weight:600;font-family:inherit;margin-top:4px}
 dialog#evidence-preview-dialog{width:min(1100px,96vw);max-height:94vh;overflow:auto;background:var(--pan);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);padding:18px;box-shadow:var(--shadow-md)}
@@ -236,8 +236,9 @@ dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 #p-iocs{max-width:1540px;width:100%;margin:0 auto}
 .origin-marks{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0}.origin-marks:empty{display:none}.origin-mark.unknown{border-style:dashed;background:none}.response-phase-sources{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}details[open]>summary .response-phase-sources{display:none}
 .report-sources{max-height:340px;margin:0 0 12px;padding:0;overflow:auto;list-style:none;border:1px solid var(--line-soft);border-radius:var(--radius-sm)}.report-sources li{padding:8px 11px;overflow-wrap:anywhere}.report-sources li+li{border-top:1px solid var(--line-soft)}
-.origin-mark{display:inline-flex;align-items:center;gap:6px;max-width:min(420px,100%);padding:2px 9px;border:1px solid var(--line);border-radius:999px;background:var(--pan2);color:var(--mut);font-size:13px;font-weight:400;line-height:1.5;text-align:left;white-space:nowrap}
-a.origin-mark b,button.origin-mark b{color:var(--acc)}a.origin-mark:hover,button.origin-mark:hover{border-color:var(--acc)}.origin-name{overflow:hidden;text-overflow:ellipsis}
+.origin-mark{display:inline-flex;align-items:center;gap:6px;max-width:min(420px,100%);padding:2px 9px;border:1px solid color-mix(in srgb,var(--from) 55%,var(--pan));border-radius:999px;background:color-mix(in srgb,var(--from) 15%,var(--pan));color:color-mix(in srgb,var(--from) 15%,var(--tx));font-size:13px;font-weight:400;line-height:1.5;text-align:left;white-space:nowrap;--from:#7c8799}
+.origin-mark[data-from="person"]{--from:#e0ae00}.origin-mark[data-from="playbook"]{--from:#8b5cf6}.origin-mark[data-from="ai"]{--from:#e0479e}.origin-mark[data-from="details"]{--from:#0d9488}.origin-mark[data-from="finding"]{--from:#e5484d}.origin-mark[data-from="trace"]{--from:#f07318}.origin-mark[data-from="logs"]{--from:#2b7de9}.origin-mark[data-from="graph"]{--from:#06a3c9}.origin-mark[data-from="note"]{--from:#3a9d4b}
+.origin-mark b{color:color-mix(in srgb,var(--from) 45%,var(--tx))}a.origin-mark b,button.origin-mark b{text-decoration:underline;text-underline-offset:3px}a.origin-mark:hover,button.origin-mark:hover{border-color:var(--from)}.origin-name{overflow:hidden;text-overflow:ellipsis}
 .timeline-item.picked .timeline-card-body{border-color:#e39319;box-shadow:0 0 0 2px #e39319;background:color-mix(in srgb,#e39319 9%,var(--pan))}.origin-found{animation:origin-found 2.5s ease-out}@keyframes origin-found{0%,40%{outline:2px solid var(--acc);outline-offset:4px}100%{outline:2px solid transparent;outline-offset:4px}}
 #p-findings{max-width:none}.findings-page{max-width:1080px;margin:0 auto}
 #p-audit{max-width:none}.audit-page{max-width:1080px;margin:0 auto}.audit-heading,.audit-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px}.audit-heading h2{flex:1;margin:0;font-size:26px;letter-spacing:-.02em}.audit-tools label{display:flex;align-items:center;gap:8px;color:var(--mut)}.audit-tools select{width:auto;margin:0}.audit-tools input{flex:1 1 220px;width:auto;margin:0}#audit-more{display:block;margin:16px auto}#audit-more[hidden]{display:none}
@@ -499,16 +500,17 @@ dialog:is(#guide-dialog,#ai-import,#rule-dialog){width:min(1120px,96vw);height:9
 #v-play.knowledge-base-view .knowledge-page-editor-heading h2{margin:0}
 #v-play.knowledge-base-view .knowledge-editor-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
 #v-play.knowledge-base-view .knowledge-editor-actions .sub{font-size:13px}
-#v-play.knowledge-base-view .knowledge-format-toolbar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:8px 0 0;padding:7px;border:1px solid color-mix(in srgb,var(--tx) 16%,transparent);border-radius:8px 8px 0 0;background:color-mix(in srgb,var(--pan) 54%,transparent)}
-#v-play.knowledge-base-view .knowledge-format-toolbar button{min-width:32px;height:30px;padding:4px 8px}
-#v-play.knowledge-base-view .knowledge-format-toolbar select{width:auto;min-width:125px;margin:0}
-#v-play.knowledge-base-view .knowledge-content-editor{min-height:calc(100vh - 410px);padding:14px;border:1px solid color-mix(in srgb,var(--tx) 16%,transparent);border-radius:0 0 8px 8px;background:color-mix(in srgb,var(--pan) 38%,transparent);color:var(--tx);font-size:15px;line-height:1.6;overflow-wrap:anywhere;outline:none}
-#v-play.knowledge-base-view .knowledge-content-editor:focus{border-color:var(--acc);box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 32%,transparent)}
-#v-play.knowledge-base-view .knowledge-content-editor>*:first-child{margin-top:0}
-#v-play.knowledge-base-view .knowledge-content-editor>*:last-child{margin-bottom:0}
-#v-play.knowledge-base-view .knowledge-content-editor ul,#v-play.knowledge-base-view .knowledge-content-editor ol{padding-left:24px}
-#v-play.knowledge-base-view .knowledge-content-editor h2{font-size:1.5em}
-#v-play.knowledge-base-view .knowledge-content-editor h3{font-size:1.25em}
+.text-tools{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:8px 0 0;padding:7px;border:1px solid color-mix(in srgb,var(--tx) 16%,transparent);border-radius:8px 8px 0 0;background:color-mix(in srgb,var(--pan) 54%,transparent)}
+.text-tools button{min-width:32px;height:30px;padding:4px 8px}
+.text-tools select{width:auto;min-width:125px;margin:0}
+#v-play.knowledge-base-view .text-editor{min-height:calc(100vh - 410px)}
+.text-editor{padding:14px;border:1px solid color-mix(in srgb,var(--tx) 16%,transparent);border-radius:0 0 8px 8px;background:color-mix(in srgb,var(--pan) 38%,transparent);color:var(--tx);font-size:15px;line-height:1.6;overflow-wrap:anywhere;outline:none}
+.text-editor:focus{border-color:var(--acc);box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 32%,transparent)}
+.text-editor>*:first-child{margin-top:0}
+.text-editor>*:last-child{margin-bottom:0}
+.text-editor ul,.text-editor ol{padding-left:24px}
+.text-editor h2{font-size:1.5em}
+.text-editor h3{font-size:1.25em}
 dialog#log-repositories-dialog{width:min(680px,96vw);max-height:92vh;overflow:auto;padding:22px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--pan);color:var(--tx);box-shadow:var(--shadow-md)}
 dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}
 .log-repository-dialog{display:grid;gap:10px}.log-repository-dialog>.f{margin:0}.log-repository-dialog input,.log-repository-dialog select,.log-repository-dialog textarea{width:100%;margin:0}.log-repository-dialog [hidden]{display:none!important}.log-repository-details{margin:0;padding:10px 12px;border:1px solid var(--line-soft);border-radius:8px;background:color-mix(in srgb,var(--pan2) 65%,transparent);font-size:13px;white-space:pre-wrap}.log-repository-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:3px;padding-top:12px;border-top:1px solid var(--line-soft)}.log-repository-actions button:last-child{margin-left:auto;border-color:color-mix(in srgb,#ff737b 55%,var(--line));color:#ff8a91}.log-repository-actions button:last-child:hover{border-color:#ff737b;background:color-mix(in srgb,#ff737b 12%,var(--pan))}.log-repository-help{margin:0;font-size:13px}
@@ -545,15 +547,26 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 .tab-icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav.tabs :is(a,button){display:flex;align-items:center;gap:7px;padding:9px 11px 10px;font-size:14px;font-weight:600;white-space:nowrap}
 nav.tabs button{border:1px solid transparent;border-bottom:0;border-radius:9px 9px 0 0;background:transparent;color:var(--mut)}nav.tabs :is(a,button):hover{color:var(--tx)}
-nav.tabs [data-tab="audit"]{margin-left:auto}#case-menu-open{display:none}
+#case-menu-open{display:none}
 @media(max-width:1240px){body:not([data-menu="side"]) nav.tabs :is(a,button){padding-left:7px;padding-right:7px;gap:5px;font-size:13px}}
 body[data-menu="side"]:has(#v-case:not(.hide)) #case-menu-open{display:flex;align-items:center;gap:8px;flex:none;font-weight:600;color:var(--tx)}
 body[data-menu="side"] nav.tabs{position:fixed;inset:0 auto 0 0;z-index:90;flex-direction:column;gap:3px;width:230px;padding:14px 10px;border:0;border-right:1px solid var(--line);overflow:hidden auto;visibility:hidden;transform:translateX(-100%);transition:transform .16s,visibility .16s}
 body[data-menu="side"] nav.tabs.open{visibility:visible;transform:none;box-shadow:0 0 0 100vmax #0007}
 body[data-menu="side"] nav.tabs :is(a,button){gap:11px;padding:10px 12px;border:0;border-radius:8px;text-align:left}body[data-menu="side"] nav.tabs :is(a,button):hover{background:var(--pan2)}body[data-menu="side"] nav.tabs a.on{background:var(--pan2);box-shadow:inset 3px 0 0 var(--acc)}
-body[data-menu="side"] nav.tabs [data-tab="audit"]{margin:auto 0 0}
 #v-case:has(>nav.tabs.open){z-index:80}
 @media(prefers-reduced-motion:reduce){body[data-menu="side"] nav.tabs{transition:none}}
+.tab-tools{display:flex;gap:3px;margin-left:auto}body[data-menu="side"] .tab-tools{margin:auto 0 0}nav.tabs .tab-tools button{padding:9px 10px 10px}
+/* Investigator notes: the notes along a line, and the one that is open. */
+.notes-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:22px;height:min(640px,72vh);margin-top:14px}.notes-side{display:flex;flex-direction:column;min-height:0;padding-right:16px;border-right:1px solid var(--line)}
+.notes-find{display:grid;gap:8px}.notes-find input{margin:0}
+#notes-list{flex:1;min-height:0;margin:12px 0 0;padding:0;overflow:auto;list-style:none}.notes-day{padding:10px 0 4px 26px;color:var(--mut);font-size:12px;font-weight:700}
+.notes-item{position:relative;padding-left:22px}.notes-item::before{content:"";position:absolute;left:7px;top:0;bottom:0;width:1px;background:var(--line)}.notes-item::after{content:"";position:absolute;left:3px;top:14px;width:9px;height:9px;box-sizing:border-box;border:2px solid var(--acc);border-radius:50%;background:var(--pan)}
+.notes-item+.notes-day{position:relative}.notes-item+.notes-day::before{content:"";position:absolute;left:7px;top:0;bottom:0;width:1px;background:var(--line)}.notes-item:has([aria-current="true"])::after{background:var(--acc)}
+.notes-item button{display:flex;gap:9px;width:100%;padding:8px 9px;border:1px solid transparent;background:transparent;color:var(--tx);text-align:left}.notes-item button:hover{background:var(--pan2)}.notes-item [aria-current="true"]{border-color:var(--acc);background:var(--pan2)}
+.notes-item time{flex:none;color:var(--mut);font-variant-numeric:tabular-nums}.notes-item span{min-width:0}.notes-item b{display:-webkit-box;overflow:hidden;font-weight:500;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#notes-editor{display:flex;flex-direction:column;min-height:0}#notes-editor .text-editor{flex:1;min-height:120px;overflow:auto}#notes-editor>p{margin:10px 0 0}.notes-heading{display:flex;align-items:center;gap:10px;min-height:36px}.notes-heading h2{margin:0;font-size:16px}.notes-actions{display:flex;gap:7px;margin-left:auto}
+.text-tools [aria-pressed="true"]{border-color:var(--acc);color:var(--acc)}.text-editor blockquote{margin:8px 0;padding:2px 12px;border-left:3px solid var(--acc);color:var(--mut)}.text-editor.empty{position:relative}.text-editor.empty::before{content:attr(data-placeholder);position:absolute;color:var(--mut);pointer-events:none}
+@media(max-width:720px){.notes-layout{grid-template-columns:minmax(0,1fr);height:auto}.notes-side{padding:0;border:0}#notes-list{max-height:180px}}
 /* Report: an index beside the sections, and the preview when it is turned on. */
 .report-tools{display:flex;gap:8px;flex-wrap:wrap}.report-tools button{display:flex;align-items:center;gap:7px}.report-tools button[aria-pressed="true"]{border-color:var(--acc);color:var(--acc)}
 .report-layout{grid-template-columns:200px minmax(0,1fr)}.report-layout.with-preview{grid-template-columns:44px minmax(0,1fr) minmax(0,1fr)}.report-layout:not(.with-preview) .report-preview-panel{display:none}
@@ -669,7 +682,7 @@ An event needs to match only one line.">?</button></p></section>
 <dialog id="ai-import" aria-labelledby="ai-import-title"><div class="guide-heading"><div><h1 id="ai-import-title">AI import</h1><p class="sub" id="ai-import-intro"></p></div><button type="button" id="ai-import-close">Close</button></div><div id="ai-import-content"></div><div id="ai-import-actions"></div></dialog>
 <dialog id="rule-dialog" aria-labelledby="rule-dialog-title"><div class="guide-heading"><div><h1 id="rule-dialog-title">Write a rule</h1></div><button type="button" id="rule-dialog-close">Close</button></div><div id="rule-dialog-content"></div></dialog>
 <dialog id="case-notes-dialog" aria-labelledby="case-notes-title">
- <div style="display:flex;align-items:center;gap:8px"><h1 id="case-notes-title" style="margin-right:auto">Investigator notes</h1><button type="button" id="case-notes-close">Close</button></div>
+ <div style="display:flex;align-items:center;gap:8px"><h1 id="case-notes-title" style="margin-right:auto">Investigator notes<button type="button" class="help" aria-label="About investigator notes" data-help="This is your working journal. It is not in the report. Use “Add to timeline” for anything the customer should see.">?</button></h1><button type="button" id="case-notes-close">Close</button></div>
  <div id="notes-content"></div>
 </dialog>
 <dialog id="merge-dialog" aria-labelledby="merge-title">
@@ -763,6 +776,8 @@ An event needs to match only one line.">?</button></p></section>
 <script src="/findings.js"></script>
 <script src="/rules-page.js"></script>
 <script src="/audit.js"></script>
+<script src="/text-editor.js"></script>
+<script src="/notes.js"></script>
 <script src="/spread.js"></script>
 <script src="/ai-import.js"></script>
 <script src="/tour-sample.js"></script>
@@ -925,7 +940,7 @@ let IOC_LOOKUPS={},IOC_LOOKUP_STATUS={},IOC_LOOKUP_ERRORS={},iocBulkEnrichmentCo
 const col=t=>colors[t]||(colors[t]=PAL[Object.keys(colors).length%PAL.length]);
 const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","checkpoint-harmony","cloudtrail","crowdstrike","defender","duo","entra-id","proofpoint","unknown"];
 TYPES.forEach(t=>$("ltype").add(new Option("Log type: "+t,t)));
-const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["logs","Logs"],["findings","Findings"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"],["audit","Audit"]];
+const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["logs","Logs"],["findings","Findings"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"]];
 /* One drawing for each tab, and for the notes beside them. */
 const TAB_ICONS={
  overview:'<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
@@ -1026,7 +1041,7 @@ function updateHeaderNavigation(hash){
  $("nav-ioc").setAttribute("aria-current",current=="#/ioc-registry"?"page":"false");
 }
 let shownHash=location.hash||"#/";
-async function route(){const hash=location.hash||"#/";$("guide-dialog").close();$("ai-import").close();$("rule-dialog").close();updateHeaderNavigation(hash);rememberRepoLogState();
+async function route(){const hash=location.hash||"#/";$("guide-dialog").close();$("case-notes-dialog").close();$("ai-import").close();$("rule-dialog").close();updateHeaderNavigation(hash);rememberRepoLogState();
  try{await flush()}catch(error){
   // Without a way out, a case that can't be saved, such as a deleted one, would trap the analyst here.
   if(!confirm(`Your latest changes to "${C.title||"this case"}" could not be saved: ${error.message}\n\nLeave without them? Choose Cancel to stay here and copy anything you need.`)){
@@ -1046,12 +1061,12 @@ async function route(){const hash=location.hash||"#/";$("guide-dialog").close();
  pendingTimelineEventId=hashParams.get("event")||null;
  if(m[1]!==CID){const r=await api("/cases/"+m[1]);if(!r.ok){location.hash="#/";return}adoptCase(await r.json(),revisionOf(r));CID=m[1];S=newS();D=null;logLoadSignature="";logRepos=[];logReposCaseId="";activeLogRepoId="default";colors={};useCaseLookups();selectedEventIndex=-1;timelineQuery="";timelineSourceFilter="all";iocSearch="";iocKindFilter="all";logExclusionsOpen=false;logSidebarOpen=false;$("upmsg").innerHTML="";
   ["q","include-patterns","exclude-patterns","from","to"].forEach(id=>$(id).value="");}
- const legacyNotes=m[2]=="notes";TAB=TABS.some(t=>t[0]==m[2])?m[2]:"overview";
+ TAB=TABS.some(t=>t[0]==m[2])?m[2]:"overview";
  if(TAB=="graph"){const view=hashParams.get("view"),focus=hashParams.get("focus");if(GRAPH_VIEW_LABELS[view])gView=view;else if(view=="matrix")gView="network"; /* a view that older cases can name */else if(focus){gView="focus";gFocusId=focus}}
  timelinePicked=TAB=="timeline"&&hashParams.get("entry")||"";
  if(timelinePicked){timelineQuery="";timelineSourceFilter="all"} // a filter could hide it
  if(["logs","graph","timeline"].includes(TAB))await ensureLogRepositories(CID,hashParams.get("repo"));
- showCase();syncLogPanelResizeHandles();if(legacyNotes)openCaseNotes();if(timelinePicked)showPickedEntry()}
+ showCase();syncLogPanelResizeHandles();if(m[2]=="notes")openCaseNotes();if(m[2]=="audit")openAudit(); /* both were tabs once */if(timelinePicked)showPickedEntry()}
 function showPickedEntry(){const card=document.querySelector("#timeline-list .picked");if(card)showPlace(card);else toast("This event is no longer on the timeline.")}
 function defaultLogTimeWindow(){return{from:null,to:null,timeRange:"all"}}
 function newS(){return{types:new Set(),sources:new Set(),actors:new Set(),ip:new Set(),event:new Set(),fieldFilters:{},hiddenValues:[],pinnedOnly:false,fieldSearch:{},includePatterns:"",excludePatterns:"",filterMode:"assisted",filterLogic:"all",filterRules:[],findActor:"",findIp:"",findEvent:"",...defaultLogTimeWindow(),desc:false,limit:200,offset:0,expandedFacets:new Set()}}
@@ -1143,10 +1158,10 @@ document.addEventListener("click",event=>{if($("tabs").classList.contains("open"
 document.addEventListener("keydown",event=>{if(event.key=="Escape"&&$("tabs").classList.contains("open")){openCaseMenu(false);$("case-menu-open").focus()}});
 function showCase(){C.iocs=C.iocs||[];C.entities=C.entities||[];C.iocs.forEach(ioc=>{if(!Array.isArray(ioc.source_entities))ioc.source_entities=[]});$("panes").classList.remove("report-scroll-layout");$("p-report").classList.remove("report-full-mode");$("v-cases").classList.add("hide");$("v-play").classList.add("hide");$("v-config").classList.add("hide");$("v-case").classList.remove("hide");if(TAB!="logs"){closeDetail();logExclusionsOpen=false;logSidebarOpen=false}syncLogExclusionDrawer();["ctitle","saved"].forEach(i=>$(i).classList.remove("hide"));
  $("ctitle").value=C.title;drawCaseBadges();
- $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" data-tab="${k}" class="${k==TAB?"on":""}" ${k==TAB?'aria-current="page"':""}>${tabIcon(k)}${l}</a>`).join("")+`<button type="button" id="case-notes-open" title="Open investigator notes">${tabIcon("notes")}Notes</button>`;
+ $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" data-tab="${k}" class="${k==TAB?"on":""}" ${k==TAB?'aria-current="page"':""}>${tabIcon(k)}${l}</a>`).join("")+`<div class="tab-tools"><button type="button" id="case-notes-open" title="Notes" aria-label="Notes">${tabIcon("notes")}</button><button type="button" id="case-audit-open" title="Audit" aria-label="Audit">${tabIcon("audit")}</button></div>`;
  $("case-menu-open").innerHTML=tabIcon("menu")+TABS.find(tab=>tab[0]==TAB)[1];$("case-menu-open").setAttribute("aria-label",`Case menu, now on ${TABS.find(tab=>tab[0]==TAB)[1]}`);
  openCaseMenu(false);
- $("case-notes-open").onclick=()=>{openCaseMenu(false);openCaseNotes()};
+ $("case-notes-open").onclick=()=>{openCaseMenu(false);openCaseNotes()};$("case-audit-open").onclick=()=>{openCaseMenu(false);openAudit()};
  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id=="p-"+TAB));
  if(TAB=="logs"&&window._pq){$("q").value=window._pq;window._pq=null}
  ({overview:rOverview,report:rReport,tasks:rTasks,timeline:rTimeline,logs:load,findings:rFindings,iocs:rIocs,graph:rGraph,evidence:rEvidence,audit:rAudit})[TAB]()}
@@ -1191,7 +1206,7 @@ function chooseConflicts(conflicts){
 }
 /* Draws the open tab again without losing half-typed text that is not part of the case yet. */
 function redrawCase(){
- const panes=()=>[...document.querySelectorAll("#panes input[id],#panes textarea[id],#notes-content textarea[id]")].filter(field=>!["checkbox","radio","file"].includes(field.type));
+ const panes=()=>[...document.querySelectorAll("#panes input[id],#panes textarea[id]")].filter(field=>!["checkbox","radio","file"].includes(field.type));
  const drafts=panes().filter(field=>field.value).map(field=>[field.id,field.value]);
  const active=document.activeElement,focus=active?.id?{id:active.id,start:active.selectionStart,end:active.selectionEnd}:null;
  if(!["logs","graph"].includes(TAB))showCase();else{$("ctitle").value=C.title;drawCaseBadges()}
@@ -1733,11 +1748,11 @@ const openGuideDetails=new Set();
 /* Text for a tool that is not added or saved yet. Requests are saved as they are typed. */
 const guideDrafts=new Map(),guideDraftKey=field=>`${CID}:${field}`;
 const GUIDE_SUGGESTED=`<span class="guide-from" data-from="suggested" title="LogLens recommends this log for this incident type or for what is in the case">LogLens suggests</span>`;
-/* Shows who made older requests, once the audit trail is read. */
-function drawRequested(){document.querySelectorAll("#guide-content [data-requested-by]").forEach(element=>{const request=C?.log_guide?.requests.find(({id})=>id==element.dataset.requestedBy);if(request)element.outerHTML=requestedMarkup(request)})}
+/* Shows when older requests were made, once the audit trail is read. */
+function drawRequested(){document.querySelectorAll("#guide-content [data-requested-at]").forEach(element=>{const request=C?.log_guide?.requests.find(({id})=>id==element.dataset.requestedAt);if(request)element.outerHTML=requestedMarkup(request)})}
 function requestedMarkup(request){
- const {who,at}=requestedBy(request,auditEntries()),when=at?fmtInDisplayZone(at):"";
- return `<div class="guide-requested" data-requested-by="${esc(request.id)}"><span class="guide-from" data-from="person">Investigator requested</span>${who||at?`<span class="sub" title="${esc(when)}">${esc([who,when.slice(0,10)].filter(Boolean).join(" · "))}</span>`:""}</div>`
+ const at=requestedAt(request,auditEntries()),when=at?fmtInDisplayZone(at):"";
+ return `<div class="guide-requested" data-requested-at="${esc(request.id)}"><span class="guide-from" data-from="person">Investigator requested</span>${at?`<span class="sub" title="${esc(when)}">${esc(when.slice(0,10))}</span>`:""}</div>`
 }
 function guideRequestMarkup(request){
  const id=esc(request.id),field=(key,label,type)=>`<label>${label}<input type="${type}" autocomplete="off" id="guide-${id}-${key}" data-guide-field="${key}" value="${esc(request[key]||"")}"></label>`;
@@ -1988,17 +2003,6 @@ function rAiImportDone(state,pane,actions){
 }
 
 const author=()=>{if(C&&C.fields&&C.fields.owner)return C.fields.owner;try{return localStorage.getItem("ll-author")||""}catch(e){return""}};
-function noteToTl(i){const n=C.notes_log[i];C.timeline.push({id:uid(),ts:n.ts,title:"Note: "+n.text.slice(0,70),detail:n.text,source:"analyst note",ev:null,origin:newOrigin("note",{target:n.id})});dirty();toast("Added to timeline")}
-function openCaseNotes(){$("case-notes-dialog").showModal();rNotes()}
-$("case-notes-close").onclick=()=>$("case-notes-dialog").close();
-function rNotes(target=$("notes-content")){C.notes_log=C.notes_log||[];
- target.innerHTML=`<textarea id="ntxt" class="note-auto" data-min-height="70" placeholder="What did you just find or do? Ctrl+Enter to add"></textarea>
- <div style="margin:8px 0 16px"><button class="pri" id="nadd">Add note</button> <span class="sub">Not in the report.${help("This is your working journal. Use “To timeline” for anything the customer should see.","investigator notes")}</span></div>`+
- [...C.notes_log].sort((a,b)=>b.ts-a.ts).map(n=>{const i=C.notes_log.indexOf(n);return `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="sub">${fmtInDisplayZone(n.ts)}${n.by?" · "+esc(n.by):""} &nbsp; <a href="#" onclick="noteToTl(${i});return false">To timeline</a> <span class="x" onclick="C.notes_log.splice(${i},1);dirty();rNotes()">×</span></div><textarea class="note-auto" data-note-id="${esc(n.id||String(i))}" data-min-height="48" style="min-height:48px;margin-top:4px" oninput="C.notes_log[${i}].text=this.value;autoExpandNoteTextarea(this);dirty()">${esc(n.text)}</textarea></div>`}).join("");
- trackTextareaHeights(target);target.querySelectorAll(".note-auto").forEach(autoExpandNoteTextarea);
- const add=()=>{const t=target.querySelector("#ntxt").value.trim();if(!t)return;const by=author();C.notes_log.push({id:uid(),ts:Date.now(),by,text:t});dirty();rNotes(target)};
- target.querySelector("#nadd").onclick=add;target.querySelector("#ntxt").oninput=()=>autoExpandNoteTextarea(target.querySelector("#ntxt"));target.querySelector("#ntxt").onkeydown=e=>{if(e.key=="Enter"&&e.ctrlKey)add()}}
-
 /* ---------- evidence ---------- */
 const sz=n=>n>1e6?(n/1e6).toFixed(1)+" MB":n>1e3?(n/1e3).toFixed(1)+" KB":n+" B";
 function evidenceRow(e){const image=/\.(png|jpe?g|gif)$/i.test(e.name);
@@ -2370,7 +2374,7 @@ async function captureGraphForReport(){
  finally{button.disabled=false}
 }
 async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.links=C.links||[];
- $("p-graph").innerHTML=`<div id="gtoolbar"><label for="gview">View</label><select id="gview"><option value="network">Entity network</option><option value="focus">Focused neighborhood</option><option value="timeline">How it spread</option><option value="flow">Source to destination</option><option value="locations">IP locations</option></select><select id="gfocus" class="hide" aria-label="Focus entity"></select><span id="gspreadhelp" class="hide">${help("Trace back follows one value that you pick. This view covers the whole case: the likely way in, and every account with a finding or an IOC.\n\nAn arrow names the address or IOC that an account shares with an earlier one. That is a lead, not proof. Findings you dismissed or excluded don't count, and low ones only count once you keep them.","this view")}</span><button id="gfit" title="Fit the graph and its labels in the view">Fit graph</button><button id="gcapture" title="Save the current view as report evidence">Capture graph for report</button><span id="gmsg" class="sub"></span></div><div id="gwrap"><canvas id="gc"></canvas><div id="gleg"><div class="graph-legend-heading"><strong>Graph controls${help("Click or hover a node to see its connections. Drag a node to move it. Scroll to zoom. Double-click opens it in the logs.","the graph")}</strong><button type="button" id="gleg-toggle" aria-controls="gleg-content" aria-expanded="${!gLegendCollapsed}">${gLegendCollapsed?"Expand":"Collapse"}</button></div><div id="gleg-content"${gLegendCollapsed?' class="hide"':""}>`+["ip","user","entity","domain","url","hash","case"].map(k=>`<span><span class="sw" style="background:${KC[k]};display:inline-block"></span> ${k}</span>`).join("")+
+ $("p-graph").innerHTML=`<div id="gtoolbar"><label for="gview">View</label><select id="gview"><option value="network">Entity network</option><option value="focus">Focused neighborhood</option><option value="timeline">How it spread</option><option value="flow">Source to destination</option><option value="locations">IP locations</option></select><select id="gfocus" class="hide" aria-label="Focus entity"></select><button id="gfit" title="Fit the graph and its labels in the view">Fit graph</button><button id="gcapture" title="Save the current view as report evidence">Capture graph for report</button><span id="gmsg" class="sub"></span></div><div id="gwrap"><canvas id="gc"></canvas><div id="gleg"><div class="graph-legend-heading"><strong>Graph controls${help("Click or hover a node to see its connections. Drag a node to move it. Scroll to zoom. Double-click opens it in the logs.","the graph")}</strong><button type="button" id="gleg-toggle" aria-controls="gleg-content" aria-expanded="${!gLegendCollapsed}">${gLegendCollapsed?"Expand":"Collapse"}</button></div><div id="gleg-content"${gLegendCollapsed?' class="hide"':""}>`+["ip","user","entity","domain","url","hash","case"].map(k=>`<span><span class="sw" style="background:${KC[k]};display:inline-block"></span> ${k}</span>`).join("")+
  `<label style="margin-top:4px"><input type="checkbox" id="ggrp" ${gGroup?"checked":""}> Group similar IPs (same /24 or /48)</label><label><input type="checkbox" id="gall" ${gAll?"checked":""}> Show all users and IPs from logs</label><button id="gunpin">Unpin all nodes</button><span class="sub">Solid = IOC, hollow = seen in logs</span></div></div><div id="gside" class="hide"></div></div>`;
  $("gview").value=gView;$("gview").onchange=e=>{gView=e.target.value;rGraph()};$("gcapture").onclick=captureGraphForReport;$("gfit").onclick=()=>window._fitCurrentGraph?.();
  $("gleg-toggle").onclick=()=>{gLegendCollapsed=!gLegendCollapsed;$("gleg-content").classList.toggle("hide",gLegendCollapsed);$("gleg-toggle").setAttribute("aria-expanded",String(!gLegendCollapsed));$("gleg-toggle").textContent=gLegendCollapsed?"Expand":"Collapse"};
@@ -2389,7 +2393,7 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  C.edges.forEach(e=>{if(byId[e.a]&&byId[e.b])E.push({a:e.a,b:e.b,w:1,label:e.label,manual:true})});
  const focusNodes=N.filter(n=>n.kind!="net");if(!focusNodes.some(n=>n.id==gFocusId))gFocusId=(focusNodes.find(n=>n.ioc)||focusNodes[0])?.id||"";
  $("gfocus").innerHTML=focusNodes.map(n=>`<option value="${esc(n.id)}">${esc(n.kind+": "+n.value)}</option>`).join("");$("gfocus").value=gFocusId;$("gfocus").classList.toggle("hide",gView!="focus");
- $("gfit").classList.toggle("hide",gView!="network"&&gView!="focus");$("gspreadhelp").classList.toggle("hide",gView!="timeline");
+ $("gfit").classList.toggle("hide",gView!="network"&&gView!="focus");
  if(gView!="network"&&gView!="focus"){
   $("gleg").classList.add("hide");$("gside").classList.add("hide");let events=[],total=0;
   if(gView=="locations"){
@@ -2678,31 +2682,12 @@ function setupKnowledgeSidebarResize(){
   document.addEventListener("pointermove",move);document.addEventListener("pointerup",stop)
  }
 }
-function sanitizeKnowledgeHtml(value){
- const parsed=new DOMParser().parseFromString(`<body>${value}</body>`,"text/html");
- const allowed=new Set(["P","BR","B","STRONG","I","EM","U","UL","OL","LI","H2","H3","BLOCKQUOTE"]);
- const blocked=new Set(["SCRIPT","STYLE","IFRAME","OBJECT","SVG","MATH"]);
- const cleanNode=node=>{
-  if(node.nodeType==Node.TEXT_NODE)return esc(node.nodeValue||"");
-  if(node.nodeType!=Node.ELEMENT_NODE)return "";
-  if(blocked.has(node.tagName))return "";
-  const children=[...node.childNodes].map(cleanNode).join("");
-  if(node.tagName=="DIV"){
-   const hasBlockChildren=[...node.children].some(child=>["DIV","P","H2","H3","UL","OL","BLOCKQUOTE"].includes(child.tagName));
-   return hasBlockChildren?children:`<p>${children||"<br>"}</p>`
-  }
-  if(!allowed.has(node.tagName))return children;
-  const tag=node.tagName.toLowerCase();
-  return tag=="br"?"<br>":`<${tag}>${children}</${tag}>`
- };
- return [...parsed.body.childNodes].map(cleanNode).join("")
-}
 function knowledgeEditorHtml(value){
  const content=value||"";
  if(!/^\s*<(?:p|br|b|strong|i|em|u|ul|ol|li|h2|h3|blockquote|div)\b/i.test(content)){
-  return content.split(/\r?\n/).map(line=>`<p>${esc(line)||"<br>"}</p>`).join("")
+  return textHtml(content)
  }
- return sanitizeKnowledgeHtml(content)
+ return cleanHtml(content)
 }
 function renderKnowledgeBase(){
  const folders=[...knowledgeBase.folders].sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name)),pages=knowledgeBase.pages||[];
@@ -2722,7 +2707,7 @@ function renderKnowledgeBase(){
    <div class="knowledge-editor-heading"><div><h1>${esc(!selected&&selectedFolder?selectedFolder.name:"Knowledge Base")}</h1></div></div>
    <div class="knowledge-folder-grid">${folders.filter(folder=>(folder.parent_id||"")==knowledgeSelectedFolder).map(folder=>`<button type="button" class="knowledge-folder-card" data-kb-folder="${esc(folder.id)}" draggable="true" data-kb-folder-drag="${esc(folder.id)}"><strong>${esc(folder.name)}</strong><span class="sub">${pages.filter(page=>page.folder_id==folder.id).length} pages</span></button>`).join("")}</div>
    <div class="knowledge-page-list">${pages.filter(page=>(page.folder_id||"")==knowledgeSelectedFolder).length?pages.filter(page=>(page.folder_id||"")==knowledgeSelectedFolder).map(page=>`<button type="button" class="knowledge-page-row" draggable="true" data-kb-page-drag="${esc(page.id)}" data-kb-page="${esc(page.id)}" ${selected?.id==page.id?'aria-current="page"':""}><span>${esc(page.title)}</span><time>${page.updated_at?fmt(page.updated_at):"—"}</time></button>`).join(""):'<div class="empty">No pages.</div>'}</div>
-   ${selected?`<section class="knowledge-page-editor"><div class="knowledge-page-editor-heading"><h2 id="kb-page-heading">${esc(selected.title)}</h2><div class="knowledge-editor-actions"><span id="kb-storage-msg" class="sub" aria-live="polite">Saved</span><button type="button" class="pri" id="kb-save">Save page</button><button type="button" id="kb-export-word">Export Word</button><button type="button" id="kb-export-txt">Export TXT</button></div></div><label class="f" for="kb-title">Title</label><input id="kb-title" type="text" value="${esc(selected.title)}"><div class="f" style="margin-top:10px">Content</div><div class="knowledge-format-toolbar" role="toolbar" aria-label="Page formatting"><button type="button" data-kb-command="bold" title="Bold" aria-label="Bold"><strong>B</strong></button><button type="button" data-kb-command="italic" title="Italic" aria-label="Italic"><em>I</em></button><button type="button" data-kb-command="underline" title="Underline" aria-label="Underline"><u>U</u></button><button type="button" data-kb-command="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">• List</button><button type="button" data-kb-command="insertOrderedList" title="Numbered list" aria-label="Numbered list">1. List</button><select id="kb-format-block" aria-label="Text size"><option value="p">Normal text</option><option value="h2">Large heading</option><option value="h3">Medium heading</option></select></div><div id="kb-content" class="knowledge-content-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Knowledge Base page content">${knowledgeEditorHtml(selected.content)}</div></section>`:""}
+   ${selected?`<section class="knowledge-page-editor"><div class="knowledge-page-editor-heading"><h2 id="kb-page-heading">${esc(selected.title)}</h2><div class="knowledge-editor-actions"><span id="kb-storage-msg" class="sub" aria-live="polite">Saved</span><button type="button" class="pri" id="kb-save">Save page</button><button type="button" id="kb-export-word">Export Word</button><button type="button" id="kb-export-txt">Export TXT</button></div></div><label class="f" for="kb-title">Title</label><input id="kb-title" type="text" value="${esc(selected.title)}"><div class="f" style="margin-top:10px">Content</div>${textEditorMarkup("kb-content","Knowledge Base page content",knowledgeEditorHtml(selected.content))}</section>`:""}
    ${selected||selectedFolder?`<div class="knowledge-editor-footer knowledge-delete-footer"><button type="button" class="knowledge-delete-button" id="kb-delete-selected">Delete ${selected?"page":"folder"}</button></div>`:""}
   </main>
  </div>`;
@@ -2750,31 +2735,8 @@ function renderKnowledgeBase(){
  setupKnowledgeSidebarResize();
  bindKnowledgeDrag();
  if(selected){
-   const editor=$("kb-content"),format=$("kb-format-block");let editorRange=null;
-   const saveEditorSelection=()=>{const selection=getSelection();if(selection?.rangeCount&&editor.contains(selection.anchorNode)&&editor.contains(selection.focusNode))editorRange=selection.getRangeAt(0).cloneRange()};
-   const restoreEditorSelection=()=>{editor.focus();const selection=getSelection();if(editorRange&&editor.contains(editorRange.commonAncestorContainer)){selection.removeAllRanges();selection.addRange(editorRange)}};
-   const selectedTextBlock=()=>{const selection=getSelection();if(!selection?.rangeCount||!editor.contains(selection.anchorNode))return null;const node=selection.anchorNode.nodeType==Node.ELEMENT_NODE?selection.anchorNode:selection.anchorNode.parentElement;return node?.closest("p,h2,h3")||null};
-   const syncTextSize=()=>{const block=selectedTextBlock();format.value=block?.tagName=="H2"?"h2":block?.tagName=="H3"?"h3":"p"};
-   const capturePageEdits=()=>{selected.title=$("kb-title").value.trim()||"Untitled";selected.content=sanitizeKnowledgeHtml(editor.innerHTML);selected.updated_at=Date.now();$("kb-page-heading").textContent=selected.title;$("v-play").querySelectorAll("[data-kb-page]").forEach(item=>{if(item.dataset.kbPage==selected.id){const label=item.querySelector(".knowledge-tree-label")||item.querySelector("span");if(label)label.textContent=selected.title;const time=item.querySelector("time");if(time)time.textContent=fmt(selected.updated_at)}});scheduleKnowledgeBaseSave()};
-   $("v-play").querySelectorAll("[data-kb-command]").forEach(button=>{button.onmousedown=event=>{saveEditorSelection();event.preventDefault()};button.onclick=()=>{restoreEditorSelection();document.execCommand(button.dataset.kbCommand,false,null);saveEditorSelection();capturePageEdits();syncTextSize()}});
-   format.onpointerdown=saveEditorSelection;format.onmousedown=saveEditorSelection;
-   format.onchange=event=>{const tag=event.target.value;restoreEditorSelection();document.execCommand("formatBlock",false,`<${tag}>`);saveEditorSelection();capturePageEdits();syncTextSize()};
-   editor.oninput=()=>{capturePageEdits();saveEditorSelection();syncTextSize()};
-   editor.onmouseup=()=>{saveEditorSelection();syncTextSize()};
-   editor.onkeyup=()=>{saveEditorSelection();syncTextSize()};
-   editor.onblur=saveEditorSelection;
-   editor.onkeydown=event=>{
-    if(event.key!="Enter"||event.shiftKey)return;
-    const selection=getSelection();if(!selection?.isCollapsed||!selection.rangeCount||!editor.contains(selection.anchorNode))return;
-    const node=selection.anchorNode.nodeType==Node.ELEMENT_NODE?selection.anchorNode:selection.anchorNode.parentElement,heading=node?.closest("h2,h3");
-    if(!heading)return;
-    const range=selection.getRangeAt(0),tail=document.createRange();tail.selectNodeContents(heading);tail.setStart(range.startContainer,range.startOffset);
-    if(tail.toString())return;
-    event.preventDefault();
-    const paragraph=document.createElement("p");paragraph.append(document.createElement("br"));heading.after(paragraph);
-    const nextRange=document.createRange();nextRange.setStart(paragraph,0);nextRange.collapse(true);selection.removeAllRanges();selection.addRange(nextRange);
-    saveEditorSelection();capturePageEdits();syncTextSize()
-   };
+   const capturePageEdits=()=>{selected.title=$("kb-title").value.trim()||"Untitled";selected.content=cleanHtml($("kb-content").innerHTML);selected.updated_at=Date.now();$("kb-page-heading").textContent=selected.title;$("v-play").querySelectorAll("[data-kb-page]").forEach(item=>{if(item.dataset.kbPage==selected.id){const label=item.querySelector(".knowledge-tree-label")||item.querySelector("span");if(label)label.textContent=selected.title;const time=item.querySelector("time");if(time)time.textContent=fmt(selected.updated_at)}});scheduleKnowledgeBaseSave()};
+   connectTextEditor("kb-content",capturePageEdits);
    $("kb-title").oninput=capturePageEdits;
    $("kb-save").onclick=async()=>{capturePageEdits();try{await saveKnowledgeBase();renderKnowledgeBase();toast("Page saved.")}catch(error){toast("Could not save Knowledge Base: "+error.message)}};
   $("kb-export-word").onclick=async()=>{try{const response=await api("/knowledge-base/export.docx",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:$("kb-title").value.trim()||"Untitled",content:$("kb-content").innerText})});if(!response.ok)throw Error(await response.text()||"Word export failed.");const url=URL.createObjectURL(await response.blob()),link=document.createElement("a");link.href=url;link.download="LogLens_Knowledge_Base.docx";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(error){toast("Could not export Word document: "+error.message)}};

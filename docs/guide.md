@@ -40,7 +40,7 @@ On the **Overview** tab, **Fill in from case details** drafts the response write
 - **Assisted** offers suggestions for that type of incident. Replace the parts in `[brackets]`.
 - **Manual** gives you plain text boxes.
 
-**Notes**, after the last tab, opens a journal that you can use from any tab.
+**Notes**, the page icon at the end of the tabs, opens a journal that you can use from any tab. Your notes are listed along a line, the newest first. You can format them with headings, lists and quotes. They are not in the report, but **Add to timeline** copies one to the timeline.
 
 ## Import notes with an AI assistant
 
@@ -66,7 +66,7 @@ Anything added from another part of LogLens has a small mark that says where it 
 
 Click a mark to open that finding, trace, log event, graph or note. Use your browser's Back button to return. Marks without a link, such as **AI import** and **Playbook**, have no page to open. Marks are not in the exported report.
 
-What someone typed is marked **Investigator**, with the computer account that entered it. **New case** means it was filled in when the case was created. **Source not recorded** means it was added before LogLens kept track.
+What someone typed is marked **Investigator**. Hold the pointer over a mark to see when it was added. Each kind of source has its own color. **New case** means it was filled in when the case was created. **Source not recorded** means it was added before LogLens kept track.
 
 Older cases show a mark where it can be worked out, such as for events pinned from logs. Under a text box, the mark names the line. It stays with the line while you edit it, and goes away when you replace most of the text.
 
@@ -91,7 +91,7 @@ On the **Logs** tab, choose **Log guide**. A window opens over the logs and list
 3. Choose **Add request** on a log you want. LogLens fills in the affected accounts or computers from the case, and dates around the reported date. Change them as needed.
 4. Set the request to **Requested** or **Received** as you go. If you need more people or a longer period later, choose **Ask for more**.
 
-**LogLens suggests** marks a log that fits the incident type or what is in the case, and that nobody has requested yet. **Investigator requested** marks everything that you or a coworker asked for with **Add request** or **Ask for more**, here or from the graph, with who asked and when. The name is the computer account, as on the **Audit** tab. Older requests may have no name.
+**LogLens suggests** marks a log that fits the incident type or what is in the case, and that nobody has requested yet. **Investigator requested** marks everything that you or a coworker asked for with **Add request** or **Ask for more**, here or from the graph, with the date.
 
 Missing a tool? Choose **Add another tool** and enter its logs, one per line. Your browser remembers it for other cases.
 

@@ -6,9 +6,8 @@ use crate::*;
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct Origin {
-    /// `finding`, `trace`, `logs`, `graph`, `note`, `ai`, `details`, `playbook` or `person`,
-    /// whose name is the account and the computer.
-    /// A log request has `person`, with who asked for it as its name. Some have `suggested`, from a test build.
+    /// `finding`, `trace`, `logs`, `graph`, `note`, `ai`, `details`, `playbook` or `person`.
+    /// Some log requests have `suggested`, from a test build.
     pub from: String,
     /// What to call it on screen, such as the title of the finding or the name of the log file.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -64,6 +63,9 @@ pub struct Note {
     #[serde(default)]
     pub by: String,
     pub text: String,
+    /// The same text with its formatting, when it has any. See `static/notes.js`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub html: String,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Evidence {
@@ -390,7 +392,7 @@ pub struct LogRequest {
     /// "todo", "requested" or "received".
     pub status: String,
     pub note: String,
-    /// Who asked for this log, and when.
+    /// When someone asked for this log.
     /// Missing in requests from before 0.9.0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,

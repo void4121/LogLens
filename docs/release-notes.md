@@ -25,12 +25,13 @@ New in 0.9.0:
 
 - **Findings:** a new tab checks every log in the case with rules, and lists what is worth a look, the worst first. Keep what matters, dismiss what is normal, exclude addresses you trust, and pin events to the timeline. It also says how well each file could be checked.
 - **Trace back:** start from a bad IP address, account, link or file, and see the likely start of the attack, each step after it, and the other accounts it reached. You can also start it from an event or an indicator.
-- **Where it came from:** what was added from another tab has a small mark. Click it to go back to the finding, trace, log event, graph or note. What someone typed says who entered it.
-- **Log guide:** what you or a coworker asked for is marked **Investigator requested**, with who and when. **LogLens suggests** marks the logs nobody has requested yet.
+- **Where it came from:** what was added from another tab has a small mark. Click it to go back to the finding, trace, log event, graph or note. What someone typed is marked **Investigator**. Each kind of source has its own color.
+- **Log guide:** what you or a coworker asked for is marked **Investigator requested**, with the date. **LogLens suggests** marks the logs nobody has requested yet.
 - **Detection rules:** a page under **Workspace** shows every rule with its exact text. Turn rules on or off, add Sigma rules, or write your own with the guide or your AI assistant.
 - **Audit:** a new tab lists what changed in a case, when, and on which computer, with a button to go to each change. It starts with changes made in this version.
 - **Personalization:** a page under **Workspace** for the theme, page width, background and guided tour. It can also put the case tabs in a menu that slides out from the left.
 - **Report:** the sections use the full width, with an index that shows what is reviewed or has changed. The eye button turns on the live preview.
+- **Notes:** a larger window lists your notes along a line, with search, headings, lists and quotes.
 - **Less text, easier to read:** explanations moved behind a **?** button, text is larger with more contrast, and what matters stands out. Severity and status now show beside the case title on every tab.
 - **Okta logs:** the account is now recognized. Import the file again to see it on the Logs tab.
 

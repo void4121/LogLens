@@ -1,7 +1,7 @@
 // Run with: node --test tests/log-guide.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { GUIDE_TOOLS, GUIDE_WHO, guideTools, guideSections, stillSuggested, requestedBy, suggestedDates, suggestedTargets, guideLines } = require("../static/log-guide.js");
+const { GUIDE_TOOLS, GUIDE_WHO, guideTools, guideSections, stillSuggested, requestedAt, suggestedDates, suggestedTargets, guideLines } = require("../static/log-guide.js");
 
 const names = sections => sections.map(section => section.tool.name);
 
@@ -55,14 +55,14 @@ test("a log is suggested until someone requests it", () => {
   assert.equal(stillSuggested(okta, { ...signins, requests: [{ id: "r1" }] }, "account"), false);
 });
 
-test("a request says who asked for it, from the audit trail when it is older", () => {
+test("a request says when it was made, from the audit trail when it is older", () => {
   const entries = [
     { area: "log_requests", action: "changed", id: "r1", by: "sam", computer: "PC-2", at: 9 },
     { area: "log_requests", action: "added", id: "r1", by: "alex", computer: "PC-1", at: 5 },
   ];
-  assert.deepEqual(requestedBy({ id: "r1" }, entries), { who: "alex on PC-1", at: 5 });
-  assert.deepEqual(requestedBy({ id: "r1", origin: { from: "person", name: "kim on PC-3", at: 7 } }, entries), { who: "kim on PC-3", at: 7 });
-  assert.deepEqual(requestedBy({ id: "r2" }, entries), { who: "", at: null });
+  assert.deepEqual(requestedAt({ id: "r1" }, entries), 5);
+  assert.deepEqual(requestedAt({ id: "r1", origin: { from: "person", at: 7 } }, entries), 7);
+  assert.deepEqual(requestedAt({ id: "r2" }, entries), null);
 });
 
 test("dates start before the report and never reach into the future", () => {

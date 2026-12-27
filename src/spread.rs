@@ -10,8 +10,70 @@ use crate::{
 /// Alike events this close together are one mark.
 const TOGETHER: i64 = 10 * 60_000;
 const MAX_MARKS: usize = 5_000;
-/// More accounts than this on one address, and it is probably an office or a VPN.
+/// More accounts than this on one address or site, and it is probably shared, unless every one of them is suspicious.
 const FEW: usize = 5;
+
+/// An address or site that an account used on this many days before anything suspicious is a usual one.
+const USUAL_DAYS: usize = 3;
+
+type Link = (LinkKind, String);
+
+/// What an event can connect accounts by. Everyone uses the same few apps, so one only counts when it was given access.
+fn connecting(event: &Seen, logs: &CaseLogs) -> Vec<Link> {
+    let granted = event
+        .rules
+        .iter()
+        .any(|rule| logs.rules.all[*rule as usize].step == Some(Step::Persist));
+    let counts = |(kind, value): &&Link| match kind {
+        LinkKind::User => false,
+        LinkKind::Ip => is_public(value),
+        LinkKind::App => granted,
+        _ => true,
+    };
+    event.links.iter().filter(counts).cloned().collect()
+}
+
+/// The values of suspicious events that say something about the attacker, and not about the office.
+fn telling<'a>(logs: &'a CaseLogs, suspicious: &HashMap<usize, Vec<Link>>) -> HashSet<&'a Link> {
+    #[derive(Default)]
+    struct Use {
+        people: HashSet<String>,
+        suspects: HashSet<String>,
+        since: Option<i64>,
+        days: HashMap<String, HashSet<i64>>,
+        usual: bool,
+    }
+    let wanted: HashSet<&Link> = suspicious.values().flatten().collect();
+    let mut uses: HashMap<&Link, Use> = HashMap::new();
+    // Oldest first, so the days before the first suspicious event are known when it comes.
+    for (place, event) in logs.events.iter().enumerate() {
+        let Some(person) = event.person() else {
+            continue;
+        };
+        if !event.links.iter().any(|link| wanted.contains(link)) || only_tried(event, logs) {
+            continue;
+        }
+        let suspect = suspicious.contains_key(&place);
+        for link in event.links.iter().filter(|link| wanted.contains(link)) {
+            let known = uses.entry(link).or_default();
+            known.people.insert(person.clone());
+            if suspect {
+                known.suspects.insert(person.clone());
+                known.since = known.since.or(event.ts);
+            } else if let (None, Some(ts)) = (known.since, event.ts) {
+                let days = known.days.entry(person.clone()).or_default();
+                days.insert(ts.div_euclid(24 * 60 * 60_000));
+                known.usual |= days.len() >= USUAL_DAYS;
+            }
+        }
+    }
+    uses.into_iter()
+        .filter(|(_, known)| {
+            !known.usual && (known.people.len() <= FEW || known.people == known.suspects)
+        })
+        .map(|(link, _)| link)
+        .collect()
+}
 
 /// The indicators come from the page, so that one that was just added counts too.
 #[derive(Deserialize)]
@@ -77,6 +139,7 @@ struct Same {
     signs: Vec<usize>,
     indicators: Vec<usize>,
     passive: bool,
+    links: Vec<Link>,
 }
 struct Mark {
     same: Same,
@@ -129,19 +192,23 @@ fn spread(logs: &CaseLogs, asked: &[Indicator]) -> serde_json::Value {
         .iter()
         .map(|one| (one.kind.as_str(), one.value.trim().to_lowercase()))
         .collect();
-    let mut users: HashMap<&str, HashSet<String>> = HashMap::new();
+    let indicators_of = |event: &Seen| -> Vec<usize> {
+        (0..asked.len())
+            .filter(|index| !asked[*index].1.is_empty())
+            .filter(|index| holds(event, asked[*index].0, &asked[*index].1))
+            .collect()
+    };
+    let suspicious: HashMap<usize, Vec<Link>> = signs_of
+        .keys()
+        .map(|place| (*place, connecting(&events[*place], logs)))
+        .collect();
+    let telling = telling(logs, &suspicious);
     let mut open: HashMap<Same, usize> = HashMap::new();
     let mut marks: Vec<Mark> = vec![];
     let mut unplaced = 0;
     for (place, event) in events.iter().enumerate() {
-        if let (false, Some(person)) = (event.ip.is_empty(), event.person()) {
-            users.entry(&event.ip).or_default().insert(person);
-        }
         let signs = signs_of.remove(&place).unwrap_or_default();
-        let indicators: Vec<usize> = (0..asked.len())
-            .filter(|index| !asked[*index].1.is_empty())
-            .filter(|index| holds(event, asked[*index].0, &asked[*index].1))
-            .collect();
+        let indicators = indicators_of(event);
         if signs.is_empty() && indicators.is_empty() {
             continue;
         }
@@ -157,6 +224,13 @@ fn spread(logs: &CaseLogs, asked: &[Indicator]) -> serde_json::Value {
             (accounts, own)
         };
         let passive = !own || only_tried(event, logs);
+        let links: Vec<Link> = suspicious
+            .get(&place)
+            .into_iter()
+            .flatten()
+            .filter(|link| telling.contains(link))
+            .cloned()
+            .collect();
         for account in accounts {
             let same = Same {
                 account,
@@ -165,6 +239,7 @@ fn spread(logs: &CaseLogs, asked: &[Indicator]) -> serde_json::Value {
                 signs: signs.clone(),
                 indicators: indicators.clone(),
                 passive,
+                links: links.clone(),
             };
             match open.get(&same).map(|index| &mut marks[*index]) {
                 Some(mark) if ts - mark.last <= TOGETHER => {
@@ -189,9 +264,9 @@ fn spread(logs: &CaseLogs, asked: &[Indicator]) -> serde_json::Value {
     let marks: Vec<_> = marks
         .into_iter()
         .map(|Mark { same, place, first, last, count }| {
-            let few = is_public(&same.ip) && users.get(same.ip.as_str()).is_none_or(|all| all.len() <= FEW);
+            let links: Vec<_> = same.links.iter().map(|(kind, value)| json!({"kind": kind, "value": value})).collect();
             json!({"account": same.account, "event": same.event, "ip": same.ip, "signs": same.signs,
-                "indicators": same.indicators, "passive": same.passive, "few": few, "first": first, "last": last,
+                "indicators": same.indicators, "passive": same.passive, "links": links, "first": first, "last": last,
                 "count": count, "id": events[place].id, "repo": logs.repos[events[place].repo as usize],
                 "summary": events[place].summary})
         })
@@ -277,7 +352,6 @@ mod tests {
             rows(&answer),
             [(a.clone(), 2, true), (a.clone(), 1, false), (a, 1, false)]
         );
-        assert_eq!(answer["marks"][0]["few"], true);
         let nothing = spread(&logs, &[]);
         assert!(rows(&nothing).is_empty(), "{nothing:#}");
     }
@@ -293,6 +367,39 @@ mod tests {
         );
         let a = "a@example.org".to_string();
         assert_eq!(rows(&answer), [(a.clone(), 1, true), (a, 1, false)]);
+    }
+
+    #[test]
+    fn accounts_are_linked_by_what_the_attacker_used_and_not_by_the_office() {
+        let mut user = "Date,Event,Actor,IP address,Login type,Is suspicious\n".to_string();
+        for day in 1..=4 {
+            for person in ["a", "b"] {
+                user += &format!("2026-11-0{day}T08:00:00Z,Successful login,{person}@example.org,198.51.100.10,Google Password,false\n");
+            }
+        }
+        // Eight stolen accounts are more than share an address by chance, but nobody else uses it.
+        for (minute, person) in ["a", "b", "c", "d", "e", "f", "g", "h"].iter().enumerate() {
+            user += &format!("2026-11-07T09:0{minute}:00Z,Successful login,{person}@example.org,203.0.113.9,Google Password,true\n");
+        }
+        for person in ["a", "b"] {
+            user += &format!("2026-11-07T10:00:00Z,Successful login,{person}@example.org,198.51.100.10,Google Password,true\n");
+        }
+        let gmail = "Date,Event,Message ID,Subject,Owner,From (Envelope),Target link URL,IP address\n2026-11-07T09:02:00Z,Link click,<1@example.net>,Invoice,a@example.org,b@example.net,https://login.example.net/x,198.51.100.10\n";
+        let logs = case_logs(&[("user.csv", user), ("gmail.csv", gmail.into())]);
+        let answer = spread(&logs, &indicator("domain", "login.example.net"));
+        let links = |ip: &str| -> Vec<serde_json::Value> {
+            let marks = answer["marks"].as_array().unwrap().iter();
+            marks
+                .filter(|mark| mark["ip"] == ip && mark["event"] == "Successful login")
+                .map(|mark| mark["links"].clone())
+                .collect()
+        };
+        let attacker = links("203.0.113.9");
+        assert_eq!(attacker.len(), 8, "{answer:#}");
+        assert!(attacker
+            .iter()
+            .all(|links| *links == json!([{"kind": "ip", "value": "203.0.113.9"}])));
+        assert_eq!(links("198.51.100.10"), [json!([]), json!([])]);
     }
 
     #[test]
