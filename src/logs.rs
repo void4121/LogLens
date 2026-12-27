@@ -160,6 +160,7 @@ pub(crate) async fn query(
             .map(|(t, c)| json!({"t": t, "c": c}))
             .collect();
     }
+    let times = || d.events.iter().filter_map(|event| event.ts);
     let page: Vec<&&Event> = hits
         .iter()
         .skip(f.offset.unwrap_or(0))
@@ -176,7 +177,7 @@ pub(crate) async fn query(
         .then(|| column_samples(&d.events))
         .unwrap_or_else(|| json!({}));
     Json(json!({"total": hits.len(), "all": d.events.len(), "no_ts": hits.len() - stamped.len(), "events": page,
-        "buckets": buckets, "bucket_ms": width, "facet_counts": facet_counts,
+        "buckets": buckets, "bucket_ms": width, "first_ts": times().min(), "last_ts": times().max(), "facet_counts": facet_counts,
         "types": types, "sources": sources, "field_names": field_names, "field_examples": field_examples,
         "actors": actors, "ips": ips, "names": names,
         "field_values": field_values, "field_count": field_count, "field_facets": field_facets,

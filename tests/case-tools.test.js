@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { moveItem, playbookDraft, playbookFromDraft, draftResponse, wallClock, wallText, momentOf, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, mapLines, providerNames, lookupsToSave, savedLookups, indicatorText } = require("../static/case-tools.js");
+const { moveItem, playbookDraft, playbookFromDraft, draftResponse, wallClock, wallText, momentOf, zoomIn, zoomOut, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, mapLines, providerNames, lookupsToSave, savedLookups, indicatorText } = require("../static/case-tools.js");
 
 test("a write-up is drafted from case details and findings", () => {
   const draft = draftResponse({ category: "phishing", fields: {
@@ -124,4 +124,40 @@ test("editing a playbook keeps what was not touched and leaves the original alon
   assert.deepEqual(saved.intake, [["host", "Host"], ["host_2", "Host"]]);
   assert.deepEqual(saved.responseAttributes, { detection: ["A"] });
   assert.equal(original.checklist[0].text, "One");
+});
+
+test("the time range zooms in and out in steps that suit the logs", () => {
+  const minute = 60000, hour = 60 * minute, start = Date.UTC(2026, 10, 5, 9);
+  const bars = Array.from({ length: 80 }, (_, i) => start + i * 4 * minute), chart = { bars, barLength: 4 * minute };
+  const logs = { first: start, last: start + 320 * minute };
+  const three = zoomIn({ from: null, to: null, ...chart });
+  assert.deepEqual(three, { from: start + 70 * minute, to: start + 250 * minute, text: "3 hours" });
+  const two = zoomIn({ ...three, ...chart });
+  assert.equal(two.text, "2 hours");
+  // Zooming out goes back the same way, and ends at all time instead of beyond the logs.
+  assert.deepEqual(zoomOut({ ...two, ...logs }), three);
+  assert.deepEqual(zoomOut({ ...three, ...logs }), { from: null, to: null, text: "all time" });
+  assert.equal(zoomOut({ from: null, to: null, ...logs }), null);
+  // Short logs move in seconds.
+  assert.equal(zoomIn({ from: null, to: null, bars: [start, start + 19000], barLength: 1000 }).text, "15 seconds");
+  assert.equal(zoomOut({ from: start + 5000, to: start + 6000, ...logs }).text, "2 seconds");
+});
+
+test("zooming in goes to where something happened, and stops when there is nothing narrower", () => {
+  const hour = 3600000, start = Date.UTC(2026, 10, 5);
+  const range = zoomIn({ from: null, to: null, bars: [start, start + 79 * hour], barLength: hour });
+  assert.deepEqual(range, { from: start, to: start + 48 * hour, text: "2 days" });
+  assert.equal(zoomIn({ from: null, to: null, bars: [], barLength: 0 }), null);
+  assert.equal(zoomIn({ from: null, to: null, bars: [start], barLength: 1000 }), null);
+  assert.equal(zoomIn({ from: start + 200 * hour, to: null, bars: [start], barLength: hour }), null);
+});
+
+test("zooming out keeps what was shown, near the ends of the logs and outside them", () => {
+  const hour = 3600000, first = Date.UTC(2026, 10, 5), last = first + 100 * hour;
+  assert.deepEqual(zoomOut({ from: first, to: first + hour, first, last }), { from: first, to: first + 2 * hour, text: "2 hours" });
+  // "Last hour", for logs that ended long before.
+  assert.deepEqual(zoomOut({ from: last + 900 * hour, to: last + 901 * hour, first, last }), { from: last - 2 * hour, to: last, text: "2 hours" });
+  // A range with only a start runs to the end of the logs.
+  assert.deepEqual(zoomOut({ from: last - hour, to: null, first, last }), { from: last - 2 * hour, to: last, text: "2 hours" });
+  assert.deepEqual(zoomOut({ from: first, to: first + hour, first: null, last: null }), { from: null, to: null, text: "all time" });
 });

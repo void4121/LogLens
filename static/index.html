@@ -62,7 +62,7 @@ aside select,aside input{margin-top:6px}
 .lnk{cursor:pointer;display:flex;gap:6px;padding:2px 0}.lnk:hover{color:var(--acc)}.lnk span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--pan);align-items:center}.bar input,.bar select{margin:0}
 #chart{height:130px;padding:6px 14px 0;background:var(--pan);border-bottom:1px solid var(--line);flex:none;position:relative;display:flex;flex-direction:column}#chart svg{display:block;flex:1 1 auto;min-height:0;width:100%;height:auto;cursor:crosshair;touch-action:none;user-select:none}#chart .time-gridline{stroke:var(--line);stroke-width:1;stroke-dasharray:2 4;pointer-events:none}#chart .time-crosshair{stroke:var(--acc);stroke-width:1.5;stroke-dasharray:3 3;pointer-events:none}#chart-tip{display:none;position:absolute;top:8px;left:14px;z-index:2;max-width:calc(100% - 28px);padding:7px 10px;border:1px solid var(--acc);border-radius:7px;background:var(--pan2);color:var(--tx);box-shadow:0 4px 14px #0008;font-size:13px;font-weight:650;line-height:1.45;white-space:nowrap;pointer-events:none}
-.log-range-select{width:auto;min-width:150px;max-width:210px}.log-custom-range{display:flex;align-items:center;gap:6px}.log-custom-range[hidden]{display:none}.log-custom-range input{width:190px}
+.log-range-select{width:auto;min-width:150px;max-width:210px}.log-time-zoom{display:flex;gap:4px;flex:none}.log-time-zoom button{font-size:17px;line-height:1}.log-custom-range{display:flex;align-items:center;gap:6px}.log-custom-range[hidden]{display:none}.log-custom-range input{width:190px}
 .chart-axis-labels{display:block;flex:0 0 16px;min-height:16px;margin:0;position:relative;color:var(--tx);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px var(--bg)}.chart-axis-labels span{position:absolute;top:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;padding:0 2px;transform:translateX(-50%)}
 .log-filter-summary{display:grid;gap:5px;padding:7px 14px 8px;border-bottom:1px solid var(--line-soft);background:var(--pan)}
 .log-search-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.log-search-row input{min-width:min(100%,190px);max-width:520px;flex:1 1 320px;margin:0}.log-search-row .log-filter-count{margin-left:auto;color:var(--mut);font-size:13px;white-space:nowrap}.log-search-row #log-search-button,.log-search-row #log-clear-all{flex:none;white-space:nowrap}
@@ -634,7 +634,7 @@ body[data-menu="side"] nav.tabs [data-tab="audit"]{margin:auto 0 0}
     <div class="bar"><button type="button" id="log-sidebar-open" aria-controls="log-sidebar" aria-expanded="true">Log data</button>
     <label class="sub" for="time-range">Time range</label><select id="time-range" class="log-range-select" aria-label="Time range">
      <option value="all" selected>All time</option><option value="last1h">Last hour</option><option value="last24h">Last 24 hours</option><option value="last7d">Last 7 days</option><option value="last30d">Last 30 days</option><option value="last90d">Last 90 days</option><option value="last6m">Last 6 months</option><option value="last12m">Last 12 months</option><option value="custom">Custom range</option>
-    </select><div id="custom-time-range" class="log-custom-range" hidden><label class="sub" for="from">From</label><input type="datetime-local" step="1" id="from" title="Start time in the selected display timezone"><label class="sub" for="to">To</label><input type="datetime-local" step="1" id="to" title="End time in the selected display timezone"></div><button type="button" id="chart-toggle" class="log-icon-button" aria-controls="chart" aria-expanded="true" title="Hide timeline chart" aria-label="Hide timeline chart"></button><button type="button" id="log-guide-open" aria-haspopup="dialog" aria-controls="guide-dialog" title="See which logs to pull, and track what you asked for">Log guide</button></div>
+    </select><div class="log-time-zoom" role="group" aria-label="Zoom the time range"><button type="button" id="time-zoom-out" class="log-icon-button" aria-label="Zoom out" disabled>−</button><button type="button" id="time-zoom-in" class="log-icon-button" aria-label="Zoom in" disabled>+</button></div><div id="custom-time-range" class="log-custom-range" hidden><label class="sub" for="from">From</label><input type="datetime-local" step="1" id="from" title="Start time in the selected display timezone"><label class="sub" for="to">To</label><input type="datetime-local" step="1" id="to" title="End time in the selected display timezone"></div><button type="button" id="chart-toggle" class="log-icon-button" aria-controls="chart" aria-expanded="true" title="Hide timeline chart" aria-label="Hide timeline chart"></button><button type="button" id="log-guide-open" aria-haspopup="dialog" aria-controls="guide-dialog" title="See which logs to pull, and track what you asked for">Log guide</button></div>
      <div id="chart" role="img" aria-label="Timeline of log events"></div>
     <section class="log-filter-summary" aria-label="Log search controls">
      <div class="log-search-row"><input type="search" id="q" placeholder="Search every field" aria-label="Search every field"><button type="button" id="log-search-button" title="Search logs">Search</button><span class="log-filter-count" id="log-filter-count"></span><button type="button" id="log-clear-all" title="Clear search and filters">Clear filters</button></div>
@@ -3510,6 +3510,19 @@ function setLogTimeRange(range){
  }
  syncLogTimeRange();resetLogPage();load()
 }
+function showTimeRange(from,to){S.from=from;S.to=to;S.timeRange=from==null&&to==null?"all":"custom";syncLogTimeRange();resetLogPage();load()}
+/* What the − and + next to the time range would show. Either is null when it has nowhere to go. */
+function timeZooms(){
+ const{from,to}=S;
+ return{out:zoomOut({from,to,first:D.first_ts,last:D.last_ts}),in:zoomIn({from,to,bars:D.buckets.map(bar=>bar.t),barLength:D.bucket_ms})}
+}
+function syncTimeZoom(){
+ for(const[direction,range]of Object.entries(timeZooms())){
+  const button=$("time-zoom-"+direction),label=`Zoom ${direction}${range?` to ${range.text}`:""}`;
+  button.disabled=!range;button.title=label;button.setAttribute("aria-label",label)
+ }
+}
+function zoomTime(direction){const range=D&&timeZooms()[direction];if(range)showTimeRange(range.from,range.to)}
 function syncFilterMode(){
  document.querySelectorAll("[data-filter-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.filterMode==S.filterMode)));
  $("filter-assisted").classList.toggle("hide",S.filterMode!="assisted");$("filter-manual").classList.toggle("hide",S.filterMode!="manual");
@@ -3690,7 +3703,7 @@ function renderLogs(){facet("types",D.types,"types",1,50);facet("sources",D.sour
  $("chips").innerHTML=chipMarkup;$("filter-chips").innerHTML=chipMarkup;
  const filterCount=activeLogFilterCount(),filterLabel=filterCount==1?"filter":"filters";
  $("log-filter-count").textContent=`${filterCount} ${filterLabel} · ${D.total.toLocaleString()} of ${D.all.toLocaleString()} events${D.no_ts?`, ${D.no_ts} without a timestamp`:""}`;
- $("exp").href=base()+"/export?"+qs();syncLogSortToggle();chart();renderLogPagination();
+ $("exp").href=base()+"/export?"+qs();syncLogSortToggle();chart();syncTimeZoom();renderLogPagination();
  renderLogTable()}
 function handoffPayload(){
  const requested=Math.max(1,Math.min(200,Number.parseInt($("handoff-count").value,10)||100));
@@ -3734,13 +3747,12 @@ function chart(){const b=D.buckets;if(!b.length){$("chart").innerHTML='<div clas
  const showTip=(e,text)=>{tip.textContent=text;tip.style.display="block";const bounds=$("chart").getBoundingClientRect();tip.style.left=Math.max(2,Math.min(e.clientX-bounds.left+8,bounds.width-tip.offsetWidth-6))+"px"};
  const barAt=t=>b.find(x=>t>=x.t&&t<x.t+D.bucket_ms);
  const barCounts=t=>Object.entries(barAt(t)?.c||{}).sort((a,c)=>c[1]-a[1]).map(([type,count])=>`${type}: ${count.toLocaleString()}`).join(", ")||"no events";
- const zoomTo=(from,to)=>{S.from=from;S.to=to;S.timeRange="custom";syncLogTimeRange();resetLogPage();load()};
  svg.onpointerdown=e=>{x0=px(e);svg.setPointerCapture(e.pointerId);$("selr").setAttribute("width",0)};
  svg.onpointermove=e=>{const p=px(e);crosshair.setAttribute("x1",p*W);crosshair.setAttribute("x2",p*W);crosshair.setAttribute("visibility","visible");if(x0==null)showTip(e,`${fmtInDisplayZone(timeAt(p))} · ${barCounts(timeAt(p))}`);else{const a=Math.min(x0,p),c=Math.max(x0,p);$("selr").setAttribute("x",a*W);$("selr").setAttribute("width",(c-a)*W);showTip(e,`From ${fmtInDisplayZone(timeAt(a))} to ${fmtInDisplayZone(timeAt(c))}`)}};
  svg.onpointerleave=()=>{if(x0==null){tip.style.display="none";crosshair.setAttribute("visibility","hidden")}};
  svg.onpointerup=e=>{if(x0==null)return;const a=Math.min(x0,px(e)),c=Math.max(x0,px(e));x0=null;if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);
   const bar=barAt(timeAt(c));
-  if(c-a>.01)zoomTo(Math.floor(t0+a*span),Math.ceil(t0+c*span));else{$("selr").setAttribute("width",0);if(bar&&b.length>1)zoomTo(bar.t,bar.t+D.bucket_ms-1)}};
+  if(c-a>.01)showTimeRange(Math.floor(t0+a*span),Math.ceil(t0+c*span));else{$("selr").setAttribute("width",0);if(bar&&b.length>1)showTimeRange(bar.t,bar.t+D.bucket_ms-1)}};
  svg.onpointercancel=()=>{x0=null;$("selr").setAttribute("width",0);tip.style.display="none";crosshair.setAttribute("visibility","hidden")}}
 function closeDetail(){$("detail").classList.remove("open");selectedEventIndex=-1;window._e=null;syncLogPanelResizeHandles()}
 /* A time whose log did not state a time zone is shown as if it were UTC, so it is marked. */
@@ -3970,6 +3982,7 @@ $("tbl").addEventListener("dragleave",e=>{const target=e.target.closest("th[data
 $("tbl").addEventListener("drop",e=>{const target=e.target.closest("th[data-column-key]");if(!draggedTableColumnKey||!target||target.dataset.columnKey==draggedTableColumnKey)return;e.preventDefault();target.classList.remove("drop-target");
  const from=logColumns.indexOf(draggedTableColumnKey),[column]=logColumns.splice(from,1);let to=logColumns.indexOf(target.dataset.columnKey);if(e.clientX>target.getBoundingClientRect().left+target.offsetWidth/2)to++;logColumns.splice(to,0,column);draggedTableColumnKey=null;saveLogColumns();renderLogColumnChoices();renderLogTable()});
  $("time-range").onchange=()=>setLogTimeRange($("time-range").value);
+ $("time-zoom-out").onclick=()=>zoomTime("out");$("time-zoom-in").onclick=()=>zoomTime("in");
  ["from","to"].forEach(k=>$(k).onchange=()=>{S.timeRange="custom";S[k]=parseDisplayedDateTime($(k).value);syncLogTimeRange();resetLogPage();load()});
 $("sort").onclick=()=>{S.desc=!S.desc;resetLogPage();load()};
 async function clearLogSource(source){

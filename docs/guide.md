@@ -123,6 +123,7 @@ The guide sends nothing. The steps come from each vendor's public documentation,
 - **Filters** has two modes. **Assisted** builds rules such as "contains" or "does not equal". **Manual** takes one pattern per line to include or exclude. Put `=` before a value to match it exactly.
 - **The panel on the left** lists users, IP addresses and event names with counts. You can add any other field from your logs. Values you pick within one field are combined with OR, and different fields with AND.
 - **The chart** zooms in when you click a bar or drag across it.
+- **−** and **+**, next to the time range, zoom out and in one step at a time and keep your other filters. The steps suit the time you are looking at, from seconds to years. Point at a button to see its next step.
 - **Only this** and **Hide**, in the event details, filter by that value.
 - **Pinned only** lists the events that are on the timeline.
 - **Export CSV** saves the events that match your filters.
