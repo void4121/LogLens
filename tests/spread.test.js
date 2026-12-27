@@ -1,9 +1,9 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { countedSigns, spreadRows, timeAxis, timeTicks } = require("../static/spread.js");
+const { countedSigns, spreadRows, spreadStory, stepOf } = require("../static/spread.js");
 
-const HOUR = 36e5, MINUTE = 6e4;
+const MINUTE = 6e4;
 const sign = (id, level, value) => ({ id, title: id, level, kind: "user", value, count: 2, events: 2 });
 const mark = (account, first, more = {}) => ({ account, first, last: first, count: 1, ip: "", signs: [], indicators: [], passive: false, few: false, ...more });
 const answer = (marks, signs = []) => ({ marks, signs });
@@ -38,18 +38,34 @@ test("accounts that were only tried give way when there are too many", () => {
   assert.equal(hidden, 81 - rows.length);
 });
 
-test("the axis cuts out long quiet stretches and keeps the order", () => {
-  const times = [0, 5 * MINUTE, 20 * MINUTE, 72 * HOUR, 72 * HOUR + 10 * MINUTE], marks = times.map(time => mark("a", time));
-  const axis = timeAxis(marks, 900), places = times.map(axis.at);
-  assert.equal(axis.parts.length, 2);
-  assert.equal(axis.breaks[0].text, "3 days");
-  assert.deepEqual(places, [...places].sort((a, b) => a - b));
-  assert.ok(places[2] - places[0] > 200 && places.at(-1) <= 900);
-  assert.equal(timeAxis([mark("a", 5)], 900).parts.length, 1);
+test("the story says what an account shares with an earlier one", () => {
+  const signs = [sign("bad", "high", "x")];
+  const { rows } = spreadRows(answer([
+    mark("nora@example.org", 0, { indicators: [0] }), mark("felix@example.org", 13 * MINUTE, { indicators: [0] }),
+    mark("theo@example.org", 20 * MINUTE, { signs: [0] }), mark("mei@example.org", 0, { indicators: [0], passive: true }),
+  ], signs), [], ioc);
+  const story = spreadStory(rows, ioc), names = list => list.map(({ row }) => row.account.split("@")[0]);
+  assert.deepEqual([names(story.chain), names(story.apart), names(story.tried)], [["nora", "felix"], ["theo"], ["mei"]]);
+  assert.equal(story.chain[1].how, "13 min after nora, with the same address: 203.0.113.9");
 });
 
-test("ticks are round times of the shown clock", () => {
-  const part = { first: 7 * MINUTE, last: 125 * MINUTE, width: 300 };
-  assert.deepEqual(timeTicks(part), [30, 60, 90, 120].map(minutes => minutes * MINUTE));
-  assert.deepEqual(timeTicks({ first: 5, last: 5, width: 50 }), [5]);
+test("when nothing links the accounts, they are all in the main list", () => {
+  const { rows } = spreadRows(answer([mark("a", 1, { signs: [0] }), mark("b", 2, { signs: [0] })], [sign("bad", "high", "a")]), [], ioc);
+  const story = spreadStory(rows, ioc);
+  assert.deepEqual([story.chain.length, story.apart.length, story.chain[1].how], [2, 0, "Shares no address or IOC with the accounts above"]);
+});
+
+test("steps are in plain words, or in the words of the finding", () => {
+  const step = (event, signs = []) => stepOf({ event, signs, found: [] }).title;
+  assert.equal(step("MailItemsAccessed"), "Mail was read");
+  assert.equal(step("Sign-in error 50126: Invalid username or password"), "Failed sign-in");
+  assert.equal(step("VPN login failed"), "Failed sign-in");
+  assert.equal(step("New-InboxRule", [sign("weak", "low", "a"), sign("An inbox rule hides mail", "high", "a")]), "An inbox rule hides mail");
+  assert.equal(step("Something else"), "Something else");
+});
+
+test("a step doesn't repeat its address, its title or the site of its link", () => {
+  const step = stepOf({ event: "New-InboxRule", ip: "203.0.113.9", signs: [sign("Rule made", "high", "a")], found: ["203.0.113.9", "login.example.net", "https://login.example.net/a", "a".repeat(64)] });
+  assert.equal(step.from, "from 203.0.113.9 (IOC)");
+  assert.deepEqual(step.tags.map(tag => tag.text), ["Finding", "IOC: https://login.example.net/a", "IOC: aaaaaaaaaaaa…"]);
 });

@@ -1,10 +1,10 @@
 "use strict";
-/* "How it spread" on the Graph tab: one row for each account, in the order that a finding or an indicator first shows on
-   it, and a line to the account where the same address or indicator was seen before. `src/spread.rs` finds the events. */
+/* "How it spread" on the Graph tab: the attack told account by account, in words. Each account says what it shares with
+   an earlier one, and lists what happened on it. `src/spread.rs` finds the events. */
 (root=>{
 const inNode=typeof module!=="undefined"&&module.exports;
 const {reviewOf}=inNode?require("./findings.js"):root;
-const MINUTE=6e4,HOUR=36e5,DAY=864e5,MAX_ROWS=60;
+const MINUTE=6e4,HOUR=36e5,DAY=864e5,MAX_ROWS=60,LEVELS=["critical","high","medium","low"];
 
 /* Dismissed findings are left out here too. Low ones only count once the analyst kept them, like in Trace back. */
 function countedSigns(signs,reviews){
@@ -43,118 +43,118 @@ const lengthOf=time=>{
  const [size,unit]=time>=DAY?[DAY,"day"]:time>=HOUR?[HOUR,"hour"]:[MINUTE,"min"],count=Math.max(1,Math.round(time/size));
  return`${count} ${unit}${count==1||unit=="min"?"":"s"}`
 };
-/* Where each time goes. Long stretches with nothing in them are cut out, so that an attack of an hour isn't one dot in a week. */
-function timeAxis(marks,width){
- const spans=marks.map(({first,last})=>[first,last]).sort((a,b)=>a[0]-b[0]),busy=[];
- for(const [first,last] of spans){const open=busy.at(-1);if(open&&first<=open[1])open[1]=Math.max(open[1],last);else busy.push([first,last])}
- let left=busy.at(-1)[1]-busy[0][0];
- const most=Math.max(0,Math.min(6,Math.floor(width/160)-1)),cuts=new Set();
- for(const [index,gap] of busy.slice(1).map(([first],index)=>[index,first-busy[index][1]]).sort((a,b)=>b[1]-a[1])){
-  if(cuts.size>=most||gap<30*MINUTE||gap<left*.25)break;
-  cuts.add(index);left-=gap
- }
- const parts=[];
- busy.forEach(([first,last],index)=>{if(!index||cuts.has(index-1))parts.push({first,last});else parts.at(-1).last=last});
- const GAP=62,LEAST=54,room=Math.max(parts.length*LEAST,width-GAP*(parts.length-1)),weight=parts.reduce((sum,{first,last})=>sum+Math.sqrt(last-first),0);
- let x=0;
- for(const part of parts){
-  part.x=x;part.width=LEAST+(room-parts.length*LEAST)*(weight?Math.sqrt(part.last-part.first)/weight:1/parts.length);
-  x+=part.width+GAP
- }
- const PAD=12;
- const at=time=>{const part=parts.findLast(({first})=>first<=time)||parts[0],inside=part.width-PAD*2;return part.x+PAD+(part.last>part.first?Math.min(1,(time-part.first)/(part.last-part.first))*inside:inside/2)};
- return{at,parts,breaks:parts.slice(1).map((part,index)=>({x:part.x-GAP/2,text:lengthOf(part.first-parts[index].last)}))}
+/* What happened, in plain words. Names that aren't known here are shown as the log writes them, or as the finding's title. */
+const PLAIN=[
+ [/^message delivered$|^delivered$|^receive$/i,"Got a message"],[/^message blocked$/i,"A message to them was blocked"],
+ [/^click permitted$|^link click$/i,"Opened a link"],[/^click blocked$/i,"Opened a link, and it was blocked"],
+ [/(sign-?in|log-?in|logon|logged ?in).*(error|fail|denied)|(fail|denied).*(sign-?in|log-?in|logon)/i,"Failed sign-in"],
+ [/^sign-in succeeded$|^userloggedin$|^successful login$|(log-?in|sign-?in)[ _-]success/i,"Signed in"],
+ [/^mailitemsaccessed$/i,"Mail was read"],[/^send(as|onbehalf)?$/i,"Mail was sent"],
+ [/^filedownloaded$|^download$/i,"Files were downloaded"],[/^file(accessed|previewed)$/i,"Files were opened"]
+];
+function stepOf(mark){
+ const signs=[...mark.signs].sort((a,b)=>LEVELS.indexOf(a.level)-LEVELS.indexOf(b.level)),plain=PLAIN.find(([name])=>name.test(mark.event||""))?.[1];
+ // An address is marked where it is written, and a link already names its site.
+ const found=mark.found.filter(value=>value!=mark.ip&&!mark.found.some(other=>other!=value&&/^https?:/i.test(other)&&other.includes(value)));
+ const title=plain||signs[0]?.title||mark.event||"Event";
+ return{mark,title,name:title==mark.event?"":mark.event,from:mark.ip?`from ${mark.ip}${mark.found.includes(mark.ip)?" (IOC)":""}`:"",
+  tags:[...signs.map(sign=>({kind:"by-finding",text:sign.title==title?"Finding":`Finding: ${sign.title}`})),...found.map(value=>({kind:"by-ioc",text:`IOC: ${/^[0-9a-f]{32,}$/i.test(value)?value.slice(0,12)+"…":value}`}))]}
 }
-/* Round times inside one part of the axis. `offset` is how far the shown clock is from UTC. */
-function timeTicks(part,offset=0){
- const steps=[1,2,5,10,15,30,60,120,180,360,720,1440,2880,10080,20160,40320].map(minutes=>minutes*MINUTE),span=part.last-part.first;
- if(!span)return[part.first];
- const step=steps.find(step=>span/step*64<=part.width)||steps.at(-1),ticks=[];
- for(let time=Math.ceil((part.first+offset)/step)*step-offset;time<=part.last;time+=step)ticks.push(time);
- return ticks.length?ticks:[part.first]
+const SHARED={ip:"address",domain:"site",url:"link",hash:"file",user:"sender"};
+const shortName=account=>account?account.split("@")[0]:"an account the log doesn't name";
+/* The rows as a story: first the accounts that share something, then those with a finding of their own, then those that were only tried. */
+function spreadStory(rows,indicators){
+ const reached=rows.filter(row=>row.reached),sources=new Set(reached.filter(row=>row.via).map(row=>row.via.account)),linked=reached.filter(row=>row.via||sources.has(row.account));
+ const chain=linked.length?linked:reached,apart=linked.length?reached.filter(row=>!linked.includes(row)):[];
+ const how=(row,index)=>{
+  if(row.via){
+   const time=row.via.to.first-row.via.from.first,kind=indicators.find(({value})=>value==row.via.value)?.kind||"ip";
+   return`${time<MINUTE?"Less than a minute":lengthOf(time)} after ${shortName(row.via.account)}, with the same ${SHARED[kind]||"value"}: ${row.via.value}`
+  }
+  return index?"Shares no address or IOC with the accounts above":"The first account with signs of the attack"
+ };
+ return{chain:chain.map((row,index)=>({row,how:how(row,index),steps:row.marks.map(stepOf)})),apart:apart.map(row=>({row,how:"",steps:row.marks.map(stepOf)})),tried:rows.filter(row=>!row.reached).map(row=>({row,steps:row.marks.map(stepOf)}))}
 }
-const tested={countedSigns,spreadRows,timeAxis,timeTicks};
+const tested={countedSigns,spreadRows,spreadStory,stepOf};
 if(inNode){module.exports=tested;return}
 
 /* ---------- the page ---------- */
-const NAME="No account in the log",ROW=50,TOP=128;
-const reasons=mark=>[...mark.signs.map(sign=>sign.title),...mark.found.map(value=>"IOC: "+value)];
-const span=mark=>mark.first==mark.last?fmtInDisplayZone(mark.first):`${fmtInDisplayZone(mark.first)} to ${fmtInDisplayZone(mark.last)}`;
-const nameOf=account=>account||NAME;
-function under(row){
- if(row.via)return`${row.via.value}, after ${row.via.account?row.via.account.split("@")[0]:"an unnamed account"}`;
- if(!row.reached)return"Only received or tried";
- return reasons(row.marks.find(mark=>!mark.passive))[0]
+const SHOWN=5;
+let current=null;
+const nameOf=account=>account||"No account in the log";
+const count=(number,one,many)=>`${number.toLocaleString("en-US")} ${number==1?one:many}`;
+const day=time=>{const {year,month,day}=displayClock(time);return`${year}-${month}-${day}`},clock=time=>{const {hour,minute}=displayClock(time);return`${hour}:${minute}`};
+const zone=time=>fmtInDisplayZone(time).slice(fmt(time).length+1);
+function nextOnes(linked){
+ const named=linked.slice(0,3).map(({row})=>`${shortName(row.account)} at ${day(row.via.to.first)==day(row.via.from.first)?"":day(row.via.to.first)+" "}${clock(row.via.to.first)}`),more=linked.length-named.length;
+ if(more)named.push(count(more,"more account","more accounts"));
+ return`Then on ${named.length>1?`${named.slice(0,-1).join(", ")} and ${named.at(-1)}`:named[0]}.`
 }
-const cut=(ctx,text,width)=>{if(ctx.measureText(text).width<=width)return text;let end=text.length;while(end&&ctx.measureText(text.slice(0,end)+"…").width>width)end--;return text.slice(0,end)+"…"};
-
-/* Draws the rows, and returns where each mark is so that it can be pointed at. */
-function draw(canvas,view,width,height,selected){
- const css=name=>getComputedStyle(root.document.documentElement).getPropertyValue(name).trim(),dpr=root.devicePixelRatio||1,{rows,note}=view;
- const full=Math.max(height,TOP+rows.length*ROW+24);
- canvas.width=Math.floor(width*dpr);canvas.height=Math.floor(full*dpr);canvas.style.width=width+"px";canvas.style.height=full+"px";
- const ctx=canvas.getContext("2d"),fg=css("--tx"),mut=css("--mut"),line=css("--line"),bg=css("--bg"),bad=css("--bad"),acc=css("--acc"),font=(size,weight="")=>{ctx.font=`${weight} ${size}px Segoe UI,sans-serif`};
- ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=bg;ctx.fillRect(0,0,width,full);
- ctx.fillStyle=fg;font(17,600);ctx.fillText(GRAPH_VIEW_LABELS.timeline,18,28);ctx.fillStyle=mut;font(13);ctx.fillText(cut(ctx,note,width-36),18,49);
- if(!rows.length)return[];
- let at=18;
- const dot=(x,y,to,color,hollow)=>{ctx.beginPath();ctx.roundRect(x-6,y-6,Math.max(12,to-x+12),12,6);ctx.fillStyle=hollow?bg:color;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=hollow?color:bg;ctx.stroke()};
- for(const [color,hollow,text] of [[bad,false,"Finding"],[acc,false,"IOC"],[mut,true,"Only received or tried"]]){dot(at+6,71,0,color,hollow);ctx.fillStyle=fg;ctx.fillText(text,at+19,76);at+=ctx.measureText(text).width+38}
- ctx.strokeStyle=mut;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(at,71);ctx.lineTo(at+22,71);ctx.stroke();ctx.fillStyle=fg;ctx.fillText("Same address or IOC",at+29,76);
-
- const left=Math.min(330,width*.34),axis=timeAxis(rows.flatMap(row=>row.marks),width-left-16),bottom=TOP+rows.length*ROW,yOf=index=>TOP+(index+.5)*ROW,xOf=time=>left+axis.at(time);
- const clock=time=>displayClock(time),two=time=>{const {hour,minute}=clock(time);return`${hour}:${minute}`},day=time=>{const {year,month,day}=clock(time);return`${year}-${month}-${day}`};
- const offset=time=>Date.parse(wallText(clock(time))+"Z")-Math.floor(time/1000)*1000;
- let dated="",clear=0;
- for(const part of axis.parts){
-  ctx.fillStyle=css("--pan");ctx.fillRect(left+part.x,TOP-6,part.width,bottom-TOP+6);
-  const date=day(part.first);font(12,600);ctx.fillStyle=fg;if(date!=dated&&left+part.x>=clear){ctx.fillText(date,left+part.x,TOP-30);clear=left+part.x+ctx.measureText(date).width+8;dated=date}
-  font(12);ctx.textAlign="center";
-  for(const time of timeTicks(part,offset(part.first))){const x=xOf(time),days=part.last-part.first>3*DAY;ctx.strokeStyle=line;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,TOP-6);ctx.lineTo(x,bottom);ctx.stroke();ctx.fillStyle=mut;ctx.fillText(days?day(time).slice(5):two(time),x,TOP-12)}
-  ctx.textAlign="left"
- }
- ctx.textAlign="center";ctx.fillStyle=mut;font(11);
- for(const {x,text} of axis.breaks){ctx.fillText(text,left+x,TOP-12);ctx.setLineDash([3,4]);ctx.strokeStyle=line;ctx.beginPath();ctx.moveTo(left+x,TOP-4);ctx.lineTo(left+x,bottom);ctx.stroke();ctx.setLineDash([])}
- ctx.textAlign="left";
-
- const place=new Map(rows.map((row,index)=>[row.account,index])),spots=[];
- rows.forEach((row,index)=>{
-  const y=yOf(index);
-  if(row.account===selected){ctx.fillStyle=css("--pan2");ctx.fillRect(0,y-ROW/2,width,ROW)}
-  ctx.strokeStyle=line;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,y+ROW/2);ctx.lineTo(width,y+ROW/2);ctx.stroke();
-  font(13,600);ctx.fillStyle=fg;ctx.fillText(cut(ctx,nameOf(row.account),left-34),18,y-3);font(12);ctx.fillStyle=mut;ctx.fillText(cut(ctx,under(row),left-34),18,y+14)
- });
- rows.forEach((row,index)=>{
-  if(!row.via)return;
-  const x0=xOf(row.via.from.first),y0=yOf(place.get(row.via.account)),x1=xOf(row.via.to.first),y1=yOf(index);
-  ctx.strokeStyle=mut;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x0,y1);ctx.lineTo(x1,y1);ctx.stroke()
- });
- const rank=mark=>mark.passive?0:mark.signs.length?2:1;
- rows.forEach((row,index)=>[...row.marks].sort((a,b)=>rank(a)-rank(b)).forEach(mark=>{
-  const x=xOf(mark.first),to=xOf(mark.last),y=yOf(index);dot(x,y,to,mark.signs.length?bad:acc,mark.passive);spots.push({x,to,y,row,mark})
- }));
- return spots
+/* The answer in a sentence or two, above the accounts. */
+function headline({chain,apart,tried}){
+ if(!chain.length)return tried.length?"No account shows that anything succeeded. The accounts below only got a message or had a failed try.":"";
+ const {row}=chain[0],others=chain.length-1;
+ return`It first shows on ${nameOf(row.account)}, on ${day(row.first)} at ${clock(row.first)} ${zone(row.first)}. `+
+  (chain.some(({row})=>row.via)?nextOnes(chain.filter(({row})=>row.via)):others?`${count(others,"more account has","more accounts have")} signs too, but nothing links them.`:apart.length||tried.length?"No other account shares an address or IOC with it.":"No other account shows signs.")
 }
-
-function panelHtml(row){
- const most=40,trace=row.account?`<p><a href="${esc(traceAddress(CID,"user",row.account))}">Trace back this account</a></p>`:"";
- return`<div class="spread-panel-head"><strong class="mono">${esc(nameOf(row.account))}</strong><button type="button" data-spread-close aria-label="Close">×</button></div>
- ${row.via?`<p>${esc(row.via.value)} was used here at ${esc(fmtInDisplayZone(row.via.to.first))}. It was first seen with <b>${esc(nameOf(row.via.account))}</b>, at ${esc(fmtInDisplayZone(row.via.from.first))}.</p>`:""}${trace}
- ${row.marks.slice(0,most).map((mark,index)=>`<div class="spread-event" data-spread-mark="${index}"><b>${esc(mark.event||"Event")}</b>${mark.count>1?` <span class="sub">× ${mark.count.toLocaleString("en-US")}</span>`:""}<div class="sub">${esc(span(mark))}${mark.ip?" · "+esc(mark.ip):""}</div>${reasons(mark).map(reason=>`<div>${esc(reason)}</div>`).join("")}<a href="${esc(`#/case/${encodeURIComponent(CID)}/logs?repo=${encodeURIComponent(mark.repo)}&event=${mark.id}`)}">Open in Logs</a></div>`).join("")}
- ${row.marks.length>most?`<p class="sub">${row.marks.length-most} more not listed.</p>`:""}`
+function notesOf(answer,hidden){
+ return[hidden?`${count(hidden,"more account is","more accounts are")} not shown.`:"",answer.left_out?"Only the first events are shown.":"",answer.unplaced?`${count(answer.unplaced,"event is","events are")} left out because the time is not certain.`:"",answer.unchecked.length?`Could not read: ${answer.unchecked.join(", ")}.`:""].filter(Boolean).join(" ")
 }
-function noteOf(answer,rows,hidden){
- if(!answer.events)return"No logs in this case yet. Import some on the Logs tab.";
- const parts=[rows.length?"Accounts in the order that something suspicious first happened on them.":"No finding or IOC shows in these logs yet. Add an IOC, or check the Findings tab."];
- if(hidden)parts.push(`${hidden} more accounts not shown.`);
- if(answer.left_out)parts.push("Only the first events are shown.");
- if(answer.unplaced)parts.push(`${answer.unplaced.toLocaleString("en-US")} events left out because their time is not certain.`);
- if(answer.unchecked.length)parts.push(`Could not read: ${answer.unchecked.join(", ")}.`);
- return parts.join(" ")
+/* The day is only written when it changes. */
+function stepsHtml(steps){
+ let date="";
+ return steps.map(({mark,title,name,from,tags})=>{
+  const today=day(mark.first),heading=today==date?"":`<li class="spread-day">${today}</li>`;date=today;
+  return`${heading}<li class="spread-step${mark.passive?" passive":""}"><time title="${esc(fmtInDisplayZone(mark.first))}">${clock(mark.first)}</time><div><b>${esc(title)}</b>${mark.count>1?` <span class="sub">${mark.count.toLocaleString("en-US")} times, until ${clock(mark.last)}</span>`:""}<div class="sub">${esc([name,from].filter(Boolean).join(" "))}</div>${tags.map(tag=>`<span class="spread-tag ${tag.kind}">${esc(tag.text)}</span>`).join(" ")}</div><a href="${esc(`#/case/${encodeURIComponent(CID)}/logs?repo=${encodeURIComponent(mark.repo)}&event=${mark.id}`)}">Open in Logs</a></li>`
+ }).join("")
+}
+function cardHtml({row,how,steps},number){
+ return`${row.via?`<div class="spread-link">↓ ${esc(how)}</div>`:""}<article class="guide-card spread-card"><header>${number?`<span class="spread-number">${number}</span>`:""}<div><h3>${esc(nameOf(row.account))}</h3>${how&&!row.via?`<div class="sub">${esc(how)}</div>`:""}</div>${row.account?`<a href="${esc(traceAddress(CID,"user",row.account))}">Trace back</a>`:""}</header>
+ <ol>${stepsHtml(steps.slice(0,SHOWN))}</ol>${steps.length>SHOWN?`<details><summary>${count(steps.length-SHOWN,"more step","more steps")}</summary><ol>${stepsHtml(steps.slice(SHOWN))}</ol></details>`:""}</article>`
+}
+function storyHtml({story,answer,hidden}){
+ if(!answer.events)return'<div class="empty">No logs in this case yet. Import some on the Logs tab.</div>';
+ const {chain,apart,tried}=story,notes=notesOf(answer,hidden);
+ if(!chain.length&&!tried.length)return`<div class="empty">No finding or IOC shows in these logs yet. Add an IOC, or check the Findings tab.${notes?`<p>${esc(notes)}</p>`:""}</div>`;
+ return`<div class="spread-story"><p class="spread-headline">${esc(headline(story))}</p>${notes?`<p class="sub">${esc(notes)}</p>`:""}
+ ${chain.map((entry,index)=>cardHtml(entry,index+1)).join("")}
+ ${apart.length?`<h3>Has a finding, but shares nothing with the others</h3>${apart.map(entry=>cardHtml(entry)).join("")}`:""}
+ ${tried.length?`<details class="guide-card spread-tried" ${chain.length?"":"open"}><summary>${count(tried.length,"account","accounts")} only got a message or had a failed try</summary>${tried.map(({row,steps})=>`<details><summary><b>${esc(nameOf(row.account))}</b> <span class="sub">${esc([...new Set(steps.map(({title})=>title))].join(", "))}</span></summary><ol>${stepsHtml(steps)}</ol></details>`).join("")}</details>`:""}</div>`
+}
+/* The same story as a picture, because a report can only hold one. */
+function spreadPicture(){
+ if(!current?.story.chain.length&&!current?.story.tried.length)return null;
+ const {story}=current,css=name=>getComputedStyle(root.document.documentElement).getPropertyValue(name).trim(),canvas=root.document.createElement("canvas"),ctx=canvas.getContext("2d"),WIDTH=1000,SCALE=2,font=(size,weight="")=>{ctx.font=`${weight} ${size}px Segoe UI,sans-serif`};
+ // Drawn twice: once to measure the height, and once for real.
+ const draw=paint=>{
+  let y=24;
+  const text=(value,x,size,weight,color)=>{
+   font(size,weight);ctx.fillStyle=color;let line="";const put=()=>{y+=size*1.45;if(paint)ctx.fillText(line,x,y);line=""};
+   for(const word of String(value).split(" ")){if(line&&ctx.measureText(line+" "+word).width>WIDTH-x-24)put();line+=(line?" ":"")+word}
+   put()
+  },fg=css("--tx"),mut=css("--mut");
+  const card=({row,how,steps},number)=>{
+   y+=14;if(row.via)text("↓ "+how,28,14,600,css("--acc"));
+   text(`${number?number+".  ":""}${nameOf(row.account)}`,28,17,600,fg);if(how&&!row.via)text(how,50,13,"",mut);
+   let date="";
+   for(const {mark,title,from,tags} of steps.slice(0,SHOWN)){
+    const today=day(mark.first);if(today!=date)text(today,50,12,"",mut);date=today;
+    const top=y;text(clock(mark.first),50,14,"",mut);y=top;text(`${title}${mark.count>1?` (${mark.count} times)`:""}${from?`, ${from}`:""}`,104,14,600,mark.passive?mut:fg);
+    if(tags.length)text(tags.map(tag=>tag.text).join("  ·  "),104,12,"",mut)
+   }
+   if(steps.length>SHOWN)text(`and ${count(steps.length-SHOWN,"more step","more steps")}`,104,12,"",mut)
+  };
+  text(headline(story),28,16,600,fg);story.chain.forEach((entry,index)=>card(entry,index+1));
+  if(story.apart.length){y+=20;text("Has a finding, but shares nothing with the others",28,15,600,mut);story.apart.forEach(entry=>card(entry))}
+  if(story.tried.length){y+=20;text("Only got a message or had a failed try",28,15,600,mut);text(story.tried.map(({row})=>nameOf(row.account)).join(", "),28,13,"",fg)}
+  return y+24
+ };
+ const height=draw(false);canvas.width=WIDTH*SCALE;canvas.height=Math.min(16000,Math.ceil(height*SCALE));
+ ctx.scale(SCALE,SCALE);ctx.fillStyle=css("--bg");ctx.fillRect(0,0,WIDTH,height);draw(true);return canvas
 }
 /* `isCurrent` says whether this view is still the one on screen once the answer arrives. */
 async function showSpread(box,isCurrent){
- box.innerHTML='<div class="empty">Checking the logs…</div>';
+ current=null;box.innerHTML='<div class="empty">Checking the logs…</div>';root.onresize=null;
  const indicators=(C.iocs||[]).filter(({value})=>String(value||"").trim()).map(({kind,value})=>({kind,value:value.trim()}));
  let answer;
  try{
@@ -163,31 +163,8 @@ async function showSpread(box,isCurrent){
   answer=await response.json()
  }catch(error){if(isCurrent())box.innerHTML=`<div class="empty">Could not check the logs: ${esc(error.message)}</div>`;return}
  if(!isCurrent())return;
- const {rows,hidden}=spreadRows(answer,C.findings,indicators),view={rows,note:noteOf(answer,rows,hidden)};
- box.innerHTML='<div id="spread-scroll"><canvas id="gc" role="img"></canvas></div><div id="spread-tip" class="map-tooltip" role="tooltip"></div><div id="gside" class="hide"></div>';
- const canvas=box.querySelector("#gc"),scroll=box.querySelector("#spread-scroll"),tip=box.querySelector("#spread-tip"),side=box.querySelector("#gside");
- canvas.setAttribute("aria-label",`${view.note} ${rows.map(row=>`${nameOf(row.account)}, ${fmtInDisplayZone(row.first)}`).join("; ")}`);
- let spots=[],selected=null;
- const redraw=()=>{side.classList.toggle("hide",!selected);spots=draw(canvas,view,Math.max(560,scroll.clientWidth-(selected?300:0)),scroll.clientHeight-1,selected?.account)};
- const near=event=>{const x=event.offsetX,y=event.offsetY;return{marks:spots.filter(spot=>Math.abs(spot.y-y)<12&&x>=spot.x-9&&x<=spot.to+9),row:rows[Math.floor((y-TOP)/ROW)]}};
- const hide=()=>{tip.style.display="none"};
- canvas.onpointermove=event=>{
-  const {marks,row}=near(event);canvas.style.cursor=y(event)&&row?"pointer":"default";
-  if(!marks.length)return hide();
-  const listed=marks.slice(-4).reverse();
-  tip.textContent=listed.map(({mark})=>`${mark.event||"Event"}${mark.count>1?` × ${mark.count}`:""}\n${span(mark)}${mark.ip?"\n"+mark.ip:""}\n${reasons(mark).join("\n")}`).join("\n\n")+(marks.length>4?`\n\nand ${marks.length-4} more`:"");
-  tip.style.display="block";const frame=box.getBoundingClientRect(),left=event.clientX-frame.left,top=event.clientY-frame.top;
-  tip.style.left=Math.max(8,Math.min(left+12,frame.width-tip.offsetWidth-8))+"px";tip.style.top=Math.max(8,Math.min(top+14,frame.height-tip.offsetHeight-8))+"px"
- };
- const y=event=>event.offsetY>=TOP;
- canvas.onpointerleave=hide;
- canvas.onclick=event=>{
-  if(!y(event))return;const {marks,row}=near(event);if(!row)return;hide();
-  selected=row;side.innerHTML=panelHtml(row);side.querySelector("[data-spread-close]").onclick=()=>{selected=null;redraw()};redraw();side.scrollTop=0;
-  const wanted=marks.length&&side.querySelector(`[data-spread-mark="${row.marks.indexOf(marks.at(-1).mark)}"]`);if(wanted)showPlace(wanted)
- };
- redraw();
- root.onresize=()=>{if(canvas.isConnected)redraw()}
+ const {rows,hidden}=spreadRows(answer,C.findings,indicators);current={story:spreadStory(rows,indicators),answer,hidden};
+ box.innerHTML=`<div id="spread-scroll">${storyHtml(current)}</div>`
 }
-Object.assign(root,{showSpread})
+Object.assign(root,{showSpread,spreadPicture})
 })(globalThis);
