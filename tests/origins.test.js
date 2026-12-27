@@ -1,7 +1,7 @@
 // Run with: node --test tests/origins.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { timelineOrigins, iocOrigin, lineOrigin, markLines, followLines, lineGroups, withGuesses, lineNumbers, originHref } = require("../static/origins.js");
+const { timelineOrigins, iocOrigin, lineOrigin, markLines, followLines, lineGroups, withGuesses, markTyped, writtenBy, addedBy, lineNumbers, originHref } = require("../static/origins.js");
 const { mergeTimeline, mergeIoc } = require("../static/duplicates.js");
 const { mergeVersions, mergeLookups } = require("../static/merge.js");
 const { applyPlan } = require("../static/ai-import.js");
@@ -87,4 +87,27 @@ test("lines without an origin get the one their text gives away", () => {
   assert.equal(lineOrigin(all, "analysis", "Known").from, "finding");
   assert.equal(lineOrigin(all, "analysis", "Suggested").from, "playbook");
   assert.equal(all.length, 2);
+});
+
+test("what someone types is marked as theirs, and the rest keeps its origin", () => {
+  const me = { from: "person", name: "alex on PC-1" }, list = [{ field: "analysis", text: "Known", origin: { from: "finding" } }];
+  const all = markTyped(list, "analysis", ["Known", "Old"], ["Known", "Old", "New", ""], me);
+  assert.equal(lineOrigin(all, "analysis", "Known").from, "finding");
+  assert.equal(lineOrigin(all, "analysis", "Old"), null);
+  assert.equal(lineOrigin(all, "analysis", "New"), me);
+  assert.equal(all.length, 2);
+  assert.equal(markTyped(all, "analysis", ["Known", "Old", "New"], ["Known", "Old"], me).length, 1);
+});
+
+test("the audit trail says who wrote older lines and added older entries", () => {
+  const entries = [
+    { area: "writeup", field: "analysis", before: "One", after: "One\nTwo", by: "sam", computer: "PC-2", at: 3 },
+    { area: "timeline", action: "added", id: "t1", by: "kim", at: 2 },
+    { area: "case", action: "created", by: "alex", at: 1 },
+  ];
+  assert.deepEqual(writtenBy(entries, "analysis", "Two"), { from: "person", name: "sam on PC-2", at: 3 });
+  assert.equal(writtenBy(entries, "analysis", "One"), null);
+  assert.equal(writtenBy(entries, "owner", "Alex").from, "created");
+  assert.equal(addedBy(entries, "timeline", "t1").name, "kim");
+  assert.equal(addedBy(entries, "timeline", "t2"), null);
 });
