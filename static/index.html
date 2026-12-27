@@ -236,8 +236,9 @@ dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 #p-iocs{max-width:1540px;width:100%;margin:0 auto}
 .origin-marks{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0}.origin-marks:empty{display:none}.origin-mark.unknown{border-style:dashed;background:none}.response-phase-sources{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}details[open]>summary .response-phase-sources{display:none}
 .report-sources{max-height:340px;margin:0 0 12px;padding:0;overflow:auto;list-style:none;border:1px solid var(--line-soft);border-radius:var(--radius-sm)}.report-sources li{padding:8px 11px;overflow-wrap:anywhere}.report-sources li+li{border-top:1px solid var(--line-soft)}
-.origin-mark{display:inline-flex;align-items:center;gap:6px;max-width:min(420px,100%);padding:2px 9px;border:1px solid var(--line);border-radius:999px;background:var(--pan2);color:var(--mut);font-size:13px;font-weight:400;line-height:1.5;text-align:left;white-space:nowrap}
-a.origin-mark b,button.origin-mark b{color:var(--acc)}a.origin-mark:hover,button.origin-mark:hover{border-color:var(--acc)}.origin-name{overflow:hidden;text-overflow:ellipsis}
+.origin-mark{display:inline-flex;align-items:center;gap:6px;max-width:min(420px,100%);padding:2px 9px;border:1px solid color-mix(in srgb,var(--from) 55%,var(--pan));border-radius:999px;background:color-mix(in srgb,var(--from) 15%,var(--pan));color:color-mix(in srgb,var(--from) 15%,var(--tx));font-size:13px;font-weight:400;line-height:1.5;text-align:left;white-space:nowrap;--from:#7c8799}
+.origin-mark[data-from="person"]{--from:#e0ae00}.origin-mark[data-from="playbook"]{--from:#8b5cf6}.origin-mark[data-from="ai"]{--from:#e0479e}.origin-mark[data-from="details"]{--from:#0d9488}.origin-mark[data-from="finding"]{--from:#e5484d}.origin-mark[data-from="trace"]{--from:#f07318}.origin-mark[data-from="logs"]{--from:#2b7de9}.origin-mark[data-from="graph"]{--from:#06a3c9}.origin-mark[data-from="note"]{--from:#3a9d4b}
+.origin-mark b{color:color-mix(in srgb,var(--from) 45%,var(--tx))}a.origin-mark b,button.origin-mark b{text-decoration:underline;text-underline-offset:3px}a.origin-mark:hover,button.origin-mark:hover{border-color:var(--from)}.origin-name{overflow:hidden;text-overflow:ellipsis}
 .timeline-item.picked .timeline-card-body{border-color:#e39319;box-shadow:0 0 0 2px #e39319;background:color-mix(in srgb,#e39319 9%,var(--pan))}.origin-found{animation:origin-found 2.5s ease-out}@keyframes origin-found{0%,40%{outline:2px solid var(--acc);outline-offset:4px}100%{outline:2px solid transparent;outline-offset:4px}}
 #p-findings{max-width:none}.findings-page{max-width:1080px;margin:0 auto}
 #p-audit{max-width:none}.audit-page{max-width:1080px;margin:0 auto}.audit-heading,.audit-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px}.audit-heading h2{flex:1;margin:0;font-size:26px;letter-spacing:-.02em}.audit-tools label{display:flex;align-items:center;gap:8px;color:var(--mut)}.audit-tools select{width:auto;margin:0}.audit-tools input{flex:1 1 220px;width:auto;margin:0}#audit-more{display:block;margin:16px auto}#audit-more[hidden]{display:none}
@@ -1747,11 +1748,11 @@ const openGuideDetails=new Set();
 /* Text for a tool that is not added or saved yet. Requests are saved as they are typed. */
 const guideDrafts=new Map(),guideDraftKey=field=>`${CID}:${field}`;
 const GUIDE_SUGGESTED=`<span class="guide-from" data-from="suggested" title="LogLens recommends this log for this incident type or for what is in the case">LogLens suggests</span>`;
-/* Shows who made older requests, once the audit trail is read. */
-function drawRequested(){document.querySelectorAll("#guide-content [data-requested-by]").forEach(element=>{const request=C?.log_guide?.requests.find(({id})=>id==element.dataset.requestedBy);if(request)element.outerHTML=requestedMarkup(request)})}
+/* Shows when older requests were made, once the audit trail is read. */
+function drawRequested(){document.querySelectorAll("#guide-content [data-requested-at]").forEach(element=>{const request=C?.log_guide?.requests.find(({id})=>id==element.dataset.requestedAt);if(request)element.outerHTML=requestedMarkup(request)})}
 function requestedMarkup(request){
- const {who,at}=requestedBy(request,auditEntries()),when=at?fmtInDisplayZone(at):"";
- return `<div class="guide-requested" data-requested-by="${esc(request.id)}"><span class="guide-from" data-from="person">Investigator requested</span>${who||at?`<span class="sub" title="${esc(when)}">${esc([who,when.slice(0,10)].filter(Boolean).join(" · "))}</span>`:""}</div>`
+ const at=requestedAt(request,auditEntries()),when=at?fmtInDisplayZone(at):"";
+ return `<div class="guide-requested" data-requested-at="${esc(request.id)}"><span class="guide-from" data-from="person">Investigator requested</span>${at?`<span class="sub" title="${esc(when)}">${esc(when.slice(0,10))}</span>`:""}</div>`
 }
 function guideRequestMarkup(request){
  const id=esc(request.id),field=(key,label,type)=>`<label>${label}<input type="${type}" autocomplete="off" id="guide-${id}-${key}" data-guide-field="${key}" value="${esc(request[key]||"")}"></label>`;
