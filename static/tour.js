@@ -43,7 +43,7 @@ const STEPS=[
 
  {part:"Findings",at:"findings",on:"#finding-list",open:"findings",title:"What stands out",text:"Rules look through every log in the case and list what is worth a look, the worst first. Click one to open it. <b>Keep</b> what matters and <b>Dismiss</b> what is normal. <b>Exclude</b> leaves out a source you trust, such as your office's address.",tip:"Findings go into the timeline only when you choose <b>Pin to timeline</b>."},
  {part:"Findings",at:"findings",on:"#trace-card",open:"trace",title:"Trace back",text:"Start from something you know is bad, here the attacker's address. LogLens follows it to the <b>likely start</b>, step by step, and lists the other accounts it reached. It also says what your logs can't show."},
- {part:"Findings",at:"findings",on:"#finding-coverage",open:"coverage",title:"What was checked",text:"Some files can be checked better than others. This lists each file, how LogLens read it and what limits the result.",tip:"<b>Findings rules</b>, below it, opens the list of every rule."},
+ {part:"Findings",at:"findings",on:"#finding-coverage",open:"coverage",title:"What was checked",text:"Some files can be checked better than others. This lists each file, how LogLens read it and what limits the result.",tip:"<b>Detection rules</b>, below it, opens the list of every rule."},
 
  {part:"IOCs",at:"iocs",on:".ioc-results:not(.observed-entities)",title:"Indicators",text:"The IP addresses, accounts, domains and files that matter in this case. Paste a list to add several at once. The note you write on one also goes into the report."},
  {part:"IOCs",at:"iocs",on:".ioc-check-panel",title:"Look them up",text:"Checks indicators with VirusTotal, AbuseIPDB and AlienVault OTX, once you have added your keys. It only runs when you start it, and results are saved with the case. Lookups are off in the tour."},
@@ -69,7 +69,7 @@ const STEPS=[
 
  {part:"Across cases",at:"#/ioc-registry",on:"#v-play .global-page",title:"IOC Registry",text:"Every indicator from every case, with the cases it was seen in. Click one to classify it, set your confidence and add tags. Open it with the fingerprint icon at the top."},
  {part:"Across cases",at:"#/knowledge-base",on:".knowledge-layout",title:"Knowledge Base",text:"Pages for what your team wants to keep, such as procedures and contacts. Sort them into folders and export them to Word. Open it with the book icon at the top."},
- {part:"Across cases",at:"#/findings-rules",on:"#rules-list",title:"Findings rules",text:"Every rule that looks through your logs. Open one to read exactly what it checks, or turn it off. <b>Write a rule</b> has a guide, a prompt for your AI assistant and links to learn more. Open this page from the Workspace menu."},
+ {part:"Across cases",at:"#/detection-rules",on:"#rules-list",title:"Detection rules",text:"Every rule that looks through your logs. Open one to read exactly what it checks, or turn it off. <b>Write a rule</b> has a guide, a prompt for your AI assistant and links to learn more. Open this page from the Workspace menu."},
  {part:"Across cases",at:"#/playbooks",on:".playbook-layout",title:"Playbooks",text:"What each type of case starts with: its tasks, intake questions and suggested wording. Edit them, add your own, or share them with your team."},
 
  {part:"Settings",at:"#/",on:"#time-zone-display",title:"The clock",text:"Click it to switch every time in LogLens between UTC, Eastern and local."},

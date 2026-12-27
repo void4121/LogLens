@@ -16,7 +16,7 @@ web pages and the API on `127.0.0.1`. Details are in [ARCHITECTURE.md](./ARCHITE
 | change what a case stores | `src/model.rs`. Older case files must still open, so give new fields a default |
 | change how cases are read or saved | `src/case_store.rs` and `src/sync.rs` |
 | add or change a rule for findings | `rules/*.yml`, in the Sigma format. Add an event it finds to the tests in `src/rules.rs` |
-| change the Findings rules page or its writing guide | `static/rules-page.js` |
+| change the Detection rules page or its writing guide | `static/rules-page.js` |
 | add a check that compares several events | `src/findings.rs` |
 | change what an exclusion can match | `src/exclusions.rs` |
 | map a product's columns for the rules | `src/seen.rs` |

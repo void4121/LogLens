@@ -99,10 +99,11 @@ const time=event=>event.ts==null?"No time":event.zone_unknown?`${fmtUtc(event.ts
 const badge=level=>`<span class="finding-level" data-level="${severityClass(level)}">${esc(level)}</span>`;
 const techniques=list=>list.map(id=>`<a class="badge" href="${esc(attackTechniqueUrl(id))}" target="_blank" rel="noopener">${esc(id)}</a>`).join(" ");
 const logAddress=(event,repos)=>`#/case/${CID}/logs?repo=${encodeURIComponent(repos[event.repo])}&event=${event.id}`;
-const ruleAddress=id=>"#/findings-rules?rule="+encodeURIComponent(id);
-const isPinned=event=>C.timeline.some(entry=>entry.ev===event.id);
+const ruleAddress=id=>"#/detection-rules?rule="+encodeURIComponent(id);
+const pinnedEntry=event=>C.timeline.find(entry=>entry.ev===event.id),isPinned=event=>!!pinnedEntry(event);
+const timelineAddress=(caseId,entry)=>`#/case/${caseId}/timeline?entry=${encodeURIComponent(entry.id)}`;
 /* An event row. `at` finds the event again when a button is pressed. */
-const eventRow=(event,repos,at)=>`<tr><td class="finding-time">${esc(time(event))}</td><td><b>${esc(event.event||event.log_type)}</b><div class="sub">${esc([event.actor,event.ip].filter(Boolean).join(" · "))}</div>${event.summary?`<div class="finding-text">${esc(event.summary)}</div>`:""}<div class="sub">${esc(event.file)}</div></td><td class="finding-buttons"><a href="${esc(logAddress(event,repos))}">Open in Logs</a>${isPinned(event)?`<a href="#/case/${CID}/timeline" title="This event is pinned. Open the Timeline tab.">✓ Pinned to Timeline</a>`:`<button type="button" data-finding-pin="${at}">Pin to timeline</button>`}</td></tr>`;
+const eventRow=(event,repos,at)=>`<tr><td class="finding-time">${esc(time(event))}</td><td><b>${esc(event.event||event.log_type)}</b><div class="sub">${esc([event.actor,event.ip].filter(Boolean).join(" · "))}</div>${event.summary?`<div class="finding-text">${esc(event.summary)}</div>`:""}<div class="sub">${esc(event.file)}</div></td><td class="finding-buttons"><a href="${esc(logAddress(event,repos))}">Open in Logs</a>${isPinned(event)?`<a href="${esc(timelineAddress(CID,pinnedEntry(event)))}" title="Show this event on the Timeline tab">✓ Pinned to Timeline</a>`:`<button type="button" data-finding-pin="${at}">Pin to timeline</button>`}</td></tr>`;
 
 /* What an entry added from here remembers, so that the analyst can come back to it. */
 const findingOrigin=(finding,subject)=>newOrigin("finding",{name:finding.title,target:reviewId(finding,subject)});
@@ -191,7 +192,7 @@ function draw(){
  box.innerHTML=`<div class="findings-page"><div class="finding-heading">${asked.value?`<button type="button" id="trace-close">← All findings</button>`:""}<h2>${asked.value?"Trace back":"Findings"}</h2></div>
  <section class="guide-card" id="trace-card"><form id="trace-form" class="trace-form"><label>Type <select id="trace-kind"><option value="">Detect</option>${Object.entries(KIND_NAMES).map(([kind,label])=>`<option value="${kind}" ${kind==asked.kind?"selected":""}>${label}</option>`).join("")}</select></label><label class="trace-value">Trace something bad back to where it began <input id="trace-value" type="search" value="${esc(asked.value)}" placeholder="Account, IP address, link, file hash or app" autocomplete="off"></label><button class="pri" ${tracing?"disabled":""}>Trace back</button></form><div id="trace-result" aria-live="polite">${traceHtml()}</div></section>
  ${asked.value?"":`<div id="finding-list">${findingsHtml()}</div>${coverageHtml()}`}
- <p class="finding-rules-link"><a href="#/findings-rules">Findings rules</a>${answer?.events?` <span class="sub">${number(answer.rules,"rule")} on${answer.rules_off?`, ${number(answer.rules_off,"rule")} turned off`:""}</span>`:""}</p></div>`;
+ <p class="finding-rules-link"><a href="#/detection-rules">Detection rules</a>${answer?.events?` <span class="sub">${number(answer.rules,"rule")} on${answer.rules_off?`, ${number(answer.rules_off,"rule")} turned off`:""}</span>`:""}</p></div>`;
  box.querySelectorAll("details:not([data-finding-card])").forEach(item=>{const key=detailsKey(item);if(known.has(key))item.open=opened.has(key)});
  root.document.getElementById("panes").scrollTop=scroll;
  connect(box)

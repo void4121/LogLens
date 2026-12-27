@@ -139,7 +139,7 @@ The **Findings** tab checks every log in the case, in all log sets, and lists wh
 - Findings start closed, with the number of accounts or addresses in each. Click one to see them, why it matters and when it can be normal.
 - **Keep** marks one that matters. **Dismiss** hides one that is normal, and it returns if more events arrive. Both are saved with the case. **Dismiss all** does this for an entire finding, except for what you kept.
 - **Exclude** leaves out a source you trust, as described below.
-- **Pin to timeline** adds an event to the timeline. Nothing is added by itself, and the report doesn't list findings.
+- **Pin to timeline** adds an event to the timeline. Nothing is added by itself, and the report doesn't list findings. **Pinned to Timeline** then opens that entry and marks it.
 
 ### Leave out what you know is fine
 
@@ -181,9 +181,9 @@ This list shows how LogLens read each file and how many rules fit it:
 
 If accounts or addresses are missing, [match the columns](#import-other-kinds-of-logs) of that file. If its time zone is unknown, [set it](#time-zones), so that its events can be compared with other files.
 
-### Findings rules
+### Detection rules
 
-Choose **Workspace → Findings rules**, or the link at the bottom of the Findings tab, to see every rule. Open one to read what it checks, when a match is normal, and its exact text.
+Choose **Workspace → Detection rules**, or the link at the bottom of the Findings tab, to see every rule. Open one to read what it checks, when a match is normal, and its exact text.
 
 - **Turn a rule off** with the switch beside it. This applies to every case on your computer. All rules are on at first.
 - **Clues** are rules that never make a finding. Trace back uses them to tell the steps of an attack apart.

@@ -27,7 +27,7 @@ New in 0.9.0:
 - **Trace back:** start from a bad IP address, account, link or file, and see the likely start of the attack, each step after it, and the other accounts it reached. You can also start it from an event or an indicator.
 - **Where it came from:** what was added from another tab has a small mark. Click it to go back to the finding, trace, log event, graph or note.
 - **Log guide:** what you or a coworker asked for is marked **Investigator requested**, with who and when. **LogLens suggests** marks the logs nobody has requested yet.
-- **Findings rules:** a page under **Workspace** shows every rule with its exact text. Turn rules on or off, add Sigma rules, or write your own with the guide or your AI assistant.
+- **Detection rules:** a page under **Workspace** shows every rule with its exact text. Turn rules on or off, add Sigma rules, or write your own with the guide or your AI assistant.
 - **Audit:** a new tab lists what changed in a case, when, and on which computer, with a button to go to each change. It starts with changes made in this version.
 - **Personalization:** a page under **Workspace** for the theme, page width, background and guided tour. It can also put the case tabs in a menu that slides out from the left.
 - **Report:** the sections use the full width, with an index that shows what is reviewed or has changed. The eye button turns on the live preview.

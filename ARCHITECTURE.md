@@ -17,7 +17,7 @@
 - `static/merge.js` Three-way merge the page runs when a save returns 409. Test with `node --test tests/merge.test.js`.
 - `static/case-tools.js` Calculations the page uses: write-up drafts, time zones, map projection, indicator text. Test with `node --test tests/case-tools.test.js`.
 - `static/log-guide.js` The log guide: what to pull from each tool, for which incident types, and the suggested people and dates. Test with `node --test tests/log-guide.test.js`.
-- `static/rules-page.js` The Findings rules page. Rules that are turned off are in `finding-rules-off.json` in the settings folder. Test with `node --test tests/rules-page.test.js`.
+- `static/rules-page.js` The Detection rules page. Rules that are turned off are in `finding-rules-off.json` in the settings folder. Test with `node --test tests/rules-page.test.js`.
 - `static/log-suggestions.js` Suggests which logs to pull next, with fixed rules. Test with `node --test tests/log-suggestions.test.js`.
 - `static/duplicates.js` Finds entries that may be recorded twice and merges two of them. Test with `node --test tests/duplicates.test.js`.
 - `static/origins.js` Remembers where something was added from, and draws the mark that goes back to it. Test with `node --test tests/origins.test.js`.

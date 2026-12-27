@@ -1,5 +1,5 @@
 "use strict";
-/* The Findings rules page, opened from the Workspace menu: every rule with its exact text, a switch for each, and a
+/* The Detection rules page, opened from the Workspace menu: every rule with its exact text, a switch for each, and a
    window to write one. Rules are read and run by `src/rules.rs`. Nothing here sends a rule or a log anywhere. */
 (root=>{
 const LEVELS=["critical","high","medium","low","informational"];
@@ -81,7 +81,7 @@ let library=null,failure="",upload=null,filter={text:"",level:"",state:""},wante
 const draft={text:START,file:"",wish:"",sample:"",answer:""};
 const opened=new Set();
 const get=id=>root.document.getElementById(id);
-const shown=()=>root.location.hash.split("?")[0]=="#/findings-rules";
+const shown=()=>root.location.hash.split("?")[0]=="#/detection-rules";
 const count=(number,one)=>`${number.toLocaleString("en-US")} ${one}${number==1?"":"s"}`;
 const link=(label,href)=>`<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>`;
 async function answerOf(response){if(!response.ok)throw Error(await response.text()||`The server answered ${response.status}.`);return response.json()}
@@ -110,9 +110,9 @@ function noticesHtml(){
 function drawRules(){
  if(!shown())return;
  const page=get("v-play");
- if(!library){page.innerHTML=`<div class="global-page"><h1>Findings rules</h1><p class="sub">${failure?"Could not read the rules: "+esc(failure):"Loading…"}</p></div>`;return}
+ if(!library){page.innerHTML=`<div class="global-page"><h1>Detection rules</h1><p class="sub">${failure?"Could not read the rules: "+esc(failure):"Loading…"}</p></div>`;return}
  const scroll=page.scrollTop,options=(list,value)=>list.map(([id,label])=>`<option value="${id}" ${id==value?"selected":""}>${label}</option>`).join("");
- page.innerHTML=`<div class="global-page findings-rules"><div class="global-heading"><div><h1>Findings rules</h1></div><div class="global-toolbar"><button type="button" class="pri" id="rule-write">Write a rule</button><button type="button" id="rule-files-open">Add rule files</button><input type="file" id="rule-files" accept=".yml,.yaml" multiple hidden></div></div>
+ page.innerHTML=`<div class="global-page detection-rules"><div class="global-heading"><div><h1>Detection rules</h1></div><div class="global-toolbar"><button type="button" class="pri" id="rule-write">Write a rule</button><button type="button" id="rule-files-open">Add rule files</button><input type="file" id="rule-files" accept=".yml,.yaml" multiple hidden></div></div>
  <div id="rules-notices">${noticesHtml()}</div>
  <div class="rules-status"><input type="search" id="rules-search" value="${esc(filter.text)}" placeholder="Search rules" aria-label="Search rules"><select id="rules-level" aria-label="Severity">${options([["","Every severity"],["critical","Critical"],["high","High"],["medium","Medium"],["low","Low"],["informational","Clues"]],filter.level)}</select><select id="rules-state" aria-label="Which rules">${options([["","All rules"],["on","On"],["off","Off"],["own","Yours"]],filter.state)}</select><span id="rules-count" class="rules-status" style="margin:0" aria-live="polite">${statusHtml()}</span></div>
  <div id="rules-list">${listHtml()}</div></div>`;
