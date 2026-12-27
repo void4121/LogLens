@@ -57,6 +57,10 @@ static PRODUCTS: &[Product] = &[
 /// A log that LogLens doesn't know.
 static UNKNOWN: Product = product("unknown", "Unknown log", false);
 
+pub fn products() -> &'static [Product] {
+    PRODUCTS
+}
+
 pub fn find_product(id: &str) -> &'static Product {
     PRODUCTS
         .iter()

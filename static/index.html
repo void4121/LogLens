@@ -254,6 +254,10 @@ a.origin-mark b,button.origin-mark b{color:var(--acc)}a.origin-mark:hover,button
 @media(max-width:760px){.finding>details>summary{flex-wrap:wrap;padding-right:14px}.finding-name{flex-basis:70%}.finding-actions{position:static;padding:0 14px 12px}}
 .finding-line{justify-content:space-between}.finding-line>div:first-child{flex:1;min-width:220px;overflow-wrap:anywhere}.finding-subject{padding:10px 0;border-top:1px solid var(--line-soft)}.finding-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:7px}td.finding-buttons{display:table-cell;width:190px}td.finding-buttons>*{margin:0 7px 4px 0}
 .findings-page table{width:100%;border-collapse:collapse}.findings-page td{vertical-align:top;overflow-wrap:anywhere}.finding-time{width:200px}.finding-text{font-size:13px}.finding-author{margin:10px 0 0}.trace-why td{border-bottom:0;padding-bottom:0;background:var(--pan2)}
+.finding-buttons>*{white-space:nowrap}#trace-rules{margin:0 0 16px}#trace-rules h3{margin:14px 0 4px}#trace-rules .finding-line{gap:14px}#trace-rules .finding-line>div{flex:1;min-width:220px}.finding-rules-link{margin:14px 0 4px}.finding-rules-link a{font-weight:700}
+.rule-row.off{--level:#5d6b7e}.rule-row.off :is(.finding-name,.finding-level){opacity:.65}.rule-row>details>summary{align-items:flex-start;padding-right:110px}.rule-row>details>summary::before{margin-top:9px}.rule-row .finding-name .sub{display:block;margin-top:2px;font-size:14px;font-weight:400}.rule-switch{display:flex;align-items:center;gap:8px;min-width:62px;padding:6px 0;font-weight:700;cursor:pointer}.rule-switch input{width:20px;height:20px;margin:0;accent-color:#1a6fd6}
+.rule-code{max-height:480px;margin:8px 0;padding:12px 14px;overflow:auto;background:var(--pan2);border:1px solid var(--line);border-radius:var(--radius-sm);font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre}.rule-about{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:8px 0}.rule-about dt{color:var(--mut)}.rule-about dd{margin:0;overflow-wrap:anywhere}.rules-status{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px}.rules-status input[type=search]{flex:1;min-width:200px}.rules-status select{width:auto}
+.rule-writer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}.rule-writer textarea{width:100%}.rule-writer #rule-text{min-height:min(460px,52vh);overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre}#rule-problem:not(:empty){margin:8px 0;padding:10px 12px;border:1px solid #c0392b;border-left-width:5px;border-radius:var(--radius-sm)}.rule-writer h3{margin:16px 0 4px}.rule-writer :is(ol,ul){margin:6px 0;padding-left:22px}.rule-writer li{margin:7px 0}.rule-writer td{padding:4px 10px 4px 0;text-align:left;vertical-align:top}@media(max-width:900px){.rule-writer{grid-template-columns:minmax(0,1fr)}}
 .trace-form{align-items:end;margin:10px 0 14px}.trace-value{flex:1;min-width:240px}.trace-value input{width:100%}.trace-start{margin:0 0 12px;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:var(--radius-sm)}.trace-start h3{margin:0;font-size:20px}.trace-start p{margin:5px 0}#trace-result>h3{margin:18px 0 6px}
 .storage-card{margin-top:18px;padding:16px;background:var(--pan);border:1px solid var(--line-soft);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)}
 .storage-card input{margin:7px 0}
@@ -403,8 +407,8 @@ header,#v-cases,#v-play,#v-config,#v-case{position:relative;z-index:1}
 }
 #p-evidence.on{max-width:none;width:100%;min-height:100%}
 #log-guide-open{margin-left:auto}
-dialog:is(#guide-dialog,#ai-import){width:min(1120px,96vw);height:92vh;max-height:92vh;padding:0;overflow:hidden;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-md)}dialog:is(#guide-dialog,#ai-import)[open]{display:flex;flex-direction:column}dialog:is(#guide-dialog,#ai-import)::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}
-#guide-content,#ai-import-content{flex:1;min-height:0;overflow:auto;padding:18px 22px}
+dialog:is(#guide-dialog,#ai-import,#rule-dialog){width:min(1120px,96vw);height:92vh;max-height:92vh;padding:0;overflow:hidden;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-md)}dialog:is(#guide-dialog,#ai-import,#rule-dialog)[open]{display:flex;flex-direction:column}dialog:is(#guide-dialog,#ai-import,#rule-dialog)::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}
+#guide-content,#ai-import-content,#rule-dialog-content{flex:1;min-height:0;overflow:auto;padding:18px 22px}
 .guide-heading{display:flex;align-items:center;gap:18px;flex:none;padding:16px 22px;background:var(--pan);border-bottom:1px solid var(--line)}.guide-heading>div:first-child{flex:1;min-width:0}.guide-heading p{margin:4px 0 0}
 .guide-counts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 .guide-card{margin:0 0 14px;padding:16px 18px;background:var(--pan);border:1px solid var(--line-soft);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)}.guide-card h3{margin:0 0 4px}.guide-card>p{margin:4px 0 10px}
@@ -548,7 +552,7 @@ body[data-tabs="icons"] nav.tabs .tab-name{position:absolute;width:1px;height:1p
 #tour-card h2{margin:10px 0 4px;color:var(--tx);font-size:17px;letter-spacing:0;text-transform:none}#tour-card p{margin:0 0 8px}
 .tour-top,.tour-actions{display:flex;align-items:center;gap:8px}.tour-top select{width:auto;max-width:170px}.tour-top .sub{margin-right:auto}.tour-actions{margin-top:12px}.tour-actions span{margin-right:auto}
 </style></head><body>
-<header><a href="#/" id="home-brand" class="brand" title="Go to dashboard" aria-label="LogLens dashboard"><img src="/loglens-logo.svg" alt="" width="28" height="28" style="vertical-align:middle;margin-right:7px"><span>LogLens</span></a><input class="t hide" id="ctitle" autocomplete="off" aria-label="Case title"><span id="case-badges"></span><span class="sub hide" id="saved"></span><span style="flex:1" id="sp"></span><a class="header-icon" id="nav-ioc" href="#/ioc-registry" title="IOC Registry" aria-label="IOC Registry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9"/><path d="M12 3a9 9 0 0 1 9 9"/><path d="M12 6a6 6 0 0 0-6 6"/><path d="M12 6a6 6 0 0 1 6 6v1"/><path d="M12 9a3 3 0 0 0-3 3v3a3 3 0 0 0 3 3"/><path d="M15 12v3a6 6 0 0 1-3 5.2"/><path d="M6 13v1a6 6 0 0 0 2.5 4.9"/><path d="M18 13v1a7 7 0 0 1-.7 3.1"/></svg></a><a class="header-icon" id="nav-kb" href="#/knowledge-base" title="Knowledge Base" aria-label="Knowledge Base"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-1.7-1.4-4-2-7-2H3v14h3c2.4 0 4.4.6 6 1.8z"/><path d="M12 6.5c1.7-1.4 4-2 7-2h2v14h-3c-2.4 0-4.4.6-6 1.8z"/><path d="M12 6.5v13.8"/><path d="M6 8.5h2.5M6 11.5h3M18 8.5h-2.5M18 11.5h-3"/></svg></a><button type="button" class="time-zone-control" id="time-zone-display" title="Click to switch between UTC and local time" aria-label="Current time; click to switch UTC or local">Loading…</button><div class="workspace-menu-wrap"><button type="button" class="workspace-menu-button" id="workspace-menu-button" aria-haspopup="menu" aria-expanded="false">Workspace</button><div class="workspace-menu" id="workspace-menu" role="menu" hidden><div class="workspace-menu-links"><a href="#/personalization">Personalization</a><a href="#/configuration/api">API keys</a><a href="#/configuration/data">Data folder</a><a href="#/playbooks">Playbooks</a></div></div></div>
+<header><a href="#/" id="home-brand" class="brand" title="Go to dashboard" aria-label="LogLens dashboard"><img src="/loglens-logo.svg" alt="" width="28" height="28" style="vertical-align:middle;margin-right:7px"><span>LogLens</span></a><input class="t hide" id="ctitle" autocomplete="off" aria-label="Case title"><span id="case-badges"></span><span class="sub hide" id="saved"></span><span style="flex:1" id="sp"></span><a class="header-icon" id="nav-ioc" href="#/ioc-registry" title="IOC Registry" aria-label="IOC Registry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9"/><path d="M12 3a9 9 0 0 1 9 9"/><path d="M12 6a6 6 0 0 0-6 6"/><path d="M12 6a6 6 0 0 1 6 6v1"/><path d="M12 9a3 3 0 0 0-3 3v3a3 3 0 0 0 3 3"/><path d="M15 12v3a6 6 0 0 1-3 5.2"/><path d="M6 13v1a6 6 0 0 0 2.5 4.9"/><path d="M18 13v1a7 7 0 0 1-.7 3.1"/></svg></a><a class="header-icon" id="nav-kb" href="#/knowledge-base" title="Knowledge Base" aria-label="Knowledge Base"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-1.7-1.4-4-2-7-2H3v14h3c2.4 0 4.4.6 6 1.8z"/><path d="M12 6.5c1.7-1.4 4-2 7-2h2v14h-3c-2.4 0-4.4.6-6 1.8z"/><path d="M12 6.5v13.8"/><path d="M6 8.5h2.5M6 11.5h3M18 8.5h-2.5M18 11.5h-3"/></svg></a><button type="button" class="time-zone-control" id="time-zone-display" title="Click to switch between UTC and local time" aria-label="Current time; click to switch UTC or local">Loading…</button><div class="workspace-menu-wrap"><button type="button" class="workspace-menu-button" id="workspace-menu-button" aria-haspopup="menu" aria-expanded="false">Workspace</button><div class="workspace-menu" id="workspace-menu" role="menu" hidden><div class="workspace-menu-links"><a href="#/personalization">Personalization</a><a href="#/findings-rules">Findings rules</a><a href="#/configuration/api">API keys</a><a href="#/configuration/data">Data folder</a><a href="#/playbooks">Playbooks</a></div></div></div>
 </header>
 
 <div id="v-cases">
@@ -642,6 +646,7 @@ An event needs to match only one line.">?</button></p></section>
 </div>
 <dialog id="guide-dialog" aria-labelledby="guide-title"><div class="guide-heading"><div><h1 id="guide-title">Log guide</h1><p class="sub" id="guide-intro"></p></div><div class="guide-counts" id="guide-counts"></div><button type="button" id="guide-close">Close</button></div><div id="guide-content"></div></dialog>
 <dialog id="ai-import" aria-labelledby="ai-import-title"><div class="guide-heading"><div><h1 id="ai-import-title">AI import</h1><p class="sub" id="ai-import-intro"></p></div><button type="button" id="ai-import-close">Close</button></div><div id="ai-import-content"></div><div id="ai-import-actions"></div></dialog>
+<dialog id="rule-dialog" aria-labelledby="rule-dialog-title"><div class="guide-heading"><div><h1 id="rule-dialog-title">Write a rule</h1></div><button type="button" id="rule-dialog-close">Close</button></div><div id="rule-dialog-content"></div></dialog>
 <dialog id="case-notes-dialog" aria-labelledby="case-notes-title">
  <div style="display:flex;align-items:center;gap:8px"><h1 id="case-notes-title" style="margin-right:auto">Investigator notes</h1><button type="button" id="case-notes-close">Close</button></div>
  <div id="notes-content"></div>
@@ -735,6 +740,7 @@ An event needs to match only one line.">?</button></p></section>
 <script src="/log-suggestions.js"></script>
 <script src="/origins.js"></script>
 <script src="/findings.js"></script>
+<script src="/rules-page.js"></script>
 <script src="/audit.js"></script>
 <script src="/spread.js"></script>
 <script src="/ai-import.js"></script>
@@ -996,7 +1002,7 @@ function updateHeaderNavigation(hash){
  $("nav-ioc").setAttribute("aria-current",current=="#/ioc-registry"?"page":"false");
 }
 let shownHash=location.hash||"#/";
-async function route(){const hash=location.hash||"#/";$("guide-dialog").close();$("ai-import").close();updateHeaderNavigation(hash);rememberRepoLogState();
+async function route(){const hash=location.hash||"#/";$("guide-dialog").close();$("ai-import").close();$("rule-dialog").close();updateHeaderNavigation(hash);rememberRepoLogState();
  try{await flush()}catch(error){
   // Without a way out, a case that can't be saved, such as a deleted one, would trap the analyst here.
   if(!confirm(`Your latest changes to "${C.title||"this case"}" could not be saved: ${error.message}\n\nLeave without them? Choose Cancel to stay here and copy anything you need.`)){
@@ -1006,6 +1012,7 @@ async function route(){const hash=location.hash||"#/";$("guide-dialog").close();
  }
  shownHash=hash;closeDetail();if(hash=="#/playbooks"){CID=null;C=null;showPlay();syncLogPanelResizeHandles();return}
  if(hash=="#/ioc-registry"){CID=null;C=null;showRegistry();syncLogPanelResizeHandles();return}
+ if(hash.split("?")[0]=="#/findings-rules"){CID=null;C=null;showRules();syncLogPanelResizeHandles();return}
  if(hash=="#/knowledge-base"){CID=null;C=null;showKnowledgeBase();syncLogPanelResizeHandles();return}
  if(hash=="#/personalization"){CID=null;C=null;showPersonalization();syncLogPanelResizeHandles();return}
  if(hash.startsWith("#/configuration")){CID=null;C=null;settingsSection=hash=="#/configuration/data"?"data":"api";showConfig();syncLogPanelResizeHandles();return}

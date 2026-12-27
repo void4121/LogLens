@@ -1,6 +1,11 @@
 //! The Sigma rules that findings come from: the ones in `rules/`, and the ones an analyst added on this PC.
 //! `rsigma-eval` compares a rule with an event. This file decides which rules apply to which logs (docs/adr/0007).
-use crate::{seen::View, *};
+use crate::{
+    findings::PATTERNS,
+    library::read_settings_file,
+    seen::{find_product, products, View},
+    *,
+};
 use rsigma_eval::Engine;
 use rsigma_parser::{parse_sigma_yaml, Detection, LogSource, SigmaRule};
 
@@ -25,6 +30,8 @@ const BUILT_IN: &[(&str, &str)] = &[
     ("web.yml", include_str!("../rules/web.yml")),
 ];
 const RULES_FOLDER: &str = "rules";
+/// The IDs of the rules that the analyst turned off. Everything else is on, so new rules start on.
+const OFF_FILE: &str = "finding-rules-off.json";
 const MAX_FILE: usize = 1024 * 1024;
 const MAX_FILES: usize = 5_000;
 
@@ -193,6 +200,22 @@ impl Logs {
         })
     }
 
+    /// For the page: which logs these are.
+    fn label(&self) -> String {
+        match self {
+            Self::Any => "Every log".into(),
+            Self::Products(ids) => {
+                let names: Vec<&str> = ids.iter().map(|id| find_product(id).label).collect();
+                names.join(", ")
+            }
+            Self::Windows(_) => "Windows event log".into(),
+            Self::Activity(_) => {
+                "Windows event log, CrowdStrike events, Microsoft Defender hunting, SentinelOne"
+                    .into()
+            }
+        }
+    }
+
     fn include(&self, view: &View) -> bool {
         let one = |names: &[&str]| {
             names
@@ -237,6 +260,11 @@ pub(crate) struct Rule {
     pub(crate) references: Vec<String>,
     pub(crate) step: Option<Step>,
     pub(crate) own: bool,
+    /// Turned on by the analyst, which every rule is at first.
+    enabled: bool,
+    file: String,
+    /// The rule as it is written in its file.
+    code: String,
     logs: Logs,
     /// The fields it looks at, and whether it also looks for words anywhere in the event.
     fields: Vec<String>,
@@ -251,7 +279,8 @@ impl Rule {
     /// Whether this rule can say anything about a log, going by one of its events.
     pub(crate) fn can_check(&self, view: &View) -> bool {
         let common = |field: &String| field.starts_with("LogLens.");
-        self.logs.include(view)
+        self.enabled
+            && self.logs.include(view)
             && (self.keywords
                 || self
                     .fields
@@ -271,6 +300,8 @@ pub(crate) struct Skipped {
 pub(crate) struct Rules {
     pub(crate) all: Vec<Rule>,
     pub(crate) skipped: Vec<Skipped>,
+    /// The IDs of the rules and checks that are turned off.
+    pub(crate) off: BTreeSet<String>,
     engines: Vec<(Logs, Engine)>,
 }
 
@@ -321,6 +352,38 @@ fn step_of(tags: &[String]) -> Option<Step> {
     })
 }
 
+/// The part of a file that holds one rule. A file can hold several, with `---` between them.
+fn code_of(text: &str, id: Option<&str>, title: &str) -> String {
+    let mut parts = vec![String::new()];
+    for line in text.lines() {
+        if line.trim_end() == "---" {
+            parts.push(String::new());
+        } else if let Some(part) = parts.last_mut() {
+            part.push_str(line);
+            part.push('\n');
+        }
+    }
+    let has = |part: &&String, key: &str, value: &str| {
+        part.lines().any(|line| {
+            line.strip_prefix(key).is_some_and(|rest| {
+                rest.trim_start()
+                    .trim_matches(['"', '\''])
+                    .starts_with(value)
+            })
+        })
+    };
+    parts
+        .iter()
+        .find(|part| match id {
+            Some(id) => has(part, "id:", id),
+            None => has(part, "title:", title),
+        })
+        .map_or(text, |part| part)
+        .trim()
+        .to_string()
+        + "\n"
+}
+
 fn collect_fields(detection: &Detection, fields: &mut Vec<String>, keywords: &mut bool) {
     match detection {
         Detection::AllOf(items) => {
@@ -343,12 +406,32 @@ fn collect_fields(detection: &Detection, fields: &mut Vec<String>, keywords: &mu
 }
 
 impl Rules {
-    fn new() -> Self {
+    fn new(off: BTreeSet<String>) -> Self {
         Self {
+            off,
             all: vec![],
             skipped: vec![],
             engines: vec![],
         }
+    }
+
+    fn with_built_in(off: BTreeSet<String>) -> Self {
+        let mut rules = Self::new(off);
+        for (file, text) in BUILT_IN {
+            rules.add_file(file, text, false);
+        }
+        rules
+    }
+
+    /// How many rules and checks that can lead to a finding are on, and how many are off.
+    pub(crate) fn on_and_off(&self) -> (usize, usize) {
+        let rules = self.all.iter();
+        let (on, off): (Vec<bool>, Vec<bool>) = rules
+            .filter(|rule| rule.level != "informational")
+            .map(|rule| rule.enabled)
+            .chain(PATTERNS.iter().map(|check| !self.off.contains(check.id)))
+            .partition(|enabled| *enabled);
+        (on.len(), off.len())
     }
 
     /// Adds the rules of one file. What can't be used is listed with the reason, and never dropped silently.
@@ -403,9 +486,19 @@ impl Rules {
                 .clone()
                 .unwrap_or_else(|| format!("{file}:{}", rule.title));
             // The same rule can be in two files, or be one that LogLens already has.
-            if self.all.iter().any(|known| known.id == id) {
+            if let Some(known) = self.all.iter().find(|known| known.id == id) {
+                self.skipped.push(Skipped {
+                    file: file.into(),
+                    title: rule.title,
+                    reason: format!(
+                        "Its id is already used by \"{}\". Remove the id line, or give it a new one.",
+                        known.title
+                    ),
+                });
                 continue;
             }
+            let code = code_of(text, rule.id.as_deref(), &rule.title);
+            let enabled = !self.off.contains(&id);
             // The answer names a rule by its ID, so its place in the list is used as one.
             rule.id = Some(self.all.len().to_string());
             let at = match self.engines.iter().position(|(known, _)| *known == logs) {
@@ -415,7 +508,13 @@ impl Rules {
                     self.engines.len() - 1
                 }
             };
-            if let Err(error) = self.engines[at].1.add_rule(&rule) {
+            // A rule that is turned off is still tried, so that the page can say what is wrong with it.
+            let added = if enabled {
+                self.engines[at].1.add_rule(&rule)
+            } else {
+                Engine::new().add_rule(&rule)
+            };
+            if let Err(error) = added {
                 self.skipped.push(Skipped {
                     file: file.into(),
                     title: rule.title,
@@ -443,6 +542,9 @@ impl Rules {
                 step: step_of(&rule.tags),
                 title: rule.title,
                 own,
+                enabled,
+                file: file.into(),
+                code,
                 logs,
                 fields,
                 keywords,
@@ -494,16 +596,14 @@ fn folder_stamp(folder: &std::path::Path) -> Result<FolderStamp, String> {
 pub(crate) fn load_rules(settings_dir: &std::path::Path) -> Result<Arc<Rules>, String> {
     let folder = settings_dir.join(RULES_FOLDER);
     let stamp = folder_stamp(&folder)?;
+    let off: BTreeSet<String> = read_settings_file(settings_dir, OFF_FILE)?;
     let mut last = LAST_RULES.lock().unwrap();
     if let Some((known, seen, rules)) = last.as_ref() {
-        if *known == folder && *seen == stamp {
+        if *known == folder && *seen == stamp && rules.off == off {
             return Ok(rules.clone());
         }
     }
-    let mut rules = Rules::new();
-    for (file, text) in BUILT_IN {
-        rules.add_file(file, text, false);
-    }
+    let mut rules = Rules::with_built_in(off);
     for (name, _, _) in &stamp {
         match fs::read_to_string(folder.join(name)) {
             Ok(text) => rules.add_file(name, &text, true),
@@ -537,16 +637,27 @@ fn describe_rules(app: &App) -> Result<serde_json::Value, String> {
         .into_iter()
         .map(|(name, _, _)| name)
         .collect();
-    let all: Vec<_> = rules
+    let mut all: Vec<_> = rules
         .all
         .iter()
-        .filter(|rule| rule.level != "informational")
         .map(|rule| {
-            json!({"title": rule.title, "level": rule.level, "description": rule.description,
-                "author": rule.author, "own": rule.own})
+            json!({"id": rule.id, "title": rule.title, "level": rule.level, "description": rule.description,
+                "normal": rule.normal, "author": rule.author, "techniques": rule.techniques,
+                "references": rule.references, "own": rule.own, "enabled": rule.enabled, "file": rule.file,
+                "logs": rule.logs.label(), "language": "Sigma", "code": rule.code})
         })
         .collect();
-    Ok(json!({"rules": all, "files": files, "skipped": rules.skipped}))
+    all.extend(PATTERNS.iter().map(|check| {
+        json!({"id": check.id, "title": check.title, "level": check.level, "description": check.description,
+            "normal": [check.normal], "author": "LogLens", "techniques": [check.technique], "references": [],
+            "own": false, "enabled": !rules.off.contains(check.id), "file": "src/findings.rs",
+            "logs": "Every log", "language": "Rust", "code": check.code()})
+    }));
+    let services: Vec<_> = products()
+        .iter()
+        .map(|product| json!({"id": product.id, "label": product.label}))
+        .collect();
+    Ok(json!({"rules": all, "files": files, "skipped": rules.skipped, "services": services}))
 }
 fn answer(app: &App) -> Response {
     match describe_rules(app) {
@@ -564,6 +675,8 @@ pub(crate) async fn add_rules(State(app): State<Shared>, mut form: Multipart) ->
     let folder = app.settings_dir.join(RULES_FOLDER);
     let mut refused = vec![];
     let mut files: Vec<(String, String)> = vec![];
+    // Holds the built-in rules too, so that a copy of one with the same id is refused.
+    let mut check = Rules::with_built_in(BTreeSet::new());
     loop {
         let field = match form.next_field().await {
             Ok(Some(field)) => field,
@@ -597,12 +710,11 @@ pub(crate) async fn add_rules(State(app): State<Shared>, mut form: Multipart) ->
         } else {
             match std::str::from_utf8(&data) {
                 Ok(text) => {
-                    let mut check = Rules::new();
+                    let (known, listed) = (check.all.len(), check.skipped.len());
                     check.add_file(&name, text, true);
-                    if check.all.is_empty() {
+                    if check.all.len() == known {
                         Some(
-                            check
-                                .skipped
+                            check.skipped[listed..]
                                 .first()
                                 .map_or("It holds no rule.".into(), |skipped| {
                                     skipped.reason.clone()
@@ -656,6 +768,54 @@ pub(crate) async fn add_rules(State(app): State<Shared>, mut form: Multipart) ->
     }
 }
 
+#[derive(Deserialize)]
+pub(crate) struct Switch {
+    ids: Vec<String>,
+    enabled: bool,
+}
+/// Turns rules on or off for every case on this computer.
+pub(crate) async fn switch_rules(
+    State(app): State<Shared>,
+    Json(switch): Json<Switch>,
+) -> Response {
+    let done = {
+        let _guard = app.settings_write.lock().unwrap();
+        read_settings_file::<BTreeSet<String>>(&app.settings_dir, OFF_FILE).and_then(|mut off| {
+            for id in switch.ids {
+                if switch.enabled {
+                    off.remove(&id);
+                } else {
+                    off.insert(id);
+                }
+            }
+            let bytes = serde_json::to_vec_pretty(&off).map_err(|error| error.to_string())?;
+            sync::write_atomic(&app.settings_dir.join(OFF_FILE), |file| {
+                file.write_all(&bytes)
+            })
+            .map_err(|error| format!("Could not save {OFF_FILE}: {error}"))
+        })
+    };
+    match done {
+        Ok(()) => answer(&app),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    }
+}
+
+/// One of the analyst's own files, to edit it.
+pub(crate) async fn read_rules(State(app): State<Shared>, Path(name): Path<String>) -> Response {
+    if !valid_rule_file(&name) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    match fs::read_to_string(app.settings_dir.join(RULES_FOLDER).join(&name)) {
+        Ok(text) => text.into_response(),
+        Err(error) => (
+            StatusCode::NOT_FOUND,
+            format!("Could not read {name}: {error}"),
+        )
+            .into_response(),
+    }
+}
+
 /// Removes one of the analyst's own files. The rules that come with LogLens are part of the program.
 pub(crate) async fn delete_rules(State(app): State<Shared>, Path(name): Path<String>) -> Response {
     if !valid_rule_file(&name) {
@@ -678,11 +838,7 @@ pub(crate) mod tests {
     use crate::seen::{tests::import, Names};
 
     pub(crate) fn built_in() -> Rules {
-        let mut rules = Rules::new();
-        for (file, text) in BUILT_IN {
-            rules.add_file(file, text, false);
-        }
-        rules
+        Rules::with_built_in(BTreeSet::new())
     }
     fn titles(rules: &Rules, name: &str, text: &str) -> Vec<String> {
         let events = import(name, text);
@@ -788,7 +944,7 @@ pub(crate) mod tests {
 
     #[test]
     fn public_rules_run_on_the_logs_they_name_and_others_are_listed() {
-        let mut rules = Rules::new();
+        let mut rules = Rules::new(BTreeSet::new());
         let rule = |title: &str, source: &str, detection: &str| {
             format!("title: {title}\nstatus: test\nauthor: Example Author\nlogsource:\n{source}\ndetection:\n  selection:\n{detection}\n  condition: selection\nlevel: high\ntags:\n  - attack.execution\n")
         };
@@ -840,6 +996,64 @@ pub(crate) mod tests {
         .is_empty());
         let purview = "RecordId,CreationDate,RecordType,Operation,UserId,AuditData\n1,2026-11-05T14:15:00Z,1,New-InboxRule,a@example.org,\"{\"\"Workload\"\":\"\"Exchange\"\"}\"";
         assert_eq!(titles(&rules, "p.csv", purview), ["Mailbox"]);
+    }
+
+    #[test]
+    fn a_rule_that_is_turned_off_finds_nothing_and_is_still_listed() {
+        let suspicious = "Date,Event,Actor,IP address,Login type,Is suspicious\n2026-11-05T09:15:00Z,Successful login,a@example.org,203.0.113.9,Google Password,true";
+        let on = built_in();
+        let title = "Google marked a sign-in as suspicious";
+        assert!(titles(&on, "g.csv", suspicious).contains(&title.to_string()));
+        let id = on
+            .all
+            .iter()
+            .find(|rule| rule.title == title)
+            .unwrap()
+            .id
+            .clone();
+        let off = Rules::with_built_in([id, "loglens-spray".to_string()].into());
+        assert!(!titles(&off, "g.csv", suspicious).contains(&title.to_string()));
+        assert_eq!(off.all.len(), on.all.len());
+        assert_eq!(on.on_and_off().1, 0);
+        assert_eq!(off.on_and_off(), (on.on_and_off().0 - 2, 2));
+    }
+
+    #[test]
+    fn the_page_gets_the_exact_text_of_each_rule() {
+        let rules = built_in();
+        for rule in &rules.all {
+            let (_, file) = BUILT_IN
+                .iter()
+                .find(|(name, _)| *name == rule.file)
+                .unwrap();
+            assert!(
+                file.replace("\r\n", "\n").contains(&rule.code),
+                "{}",
+                rule.title
+            );
+            assert!(rule.code.contains(&rule.title) && rule.code.contains(&rule.id));
+            assert_eq!(rule.code.matches("logsource:").count(), 1, "{}", rule.title);
+            // The text alone is the same rule.
+            let mut alone = Rules::new(BTreeSet::new());
+            alone.add_file("a.yml", &rule.code, true);
+            assert_eq!(alone.all.len(), 1, "{}", rule.title);
+        }
+        for check in PATTERNS {
+            assert!(
+                check.code().contains(&"fn find_".to_string()),
+                "{}",
+                check.id
+            );
+            assert!(check.code().ends_with('}'), "{}", check.code());
+        }
+    }
+
+    #[test]
+    fn a_copy_with_the_same_id_is_listed_as_not_in_use() {
+        let mut rules = built_in();
+        let copy = rules.all[0].code.clone();
+        rules.add_file("copy.yml", &copy, true);
+        assert!(rules.skipped[0].reason.contains("already used"));
     }
 
     #[test]

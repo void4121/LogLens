@@ -2,7 +2,8 @@
 //! It follows values that events share, and gives the reason for each step. It never claims more than the logs show.
 use crate::{
     findings::{
-        find_patterns, network, with_case_logs, CaseLogs, Pattern, Seen, GUESSED, GUESSING, SPRAYED,
+        find_patterns, network, with_case_logs, CaseLogs, Hit, Pattern, Seen, GUESSED, GUESSING,
+        PATTERNS, SPRAYED,
     },
     rules::Step,
     seen::{is_public, LinkKind, SignIn},
@@ -51,6 +52,7 @@ struct Trace<'a> {
     events: &'a [Seen],
     logs: &'a CaseLogs,
     signs: HashMap<usize, Vec<Sign>>,
+    hits: Vec<Hit>,
     by_value: HashMap<(LinkKind, &'a str), Vec<usize>>,
     by_person: HashMap<String, Vec<usize>>,
     /// Events of the attack, each with how it is connected.
@@ -113,7 +115,8 @@ impl<'a> Trace<'a> {
                 }
             }
         }
-        for hit in find_patterns(events) {
+        let hits = find_patterns(events, &logs.rules.off);
+        for hit in &hits {
             let step = |pattern: &Pattern, place: usize| {
                 if events[place].sign_in == Some(SignIn::Success) {
                     Some(Step::SignIn)
@@ -123,7 +126,7 @@ impl<'a> Trace<'a> {
                     None
                 }
             };
-            for place in hit.events {
+            for &place in &hit.events {
                 signs.entry(place).or_default().push(Sign {
                     title: hit.pattern.title.into(),
                     step: step(hit.pattern, place),
@@ -146,6 +149,7 @@ impl<'a> Trace<'a> {
             events,
             logs,
             signs,
+            hits,
             by_value,
             by_person,
             chosen: BTreeMap::new(),
@@ -493,6 +497,53 @@ impl<'a> Trace<'a> {
         }
     }
 
+    /// The rules that events of the asked value hit. Low ones are included, which are too weak to be a sign.
+    fn rules_hit(&self, places: &BTreeSet<usize>) -> Vec<serde_json::Value> {
+        let mut found: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+        for &place in places {
+            let event = &self.events[place];
+            if event.excluded.is_empty() {
+                for rule in &event.rules {
+                    found.entry(*rule).or_default().push(place);
+                }
+            }
+        }
+        let describe = |id: &str, title: &str, level: &str, about: &str, places: &[usize]| {
+            let times = || places.iter().filter_map(|place| self.events[*place].ts);
+            json!({"id": id, "title": title, "level": level, "description": about, "events": places.len(),
+                "first": times().min(), "last": times().max()})
+        };
+        let mut rules: Vec<_> = found
+            .iter()
+            .map(|(rule, places)| (&self.logs.rules.all[*rule as usize], places))
+            .filter(|(rule, _)| rule.level != "informational")
+            .map(|(rule, places)| {
+                describe(&rule.id, &rule.title, rule.level, &rule.description, places)
+            })
+            .collect();
+        for pattern in PATTERNS {
+            let hit: BTreeSet<usize> = self
+                .hits
+                .iter()
+                .filter(|hit| hit.pattern.id == pattern.id)
+                .flat_map(|hit| &hit.events)
+                .filter(|place| places.contains(place))
+                .copied()
+                .collect();
+            if !hit.is_empty() {
+                let hit: Vec<usize> = hit.into_iter().collect();
+                rules.push(describe(
+                    pattern.id,
+                    pattern.title,
+                    pattern.level,
+                    pattern.description,
+                    &hit,
+                ));
+            }
+        }
+        rules
+    }
+
     /* ---------- the answer ---------- */
 
     fn answer(self, asked: &str) -> serde_json::Value {
@@ -661,15 +712,15 @@ fn values_asked(kind: &str, value: &str) -> Vec<Value> {
 fn trace(logs: &CaseLogs, kind: &str, value: &str) -> serde_json::Value {
     let asked = value.trim().trim_matches(['<', '>']).to_lowercase();
     let mut trace = Trace::new(logs);
-    let mut present = false;
+    let mut places: BTreeSet<usize> = BTreeSet::new();
     if kind == "user" {
-        present = trace.by_person.contains_key(&asked);
+        places.extend(trace.by_person.get(&asked).into_iter().flatten());
         trace.begin_with_person(&asked);
     } else {
         for value in values_asked(kind, &asked) {
-            if let Some(places) = trace.by_value.get(&(value.0, value.1.as_str())) {
-                present = true;
-                let people = trace.people(places).len();
+            if let Some(found) = trace.by_value.get(&(value.0, value.1.as_str())) {
+                places.extend(found);
+                let people = trace.people(found).len();
                 // It was asked for by name, so more people may share it than when it is only found on the way.
                 if people <= 50 {
                     trace
@@ -683,8 +734,10 @@ fn trace(logs: &CaseLogs, kind: &str, value: &str) -> serde_json::Value {
         }
     }
     trace.work();
+    let rules = trace.rules_hit(&places);
     let mut answer = trace.answer(&asked);
-    answer["present"] = present.into();
+    answer["present"] = (!places.is_empty()).into();
+    answer["rules"] = rules.into();
     answer
 }
 
@@ -788,6 +841,36 @@ mod tests {
         }
         let from_site = trace(&logs, "domain", "login.example.net");
         assert_eq!(times(&from_site), ["09:02", "09:30"]);
+    }
+
+    #[test]
+    fn the_rules_that_the_asked_account_hit_are_listed() {
+        let logs = case_logs(&phished());
+        let titles = |kind: &str, value: &str| -> Vec<String> {
+            let answer = trace(&logs, kind, value);
+            let rules = answer["rules"].as_array().unwrap().iter();
+            rules
+                .map(|rule| rule["title"].as_str().unwrap().into())
+                .collect()
+        };
+        let user1 = titles("user", "user1@example.org");
+        for title in [
+            "Google marked a sign-in as suspicious",
+            "An app was given access to mail, files or the directory",
+            "The same new address signed in to several accounts",
+        ] {
+            assert!(
+                user1.iter().any(|found| found == title),
+                "{title}: {user1:?}"
+            );
+        }
+        // Only what the second account did itself, not what the first one did from the same address.
+        let user2 = titles("user", "user2@example.org");
+        assert!(
+            !user2.contains(&"Google marked a sign-in as suspicious".to_string()),
+            "{user2:?}"
+        );
+        assert!(titles("user", "user5@example.org").is_empty());
     }
 
     #[test]

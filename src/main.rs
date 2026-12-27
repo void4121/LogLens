@@ -201,7 +201,8 @@ fn api_routes() -> Router<Shared> {
             axum::routing::delete(exclusions::delete_exclusion),
         )
         .route("/api/rules", get(list_rules).post(add_rules))
-        .route("/api/rules/:name", axum::routing::delete(delete_rules))
+        .route("/api/rules/switch", axum::routing::post(switch_rules))
+        .route("/api/rules/:name", get(read_rules).delete(delete_rules))
         .route("/api/cases/:id/timeline-marks", get(list_timeline_marks))
         .route("/api/cases/:id/clear", axum::routing::delete(clear))
 }
@@ -333,6 +334,15 @@ async fn main() {
                 (
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
                     include_str!("../static/findings.js"),
+                )
+            }),
+        )
+        .route(
+            "/rules-page.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/rules-page.js"),
                 )
             }),
         )

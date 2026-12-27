@@ -348,6 +348,32 @@ pub(crate) struct Pattern {
     pub(crate) description: &'static str,
     pub(crate) normal: &'static str,
     pub(crate) technique: &'static str,
+    /// The functions in this file that do it, for the Findings rules page.
+    functions: &'static [&'static str],
+}
+/// This file, so that the page can show exactly what a check does.
+const SOURCE: &str = include_str!("findings.rs");
+fn function_source(name: &str) -> Option<String> {
+    let source = SOURCE.replace("\r\n", "\n");
+    let start = source.find(&format!("\nfn {name}("))? + 1;
+    let comment = source[..start]
+        .lines()
+        .rev()
+        .take_while(|line| line.starts_with("///"))
+        .map(|line| line.len() + 1)
+        .sum::<usize>();
+    let end = start + source[start..].find("\n}\n")? + 2;
+    Some(source[start - comment..end].to_string())
+}
+impl Pattern {
+    pub(crate) fn code(&self) -> String {
+        let parts: Vec<String> = self
+            .functions
+            .iter()
+            .filter_map(|name| function_source(name))
+            .collect();
+        parts.join("\n\n")
+    }
 }
 pub(crate) static GUESSED: Pattern = Pattern {
     id: "loglens-guessed",
@@ -356,6 +382,7 @@ pub(crate) static GUESSED: Pattern = Pattern {
     description: "Ten or more failed sign-ins came from one address within an hour, and then the account signed in from there. The password may have been guessed.",
     normal: "A saved old password on a phone can fail many times before the person corrects it.",
     technique: "T1110.001",
+    functions: &["find_guessing", "busiest"],
 };
 pub(crate) static GUESSING: Pattern = Pattern {
     id: "loglens-guessing",
@@ -364,6 +391,7 @@ pub(crate) static GUESSING: Pattern = Pattern {
     description: "Ten or more sign-ins failed within an hour, from one address. None of them worked in these logs.",
     normal: "A saved old password on a phone or in a mail program does this.",
     technique: "T1110.001",
+    functions: &["find_guessing", "busiest"],
 };
 pub(crate) static SPRAYED: Pattern = Pattern {
     id: "loglens-spray",
@@ -372,14 +400,16 @@ pub(crate) static SPRAYED: Pattern = Pattern {
     description: "Sign-ins for five or more accounts failed from one address within an hour. Attackers try a few common passwords on everyone.",
     normal: "An office or VPN that many people share, when a sign-in service has a problem.",
     technique: "T1110.003",
+    functions: &["find_spray"],
 };
 pub(crate) static NEW_ADDRESS: Pattern = Pattern {
     id: "loglens-new-address",
     title: "Sign-in from a network that is new for the account",
     level: "low",
-    description: "The account signed in from a network that it hadn't used before in these logs, and that few others use.",
+    description: "The account signed in from a network that it hadn't used before in these logs, and that at most five accounts use. It needs five earlier sign-ins over two days first.",
     normal: "Travel, a new internet provider and mobile networks. Look up the address, and look for other signs.",
     technique: "T1078",
+    functions: &["find_new_networks"],
 };
 pub(crate) static SHARED_NEW: Pattern = Pattern {
     id: "loglens-shared-new",
@@ -388,6 +418,7 @@ pub(crate) static SHARED_NEW: Pattern = Pattern {
     description: "An address that was new for each of them signed in to two or more accounts. One attacker may be using them all.",
     normal: "Coworkers who travel together, or a new office or VPN.",
     technique: "T1078",
+    functions: &["find_new_networks"],
 };
 pub(crate) static TIRED_OUT: Pattern = Pattern {
     id: "loglens-push-fatigue",
@@ -396,6 +427,7 @@ pub(crate) static TIRED_OUT: Pattern = Pattern {
     description: "The second step was refused or ignored three or more times within an hour, and then approved. Attackers who have the password send prompts until someone gives in.",
     normal: "A phone with a bad connection.",
     technique: "T1621",
+    functions: &["find_tired_out"],
 };
 pub(crate) static MANY_DOWNLOADS: Pattern = Pattern {
     id: "loglens-downloads",
@@ -404,8 +436,9 @@ pub(crate) static MANY_DOWNLOADS: Pattern = Pattern {
     description: "One account downloaded 50 or more files within an hour.",
     normal: "Syncing a folder to a new computer does this.",
     technique: "T1530",
+    functions: &["find_downloads", "busiest"],
 };
-static PATTERNS: [&Pattern; 7] = [
+pub(crate) static PATTERNS: [&Pattern; 7] = [
     &GUESSED,
     &GUESSING,
     &SPRAYED,
@@ -457,8 +490,8 @@ fn busiest(
 }
 
 /// Runs the checks over several events. Files whose time zone is unknown are each looked at by themselves, because
-/// their times can't be compared with others. Excluded events don't count.
-pub(crate) fn find_patterns(events: &[Seen]) -> Vec<Hit> {
+/// their times can't be compared with others. Excluded events don't count, and checks that are turned `off` don't run.
+pub(crate) fn find_patterns(events: &[Seen], off: &BTreeSet<String>) -> Vec<Hit> {
     let mut streams: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     // The same event is often in two exports. It must not count as two sign-ins.
     let mut known: HashMap<(i64, &str, &str, &str, bool, bool), &Arc<str>> = HashMap::new();
@@ -486,11 +519,11 @@ pub(crate) fn find_patterns(events: &[Seen]) -> Vec<Hit> {
     for stream in streams.values() {
         patterns_in(events, stream, &mut hits);
     }
+    hits.retain(|hit| !off.contains(hit.pattern.id));
     hits
 }
 
 fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
-    let time = |place: usize| events[place].ts.unwrap_or_default();
     // By account and address, and by account or address alone.
     let mut pairs: BTreeMap<(String, &str), Vec<usize>> = BTreeMap::new();
     let mut failed_at: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
@@ -531,9 +564,26 @@ fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
             None => {}
         }
     }
-    let worked = |place: &usize| events[*place].sign_in == Some(SignIn::Success);
+    find_guessing(events, &pairs, hits);
+    find_spray(events, &failed_at, hits);
+    find_tired_out(events, &second_step, hits);
+    find_downloads(events, &downloads, hits);
+    find_new_networks(events, &signed_in, hits);
+}
 
-    for ((person, _), places) in &pairs {
+fn worked(event: &Seen) -> bool {
+    event.sign_in == Some(SignIn::Success)
+}
+
+/// Failed sign-ins of one account from one address, and whether one worked within an hour after them.
+fn find_guessing(
+    events: &[Seen],
+    pairs: &BTreeMap<(String, &str), Vec<usize>>,
+    hits: &mut Vec<Hit>,
+) {
+    let time = |place: usize| events[place].ts.unwrap_or_default();
+    let worked = |place: &usize| worked(&events[*place]);
+    for ((person, _), places) in pairs {
         let failed: Vec<usize> = places
             .iter()
             .copied()
@@ -561,7 +611,12 @@ fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
             events: found,
         });
     }
-    for (ip, places) in &failed_at {
+}
+
+/// Failed sign-ins from one address, and for how many accounts within an hour.
+fn find_spray(events: &[Seen], failed_at: &BTreeMap<&str, Vec<usize>>, hits: &mut Vec<Hit>) {
+    let time = |place: usize| events[place].ts.unwrap_or_default();
+    for (ip, places) in failed_at {
         let mut start = 0;
         let mut counts: HashMap<String, usize> = HashMap::new();
         let mut best = 0..0;
@@ -592,7 +647,17 @@ fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
             });
         }
     }
-    for (person, places) in &second_step {
+}
+
+/// Second steps that were refused or ignored, and then a sign-in that worked within an hour.
+fn find_tired_out(
+    events: &[Seen],
+    second_step: &BTreeMap<String, Vec<usize>>,
+    hits: &mut Vec<Hit>,
+) {
+    let time = |place: usize| events[place].ts.unwrap_or_default();
+    let worked = |place: &usize| worked(&events[*place]);
+    for (person, places) in second_step {
         let refused: Vec<usize> = places
             .iter()
             .copied()
@@ -614,7 +679,12 @@ fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
             });
         }
     }
-    for (person, places) in &downloads {
+}
+
+/// The most downloads of one account within an hour.
+fn find_downloads(events: &[Seen], downloads: &BTreeMap<String, Vec<usize>>, hits: &mut Vec<Hit>) {
+    let time = |place: usize| events[place].ts.unwrap_or_default();
+    for (person, places) in downloads {
         if let Some(burst) = busiest(places, time, HOUR, 50) {
             hits.push(Hit {
                 pattern: &MANY_DOWNLOADS,
@@ -623,12 +693,15 @@ fn patterns_in(events: &[Seen], stream: &[usize], hits: &mut Vec<Hit>) {
             });
         }
     }
-    new_networks(events, &signed_in, hits);
 }
 
 /// Sign-ins from networks that an account didn't use before. An account needs a history first, or every address is new.
 /// An excluded sign-in is still part of that history.
-fn new_networks(events: &[Seen], signed_in: &BTreeMap<String, Vec<usize>>, hits: &mut Vec<Hit>) {
+fn find_new_networks(
+    events: &[Seen],
+    signed_in: &BTreeMap<String, Vec<usize>>,
+    hits: &mut Vec<Hit>,
+) {
     let time = |place: usize| events[place].ts.unwrap_or_default();
     let mut users: HashMap<String, BTreeSet<&str>> = HashMap::new();
     for (person, places) in signed_in {
@@ -771,7 +844,7 @@ fn describe(logs: &CaseLogs) -> serde_json::Value {
             "normal": rule.normal, "author": rule.author, "own": rule.own, "techniques": rule.techniques,
             "references": rule.references, "events": events, "subject_count": count, "subjects": subjects}));
     }
-    let hits = find_patterns(&logs.events);
+    let hits = find_patterns(&logs.events, &logs.rules.off);
     for pattern in PATTERNS {
         let mut found: BTreeMap<(&str, String), Vec<usize>> = BTreeMap::new();
         for hit in hits.iter().filter(|hit| hit.pattern.id == pattern.id) {
@@ -802,9 +875,10 @@ fn describe(logs: &CaseLogs) -> serde_json::Value {
                 "product_rules": seen.rules.iter().filter(|rule| known && logs.rules.all[**rule as usize].is_for_a_product()).count()})
         })
         .collect();
+    let (rules_on, rules_off) = logs.rules.on_and_off();
     json!({"findings": findings, "files": files, "repos": logs.repos, "unchecked": logs.unchecked,
         "events": logs.events.len(), "exclusions": logs.exclusions.describe(logs.events.iter().map(|event| &event.excluded[..])),
-        "rules": logs.rules.all.iter().filter(|rule| rule.level != "informational").count() + PATTERNS.len()})
+        "rules": rules_on, "rules_off": rules_off})
 }
 
 pub(crate) async fn case_findings(State(app): State<Shared>, Path(id): Path<String>) -> Response {
@@ -861,7 +935,7 @@ pub(crate) mod tests {
             .collect()
     }
     fn found(files: &[(&str, String)]) -> Vec<(&'static str, String, usize)> {
-        find_patterns(&case_logs(files).events)
+        find_patterns(&case_logs(files).events, &BTreeSet::new())
             .into_iter()
             .map(|hit| (hit.pattern.id, hit.subject.1, hit.events.len()))
             .collect()
@@ -994,7 +1068,7 @@ pub(crate) mod tests {
         };
         let logs = case_logs(&[local("a.jsonl"), local("b.jsonl")]);
         assert!(logs.events.iter().all(|event| event.zone_unknown));
-        assert!(find_patterns(&logs.events).is_empty());
+        assert!(find_patterns(&logs.events, &logs.rules.off).is_empty());
     }
 
     #[test]
@@ -1079,7 +1153,7 @@ pub(crate) mod tests {
             .collect::<String>();
         let files = [("files.jsonl", office + &away)];
         let logs = case_logs_without(&files, &[("", "203.0.113.9")]);
-        let hits = find_patterns(&logs.events);
+        let hits = find_patterns(&logs.events, &logs.rules.off);
         assert_eq!(
             hits.iter().map(|hit| hit.events.len()).collect::<Vec<_>>(),
             [55]

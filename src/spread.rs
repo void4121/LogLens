@@ -102,7 +102,7 @@ fn spread(logs: &CaseLogs, asked: &[Indicator]) -> serde_json::Value {
             }
         }
     }
-    for hit in find_patterns(events) {
+    for hit in find_patterns(events, &logs.rules.off) {
         let pattern = hit.pattern;
         found
             .entry((pattern.id, pattern.title, pattern.level, hit.subject))

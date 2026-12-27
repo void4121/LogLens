@@ -159,6 +159,7 @@ Enter something you know is bad: an account, IP address, link, domain, file hash
 
 - the **likely start**, such as a message that arrived shortly before a stranger signed in
 - each step in order, with how it is connected
+- the rules that the value itself hit, with a link to each finding
 - the other accounts, and whether they were probably used, opened the link, or only received the message
 - what your logs can't show, such as a missing email log
 
@@ -180,9 +181,19 @@ This list shows how LogLens read each file and how many rules fit it:
 
 If accounts or addresses are missing, [match the columns](#import-other-kinds-of-logs) of that file. If its time zone is unknown, [set it](#time-zones), so that its events can be compared with other files.
 
+### Findings rules
+
+Choose **Workspace → Findings rules**, or the link at the bottom of the Findings tab, to see every rule. Open one to read what it checks, when a match is normal, and its exact text.
+
+- **Turn a rule off** with the switch beside it. This applies to every case on your computer. All rules are on at first.
+- **Clues** are rules that never make a finding. Trace back uses them to tell the steps of an attack apart.
+- A few checks compare several events, such as repeated failed sign-ins. Sigma can't do that, so they are written in Rust and the page shows that code.
+
 ### Your own rules
 
-Under **Rules**, add Sigma rules as `.yml` files. They are kept in the settings folder on your computer and used in every case. Rules for logs that LogLens can't import, and rules that count events over time, are listed as not in use.
+On the same page, choose **Write a rule**. The window has a guide, links, and a prompt for the AI assistant you already use. LogLens sends nothing itself. **Make my own version** on a rule starts from a copy of it. Turn the original off if you don't want both.
+
+**Add rule files** takes Sigma rules as `.yml` files. Your rules are kept in the settings folder on your computer and used in every case. Rules for logs that LogLens can't import, and rules that count events over time, are listed as not in use.
 
 A rule can apply to every log:
 

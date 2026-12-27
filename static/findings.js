@@ -91,7 +91,7 @@ const tested={reviewId,reviewOf,setReview,setWholeReview,newSince,commonValues,e
 if(typeof module!=="undefined"&&module.exports){module.exports=tested;return}
 
 /* ---------- the page ---------- */
-let caseId="",answer=null,failure="",shown="open",trace=null,traceFailure="",asked={kind:"",value:""},tracing=false,library=null,upload=null,excluding=false,linked=false,request=0,traceRequest=0,wantedFinding="";
+let caseId="",answer=null,failure="",shown="open",trace=null,traceFailure="",asked={kind:"",value:""},tracing=false,excluding=false,linked=false,request=0,traceRequest=0,wantedFinding="";
 const openFindings=new Set();
 const pane=()=>root.document.getElementById("p-findings");
 const isOpen=id=>CID==id&&TAB=="findings";
@@ -99,9 +99,10 @@ const time=event=>event.ts==null?"No time":event.zone_unknown?`${fmtUtc(event.ts
 const badge=level=>`<span class="finding-level" data-level="${severityClass(level)}">${esc(level)}</span>`;
 const techniques=list=>list.map(id=>`<a class="badge" href="${esc(attackTechniqueUrl(id))}" target="_blank" rel="noopener">${esc(id)}</a>`).join(" ");
 const logAddress=(event,repos)=>`#/case/${CID}/logs?repo=${encodeURIComponent(repos[event.repo])}&event=${event.id}`;
+const ruleAddress=id=>"#/findings-rules?rule="+encodeURIComponent(id);
 const isPinned=event=>C.timeline.some(entry=>entry.ev===event.id);
 /* An event row. `at` finds the event again when a button is pressed. */
-const eventRow=(event,repos,at)=>`<tr><td class="finding-time">${esc(time(event))}</td><td><b>${esc(event.event||event.log_type)}</b><div class="sub">${esc([event.actor,event.ip].filter(Boolean).join(" · "))}</div>${event.summary?`<div class="finding-text">${esc(event.summary)}</div>`:""}<div class="sub">${esc(event.file)}</div></td><td class="finding-buttons"><a href="${esc(logAddress(event,repos))}">Open in Logs</a><button type="button" data-finding-pin="${at}" ${isPinned(event)?"disabled":""}>${isPinned(event)?"On timeline":"Pin to timeline"}</button></td></tr>`;
+const eventRow=(event,repos,at)=>`<tr><td class="finding-time">${esc(time(event))}</td><td><b>${esc(event.event||event.log_type)}</b><div class="sub">${esc([event.actor,event.ip].filter(Boolean).join(" · "))}</div>${event.summary?`<div class="finding-text">${esc(event.summary)}</div>`:""}<div class="sub">${esc(event.file)}</div></td><td class="finding-buttons"><a href="${esc(logAddress(event,repos))}">Open in Logs</a>${isPinned(event)?`<a href="#/case/${CID}/timeline" title="This event is pinned. Open the Timeline tab.">✓ Pinned to Timeline</a>`:`<button type="button" data-finding-pin="${at}">Pin to timeline</button>`}</td></tr>`;
 
 /* What an entry added from here remembers, so that the analyst can come back to it. */
 const findingOrigin=(finding,subject)=>newOrigin("finding",{name:finding.title,target:reviewId(finding,subject)});
@@ -134,7 +135,7 @@ function findingBody({finding,subjects},hidden){
  return`<p>${esc(finding.description)}${finding.normal.length?help("This can be normal:\n"+finding.normal.join("\n"),"when this is normal"):""}</p>
  ${subjects.map(subject=>subjectHtml(finding,subject,`${place}:${finding.subjects.indexOf(subject)}`)).join("")}
  ${hidden?`<p class="sub">${number(hidden,"more account or address","more accounts or addresses")} not listed.</p>`:""}
- <p class="sub finding-author">${techniques(finding.techniques)} ${finding.own?"Your rule":"Rule"} by ${esc(finding.author||"an unnamed author")}${finding.references.filter(link=>/^https?:\/\//i.test(link)).map(link=>` · <a href="${esc(link)}" target="_blank" rel="noopener">Reference</a>`).join("")}</p>`
+ <p class="sub finding-author"><a href="${esc(ruleAddress(finding.id))}">See this rule</a> · ${techniques(finding.techniques)} ${finding.own?"Your rule":"Rule"} by ${esc(finding.author||"an unnamed author")}${finding.references.filter(link=>/^https?:\/\//i.test(link)).map(link=>` · <a href="${esc(link)}" target="_blank" rel="noopener">Reference</a>`).join("")}</p>`
 }
 /* What a finding is about, for its count. */
 function subjectNames(subjects){
@@ -164,6 +165,12 @@ function coverageHtml(){
  <table class="finding-files"><thead><tr><th>File</th><th>Read as</th><th>Rules that fit</th><th>Coverage</th></tr></thead><tbody>${answer.files.map(file=>{const {level,limits}=fileCoverage(file);return`<tr><td>${esc(file.file)}<div class="sub">${number(file.events,"event")}</div></td><td>${esc(file.product)}</td><td>${file.rules}<div class="sub">${file.product_rules} for this product</div></td><td><b>${names[level]}</b>${limits.map(limit=>`<div class="sub">${esc(limit)}</div>`).join("")}</td></tr>`}).join("")}</tbody></table></details>`
 }
 
+/* The rules that the traced value itself hit, the worst first. Each opens its finding. */
+function traceRulesHtml(){
+ const subject={kind:asked.kind,value:asked.value.trim().toLowerCase()};
+ const list=[...trace.rules].sort((a,b)=>LEVELS.indexOf(a.level)-LEVELS.indexOf(b.level)||b.events-a.events);
+ return`<section id="trace-rules"><h3>Rules it hit</h3>${list.length?list.map(rule=>`<div class="finding-line finding-subject">${badge(rule.level)}<div><strong>${esc(rule.title)}</strong><div class="sub">${esc(rule.description)}</div></div><span class="sub">${number(rule.events,"event")}${rule.first==null?"":` · ${esc(fmtInDisplayZone(rule.first))}`}</span><a href="${esc(`#/case/${CID}/findings?finding=${encodeURIComponent(reviewId(rule,subject))}`)}">Open finding</a></div>`).join(""):`<p class="sub">No rule matched “${esc(asked.value)}” itself.</p>`}</section>`
+}
 function traceHtml(){
  if(tracing)return`<div class="empty">Following ${esc(asked.value)} through the logs…</div>`;
  if(traceFailure)return`<div class="empty">Could not trace this: ${esc(traceFailure)}</div>`;
@@ -173,29 +180,18 @@ function traceHtml(){
  const shared=trace.shared.length?`<p class="sub"><b>Not followed, because many people use it:</b> ${trace.shared.map(({kind,value,people})=>`${esc(KIND_NAMES[kind]||kind)} ${esc(value)} (${number(people,"account")})`).join(", ")}.</p>`:"";
  const limits=[...trace.gaps,...trace.unplaced.map(({file,events})=>`${number(events,"connected event")} in ${file} ${events==1?"has":"have"} no certain time, so ${events==1?"it is":"they are"} not in the steps below.`),...(trace.unchecked.length?[`Some logs could not be read: ${trace.unchecked.join(", ")}.`]:[])];
  const start=trace.start?`<div class="trace-start"><h3>Likely start: ${esc(trace.start.event.event||trace.start.event.log_type)}</h3><p>${esc(time(trace.start.event))}${trace.start.event.actor?" · "+esc(trace.start.event.actor):""}${trace.start.event.ip?" · "+esc(trace.start.event.ip):""}</p><p>${esc(trace.start.text)}</p><button type="button" id="trace-writeup">Add to the write-up</button> <button type="button" id="trace-pin-all">Pin suspicious steps to timeline</button></div>`:`<div class="empty">${!trace.steps.length&&trace.shared.length?`Too many accounts use “${esc(asked.value)}” to follow it. Trace one of the accounts instead.`:`Nothing suspicious is connected to “${esc(asked.value)}” in these logs.`}</div>`;
- return`${start}${limits.length?`<div class="guide-unconfirmed"><b>What these logs can't show</b><ul>${limits.map(limit=>`<li>${esc(limit)}</li>`).join("")}</ul></div>`:""}${shared}
+ return`${start}${traceRulesHtml()}${limits.length?`<div class="guide-unconfirmed"><b>What these logs can't show</b><ul>${limits.map(limit=>`<li>${esc(limit)}</li>`).join("")}</ul></div>`:""}${shared}
  ${trace.steps.length?`<h3>Step by step</h3><table class="finding-events trace-steps"><tbody>${trace.steps.map((step,index)=>`<tr class="trace-why"><td colspan="3">${step.step?`<b>${STEP_NAMES[step.step]||esc(step.step)}</b> · `:""}${esc(step.why)}${step.count>1?` · ${number(step.count,"time")} until ${esc(fmtInDisplayZone(step.last))}`:""}${step.signs.length?`<div>${step.signs.map(sign=>`<span class="badge">${esc(sign)}</span>`).join(" ")} ${techniques(step.techniques)}</div>`:""}</td></tr>${eventRow(step.event,repos,`t:${index}`)}`).join("")}</tbody></table>${trace.left_out?`<p class="sub">${number(trace.left_out,"less suspicious step")} left out.</p>`:""}`:""}
  ${trace.accounts.length?`<h3>Who else it reached</h3><table class="finding-files"><thead><tr><th>Account</th><th>What the logs show</th><th>First seen</th></tr></thead><tbody>${trace.accounts.map(({account,part,how,first})=>`<tr><td class="mono">${esc(account)}</td><td><b>${PART_NAMES[part]||esc(part)}</b><div class="sub">${esc(how)}</div></td><td>${first==null?"No certain time":esc(fmtInDisplayZone(first))}</td></tr>`).join("")}</tbody></table>`:""}
  ${trace.values.length?`<h3>What connects them</h3><table class="finding-files"><tbody>${trace.values.map(({kind,value,why,events},index)=>`<tr><td>${esc(KIND_NAMES[kind]||kind)}</td><td class="mono">${esc(value)}<div class="sub">${esc(why)} · ${number(events,"event")}</div></td><td class="finding-buttons">${indicatorKind(kind)?`<button type="button" data-trace-ioc="${index}">Add to IOCs</button>`:""}</td></tr>`).join("")}</tbody></table>`:""}`
 }
-function rulesHtml(){
- if(!library)return`<div class="sub">Loading…</div>`;
- const own=library.rules.filter(rule=>rule.own).length;
- return`<p>LogLens comes with ${number(library.rules.length-own,"rule")}, and with a few checks that compare several events, such as repeated failed sign-ins. You can add Sigma rules of your own or from <a href="https://github.com/SigmaHQ/sigma" target="_blank" rel="noopener">SigmaHQ</a>, as <code>.yml</code> files. They are kept in your settings folder and used in every case.</p>
- <p><label class="finding-upload">Add rule files <input type="file" id="rule-files" accept=".yml,.yaml" multiple></label></p>
- ${upload?`<div class="guide-unconfirmed" role="status">${number(upload.added,"file")} added.${upload.refused.length?`<ul>${upload.refused.map(({file,reason})=>`<li><b>${esc(file)}</b> was not added: ${esc(reason)}</li>`).join("")}</ul>`:""}</div>`:""}
- ${library.skipped.length?`<details open><summary>${number(library.skipped.length,"rule")} not in use</summary><ul>${library.skipped.map(({file,title,reason})=>`<li><b>${esc(title||file)}</b>: ${esc(reason)}</li>`).join("")}</ul></details>`:""}
- ${library.files.length?`<details open><summary>Your files (${library.files.length})</summary>${library.files.map(file=>`<div class="finding-line"><span class="mono">${esc(file)}</span><button type="button" data-rule-remove="${esc(file)}">Remove</button></div>`).join("")}</details>`:""}
- <details><summary>All rules</summary><table class="finding-files"><tbody>${library.rules.map(rule=>`<tr><td>${badge(rule.level)}</td><td><b>${esc(rule.title)}</b><div class="sub">${esc(rule.description)}</div></td><td class="sub">${esc(rule.author||"")}</td></tr>`).join("")}</tbody></table></details>`
-}
-
 function draw(){
  const box=pane();if(!box||!isOpen(caseId))return;
  const opened=new Set([...box.querySelectorAll("details[open]")].map(detailsKey)),known=new Set([...box.querySelectorAll("details")].map(detailsKey)),scroll=root.document.getElementById("panes").scrollTop;
  box.innerHTML=`<div class="findings-page"><div class="finding-heading">${asked.value?`<button type="button" id="trace-close">← All findings</button>`:""}<h2>${asked.value?"Trace back":"Findings"}</h2></div>
  <section class="guide-card" id="trace-card"><form id="trace-form" class="trace-form"><label>Type <select id="trace-kind"><option value="">Detect</option>${Object.entries(KIND_NAMES).map(([kind,label])=>`<option value="${kind}" ${kind==asked.kind?"selected":""}>${label}</option>`).join("")}</select></label><label class="trace-value">Trace something bad back to where it began <input id="trace-value" type="search" value="${esc(asked.value)}" placeholder="Account, IP address, link, file hash or app" autocomplete="off"></label><button class="pri" ${tracing?"disabled":""}>Trace back</button></form><div id="trace-result" aria-live="polite">${traceHtml()}</div></section>
- ${asked.value?"":`<div id="finding-list">${findingsHtml()}</div>${coverageHtml()}
- <details class="guide-card" id="finding-rules"><summary>Rules</summary>${rulesHtml()}</details>`}</div>`;
+ ${asked.value?"":`<div id="finding-list">${findingsHtml()}</div>${coverageHtml()}`}
+ <p class="finding-rules-link"><a href="#/findings-rules">Findings rules</a>${answer?.events?` <span class="sub">${number(answer.rules,"rule")} on${answer.rules_off?`, ${number(answer.rules_off,"rule")} turned off`:""}</span>`:""}</p></div>`;
  box.querySelectorAll("details:not([data-finding-card])").forEach(item=>{const key=detailsKey(item);if(known.has(key))item.open=opened.has(key)});
  root.document.getElementById("panes").scrollTop=scroll;
  connect(box)
@@ -262,12 +258,6 @@ function connectRows(box){
  });
  each("[data-finding-pin]",button=>{const {event,repos,note,origin}=eventAt(button.dataset.findingPin);if(pinEvent(event,repos,note,origin))toast("Pinned to timeline");draw()});
  each("[data-trace-ioc]",button=>{const {kind,value,why}=trace.values[button.dataset.traceIoc];toast(addIoc(indicatorKind(kind),value,why=="You asked about it"?"":why,"",traceOrigin())?"Added to IOCs":"Already in IOCs")});
- each("[data-rule-remove]",async button=>{
-  if(!root.confirm(`Remove ${button.dataset.ruleRemove}? Its rules stop being used in every case.`))return;
-  const response=await api("/rules/"+encodeURIComponent(button.dataset.ruleRemove),{method:"DELETE"});
-  if(!response.ok)return toast("Could not remove the file: "+await response.text());
-  upload=null;await Promise.all([loadRules(),loadFindings()])
- });
 }
 function connectTrace(){
  const get=id=>root.document.getElementById(id);
@@ -289,12 +279,6 @@ function connectTrace(){
   const added=trace.steps.filter((step,index)=>(index==0||step.signs.length)&&pinEvent(step.event,trace.repos,[step.why,...step.signs].join(". "),traceOrigin())).length;
   toast(added?`${number(added,"event")} pinned to timeline`:"Already on the timeline");draw()
  };
- if(get("rule-files"))get("rule-files").onchange=async event=>{
-  const form=new FormData();[...event.target.files].forEach(file=>form.append("files",file));
-  const response=await api("/rules",{method:"POST",body:form});
-  if(!response.ok)return toast("Could not add the rules: "+await response.text());
-  library=upload=await response.json();draw();await loadFindings()
- }
 }
 
 /* Opens the finding that something on another tab was added from. */
@@ -322,10 +306,6 @@ async function loadFindings(redraw=false){
  answer=next;failure=error;if(changed||redraw)draw();
  showWanted()
 }
-async function loadRules(){
- try{const response=await api("/rules");if(!response.ok)throw Error(await response.text());library=await response.json()}catch(error){toast("Could not read the rules: "+error.message);return}
- draw()
-}
 async function runTrace(kind,value){
  const id=CID,turn=++traceRequest;asked={kind,value};tracing=true;trace=null;traceFailure="";draw();
  let next=null,error="";
@@ -334,13 +314,13 @@ async function runTrace(kind,value){
  tracing=false;trace=next;traceFailure=error;draw()
 }
 function rFindings(){
- if(caseId!=CID){caseId=CID;answer=null;failure="";trace=null;traceFailure="";tracing=false;traceRequest++;asked={kind:"",value:""};shown="open";upload=null;excluding=false;linked=false;openFindings.clear()}
+ if(caseId!=CID){caseId=CID;answer=null;failure="";trace=null;traceFailure="";tracing=false;traceRequest++;asked={kind:"",value:""};shown="open";excluding=false;linked=false;openFindings.clear()}
  const wanted=new URLSearchParams(root.location.hash.split("?")[1]||""),value=wanted.get("value");wantedFinding=wanted.get("finding")||"";
  // The address says what is traced, so the Findings tab and the browser's back button lead out of it.
  if(!value&&linked)clearTrace();
  linked=!!value;
- draw();loadFindings();if(!library)loadRules();
+ draw();loadFindings();
  if(value&&(value!=asked.value||wanted.get("kind")!=asked.kind)){root.document.getElementById("panes").scrollTop=0;runTrace(wanted.get("kind")||guessKind(value),value)}
 }
-Object.assign(root,{reviewOf,rFindings,runTrace,clearTrace,traceAddress})
+Object.assign(root,{levelBadge:badge,reviewOf,rFindings,runTrace,clearTrace,traceAddress})
 })(globalThis);
