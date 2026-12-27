@@ -99,15 +99,20 @@ test("what someone types is marked as theirs, and the rest keeps its origin", ()
   assert.equal(markTyped(all, "analysis", ["Known", "Old", "New"], ["Known", "Old"], me).length, 1);
 });
 
-test("the audit trail says who wrote older lines and added older entries", () => {
+test("the audit trail says which older lines and entries someone typed", () => {
   const entries = [
     { area: "writeup", field: "analysis", before: "One", after: "One\nTwo", by: "sam", computer: "PC-2", at: 3 },
     { area: "timeline", action: "added", id: "t1", by: "kim", at: 2 },
     { area: "case", action: "created", by: "alex", at: 1 },
   ];
-  assert.deepEqual(writtenBy(entries, "analysis", "Two"), { from: "person", name: "sam on PC-2", at: 3 });
+  assert.deepEqual(writtenBy(entries, "analysis", "Two"), { from: "person", at: 3 });
   assert.equal(writtenBy(entries, "analysis", "One"), null);
   assert.equal(writtenBy(entries, "owner", "Alex").from, "created");
-  assert.equal(addedBy(entries, "timeline", "t1").name, "kim");
+  assert.equal(addedBy(entries, "timeline", "t1").at, 2);
   assert.equal(addedBy(entries, "timeline", "t2"), null);
+});
+
+test("names from a test build don't split what investigators typed", () => {
+  const typed = (text, name) => ({ field: "analysis", text, origin: { from: "person", name } });
+  assert.equal(lineGroups([typed("One", "sam on PC-2"), typed("Two")], "analysis", ["One", "Two"]).length, 1);
 });
