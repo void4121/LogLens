@@ -11,7 +11,8 @@ function cleanHtml(html){
   if(node.nodeType==Node.TEXT_NODE)return escaped(node.nodeValue||"");
   if(node.nodeType!=Node.ELEMENT_NODE||DROPPED.has(node.tagName.toUpperCase()))return"";
   const inside=[...node.childNodes].map(clean).join(""),name=node.tagName=="STRIKE"||node.tagName=="DEL"?"S":node.tagName;
-  if(name=="DIV")return[...node.children].some(child=>["DIV","P","H2","H3","UL","OL","BLOCKQUOTE"].includes(child.tagName))?inside:`<p>${inside||"<br>"}</p>`;
+  // The browser puts a new list inside the paragraph it was made from.
+  if(name=="DIV"||name=="P")return[...node.children].some(child=>["DIV","P","H2","H3","UL","OL","BLOCKQUOTE"].includes(child.tagName))?inside:inside||name=="DIV"?`<p>${inside||"<br>"}</p>`:"";
   if(name=="BR")return"<br>";
   return BLOCKS.has(name)||INLINE.has(name)||name=="UL"||name=="OL"?`<${name.toLowerCase()}>${inside}</${name.toLowerCase()}>`:inside
  };
