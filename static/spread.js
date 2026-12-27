@@ -14,14 +14,15 @@ function countedSigns(signs,reviews){
   return state=="kept"||state=="open"&&sign.level!="low"
  })
 }
-/* The accounts, the first one where something happened on top, and then those that only got a message or a failed try. `via` is the earlier account that shares an address or indicator. */
+/* The accounts, the first one where something happened on top, and then those that only got a message or a failed try. `via` is the account above that shares an indicator, or something
+   that only suspicious events have, such as an address or a link. */
 function spreadRows(answer,reviews,indicators){
  const counted=countedSigns(answer.signs,reviews),rows=new Map();
  for(const mark of answer.marks){
-  const signs=mark.signs.filter(index=>counted[index]).map(index=>answer.signs[index]),found=mark.indicators.map(index=>indicators[index].value);
+  const signs=mark.signs.filter(index=>counted[index]).map(index=>answer.signs[index]),found=mark.indicators.map(index=>indicators[index].value),shared=mark.indicators.map(index=>indicators[index]);
   if(!signs.length&&!found.length)continue;
   if(!rows.has(mark.account))rows.set(mark.account,{account:mark.account,marks:[]});
-  rows.get(mark.account).marks.push({...mark,signs,found})
+  rows.get(mark.account).marks.push({...mark,signs,found,shared:[...shared,...signs.length?mark.links:[]]})
  }
  const all=[...rows.values()];
  for(const row of all){
@@ -29,17 +30,20 @@ function spreadRows(answer,reviews,indicators){
   const reached=row.marks.find(mark=>!mark.passive);row.reached=!!reached;row.first=(reached||row.marks[0]).first
  }
  const shown=all.sort((a,b)=>b.reached-a.reached||a.first-b.first||a.account.localeCompare(b.account)).slice(0,MAX_ROWS);
- const shared=mark=>mark.passive?[]:[...new Set([...mark.found,...mark.few&&mark.ip?[mark.ip]:[]])],start=new Map();
- for(const row of shown)for(const mark of row.marks)for(const value of shared(mark))if(!start.has(value)||start.get(value).mark.first>mark.first)start.set(value,{row,mark});
- // Only to an account above, so that the arrows never go in a circle.
- const above=new Set();
+ // Only to an account above, so that the arrows never go in a circle. The first one to use a value is named.
+ const users=new Map(),key=({value})=>value.toLowerCase(),names=[];
  for(const row of shown){
-  row.via=null;
-  for(const mark of row.marks){
-   const value=shared(mark).find(value=>above.has(start.get(value).row));
-   if(value){const from=start.get(value);row.via={value,account:from.row.account,from:from.mark,to:mark};break}
+  row.via=null;row.near=null;
+  for(const mark of row.marks)for(const item of mark.shared){
+   const from=users.get(key(item));if(!from)continue;
+   if(mark.passive||!row.reached)row.near??={...item,account:from.row.account};
+   else row.via??={...item,account:from.row.account,from:from.mark,to:mark}
   }
-  above.add(row)
+  // One product writes "alex" and another "alex@example.org". With two different domains it can be someone else.
+  const name=plainName(row.account),twin=row.reached&&name.length>2&&names.find(other=>plainName(other.account)==name&&(!other.account.includes("@")||!row.account.includes("@")));
+  if(!row.via&&twin)row.via={kind:"name",value:twin.account,account:twin.account,from:twin.marks.find(mark=>!mark.passive),to:row.marks.find(mark=>!mark.passive)};
+  if(row.reached)names.push(row);
+  for(const mark of row.marks)if(!mark.passive)for(const item of mark.shared)if(!(users.get(key(item))?.mark.first<=mark.first))users.set(key(item),{row,mark})
  }
  return{rows:shown,hidden:all.length-shown.length}
 }
@@ -64,21 +68,23 @@ function stepOf(mark){
  return{mark,title,name:title==mark.event?"":mark.event,from:mark.ip?`from ${mark.ip}${mark.found.includes(mark.ip)?" (IOC)":""}`:"",
   tags:[...signs.map(sign=>({kind:"by-finding",text:sign.title==title?"Finding":`Finding: ${sign.title}`})),...found.map(value=>({kind:"by-ioc",text:`IOC: ${/^[0-9a-f]{32,}$/i.test(value)?value.slice(0,12)+"…":value}`}))]}
 }
-const SHARED={ip:"address",domain:"site",url:"link",hash:"file",user:"sender"};
-const shortName=account=>account?account.split("@")[0]:"an account the log doesn't name";
-/* The rows as a story: first the accounts that share something, then those with a finding of their own, then those that were only tried. */
-function spreadStory(rows,indicators){
+const SHARED={ip:"address",domain:"site",url:"link",hash:"file",user:"sender",sender:"sender",message:"message",app:"app",host:"computer",name:"user name"};
+const plainName=account=>account.split("@")[0].split("\\").at(-1);
+const shortName=account=>account?plainName(account):"an account the log doesn't name";
+/* The rows as a story: the accounts that arrows connect, then those with a finding that nothing connects, then those that
+   were only tried. Without any connection, the first account is the story. */
+function spreadStory(rows){
  const reached=rows.filter(row=>row.reached),sources=new Set(reached.filter(row=>row.via).map(row=>row.via.account)),linked=reached.filter(row=>row.via||sources.has(row.account));
- const chain=linked.length?linked:reached,apart=linked.length?reached.filter(row=>!linked.includes(row)):[];
- const sharedKind=row=>row.via?SHARED[indicators.find(({value})=>value==row.via.value)?.kind||"ip"]||"value":"";
+ const chain=linked.length?linked:reached.slice(0,1),apart=reached.filter(row=>!chain.includes(row));
+ const shares=row=>row.via?SHARED[row.via.kind]||"value":"",entry=(row,how)=>({row,how,shares:shares(row),steps:row.marks.map(stepOf)});
  const how=(row,index)=>{
-  if(row.via){
-   const time=row.via.to.first-row.via.from.first;
-   return`${time<MINUTE?"Less than a minute":lengthOf(time)} after ${shortName(row.via.account)}, with the same ${sharedKind(row)}: ${row.via.value}`
-  }
-  return index?"Shares no address or IOC with the accounts above":"The first account with signs of the attack"
+  if(!row.via)return index?"The first of another group. Nothing in the logs connects it to the accounts above.":"The first account with signs of the attack";
+  const {via}=row,time=via.to.first-via.from.first,who=shortName(via.account);
+  if(via.kind=="name")return`Has the same user name as ${via.value}, so it is probably the same person`;
+  // A value can reach an account that was already affected in another way.
+  return time<0?`Also used by ${who}, later: the same ${shares(row)}, ${via.value}`:`${time<MINUTE?"Less than a minute":lengthOf(time)} after ${who}, with the same ${shares(row)}: ${via.value}`
  };
- return{chain:chain.map((row,index)=>({row,how:how(row,index),shares:sharedKind(row),steps:row.marks.map(stepOf)})),apart:apart.map(row=>({row,how:"Has a finding, but shares no address or IOC with the others",steps:row.marks.map(stepOf)})),tried:rows.filter(row=>!row.reached).map(row=>({row,steps:row.marks.map(stepOf)}))}
+ return{chain:chain.map((row,index)=>entry(row,how(row,index))),apart:apart.map(row=>entry(row,row.near?`Only a message or a failed try connects it: ${row.near.value}, also on ${shortName(row.near.account)}`:"")),tried:rows.filter(row=>!row.reached).map(row=>entry(row,""))}
 }
 /* How the attacker got in, from the start that Trace back found. Only some starts are a way in. For the others, `known` is
    false, because an attacker who signs in or runs a program has got in before that. */
@@ -104,6 +110,13 @@ if(inNode){module.exports=tested;return}
 
 /* ---------- the page ---------- */
 const SHOWN=5;
+const SOURCES=`Events get in here in two ways:
+1. A rule on the Findings tab matched them. Low findings count only once you keep them. Dismissed and excluded ones don't count.
+2. They hold a value from the IOCs tab.
+
+An arrow means that two accounts have the same IOC, or that their findings have the same address, link, file, message or other value. Values that many people normally use don't count. "Same user name" means that two logs write one name differently. An arrow is a lead, not proof.
+
+How the attacker got in comes from Trace back on the first account. Trace back follows one value. This graph covers the whole case. Your timeline and notes are not used.`;
 let current=null;
 const nameOf=account=>account||"No account in the log";
 const count=(number,one,many)=>`${number.toLocaleString("en-US")} ${number==1?one:many}`;
@@ -116,7 +129,7 @@ function headline({chain,tried},way){
  const start=way.known?`The attack probably came in through ${way.through} ${shortName(event.actor)} on ${when(event.ts)}.`:`These logs don't show how the attacker got in.${event?` The earliest sign is on ${shortName(event.actor)}, on ${when(event.ts)}.`:""}`;
  const named=chain.slice(0,3).map(({row})=>`${shortName(row.account)} at ${clock(row.first)}`),more=chain.length-named.length;
  if(more)named.push(`${more} more`);
- return`${start} After that, ${count(chain.length,"account shows","accounts show")} signs of it: ${named.length>1?`${named.slice(0,-1).join(", ")} and ${named.at(-1)}`:named[0]}.`
+ return`${start} ${way.known?"After that, ":""}${count(chain.length,"account shows","accounts show")} signs of the attack: ${named.length>1?`${named.slice(0,-1).join(", ")} and ${named.at(-1)}`:named[0]}.`
 }
 function notesOf(answer,hidden){
  return[hidden?`${count(hidden,"more account is","more accounts are")} not shown.`:"",answer.left_out?"Only the first events are shown.":"",answer.unplaced?`${count(answer.unplaced,"event is","events are")} left out because the time is not certain.`:"",answer.unchecked.length?`Could not read: ${answer.unchecked.join(", ")}.`:""].filter(Boolean).join(" ")
@@ -140,7 +153,7 @@ const fitText=(text,width,size,weight="")=>{measure.font=`${weight} ${size}px Se
 /* Colors are written out, because the report picture is made from this SVG without the page's styles. */
 function graphSvg({story,way},selected){
  const css=name=>getComputedStyle(root.document.documentElement).getPropertyValue(name).trim(),fg=css("--tx"),mut=css("--mut"),line=css("--line"),pan=css("--pan"),bad=css("--bad"),acc=css("--acc"),bg=css("--bg");
- const entries=[...story.chain,...story.apart],{boxes,lines,columns}=placeBoxes(entries),width=EDGE*2+columns*BOX+(columns-1)*GAP,height=EDGE*2+(lines-1)*STEP+TALL;
+ const entries=story.chain,{boxes,lines,columns}=placeBoxes(entries),width=EDGE*2+columns*BOX+(columns-1)*GAP,height=EDGE*2+(lines-1)*STEP+TALL;
  const text=(value,x,y,size,color,weight="",room=BOX-24)=>`<text x="${x}" y="${y}" font-size="${size}" fill="${color}"${weight?` font-weight="${weight}"`:""}>${esc(fitText(value,room,size,weight))}</text>`;
  const left=column=>EDGE+column*(BOX+GAP),top=row=>EDGE+row*STEP;
  const arrow=(from,to,first,second)=>{
@@ -159,26 +172,27 @@ function graphSvg({story,way},selected){
    done.slice(0,3).map(({mark,title},index)=>text(`${clock(mark.first)}  ${title}`,x,y+52+index*19,13,fg)).join("")+
    (x3>0?text(`and ${x3} more`,x,y+110,12,mut):""))
  }).join("");
- const links=boxes.filter(item=>item.parent).map(item=>{const {via}=item.entry.row;return arrow(item.parent,item,`Same ${item.entry.shares}${via.to.first-via.from.first<MINUTE?"":`, +${lengthOf(via.to.first-via.from.first)}`}`,via.value)}).join("");
- const alone=boxes.filter(item=>!item.parent&&item!=first).map(item=>text("Not linked",left(1)-86,top(item.line)+TALL/2+4,13,mut,"",80)).join("");
+ const links=boxes.filter(item=>item.parent).map(item=>{const {via}=item.entry.row,wait=via.kind=="name"?0:via.to.first-via.from.first;return arrow(item.parent,item,`Same ${item.entry.shares}${wait<MINUTE?"":`, +${lengthOf(wait)}`}`,via.value)}).join("");
+ const alone=boxes.filter(item=>!item.parent&&item!=first).map(item=>text("Another group",left(1)-98,top(item.line)+TALL/2+4,13,mut,"",90)).join("");
  return{width,height,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="Segoe UI,system-ui,sans-serif" role="group" aria-label="How the attack spread">${
   arrow(start,first,gap>=MINUTE?`${lengthOf(gap)} later`:event&&nameOf(event.actor).toLowerCase()==first.entry.row.account?"Same account":"Then","")}${links}${alone}${
-  box("start",way.known?"Likely way in":"Way in not shown",0,first.line,bad,!way.known,(x,y)=>text(way.known?"LIKELY WAY IN":"WAY IN NOT IN THESE LOGS",x,y+24,12,bad,700)+text(way.known?rootTitle:`Earliest sign: ${rootTitle}`,x,y+50,way.known?17:14,fg,600)+(event?text(`${day(event.ts)} ${clock(event.ts)}`,x,y+74,13,fg)+text(shortName(event.actor),x,y+94,13,mut):""))}${marks}</svg>`}
+  box("start",way.known?"How the attacker likely got in":"How the attacker got in: unknown",0,first.line,bad,!way.known,(x,y)=>text(way.known?"How they likely got in":"How they got in",x,y+24,12,bad,700)+text(way.known?rootTitle:"Not in the logs",x,y+50,17,fg,600)+(event?text(way.known?`${day(event.ts)} ${clock(event.ts)}`:`Earliest sign: ${rootTitle}`,x,y+74,13,fg)+text(way.known?shortName(event.actor):`${day(event.ts)} ${clock(event.ts)}, ${shortName(event.actor)}`,x,y+94,13,mut):""))}${marks}</svg>`}
 }
 function startHtml({way}){
  const {event}=way;
- return`<article class="guide-card spread-card"><header><div><h3>${way.known?"Likely way in":"The way in is not in these logs"}</h3></div></header><p>${esc(way.text)}</p>
+ return`<article class="guide-card spread-card"><header><div><h3>${way.known?"How the attacker likely got in":"How the attacker got in: not in the logs"}</h3></div></header><p>${esc(way.text)}</p>
  ${event?`<ol>${stepsHtml([{...stepOf({...event,signs:[],found:[]}),mark:{...event,first:event.ts,last:event.ts,count:1,repo:way.repos[event.repo]}}].map(step=>({...step,from:event.ip?`from ${event.ip}`:"",name:step.name||event.event})))}</ol>`:""}
  ${way.gaps.length?`<div class="guide-unconfirmed"><b>What these logs can't show</b><ul>${way.gaps.map(gap=>`<li>${esc(gap)}</li>`).join("")}</ul></div>`:""}</article>`
 }
-const boxHtml=(state,key)=>key=="start"?startHtml(state):cardHtml([...state.story.chain,...state.story.apart][key],+key+1);
+const boxHtml=(state,key)=>key=="start"?startHtml(state):cardHtml(state.story.chain[key],+key+1);
 function storyHtml(state){
  const {story,answer,hidden,way}=state;
  if(!answer.events)return'<div class="empty">No logs in this case yet. Import some on the Logs tab.</div>';
- const {chain,tried}=story,notes=notesOf(answer,hidden);
+ const {chain,apart,tried}=story,notes=notesOf(answer,hidden);
  if(!chain.length&&!tried.length)return`<div class="empty">No finding or IOC shows in these logs yet. Add an IOC, or check the Findings tab.${notes?`<p>${esc(notes)}</p>`:""}</div>`;
  return`<div class="spread-story"><p class="spread-headline">${esc(headline(story,way))}</p>${notes?`<p class="sub">${esc(notes)}</p>`:""}
- ${chain.length?`<p class="sub">This covers the whole case. Trace back follows one account or address. Click a box to see its events.</p><div id="spread-graph"></div><div id="spread-box"></div>`:""}
+ ${chain.length?`<p class="sub">Built from the findings and IOCs in all logs of this case.${help(SOURCES,"what this graph is built from")} Click a box to see its events.</p><div id="spread-graph"></div><div id="spread-box"></div>`:""}
+ ${apart.length?`<h3>Other accounts with signs</h3><p class="sub">Nothing that succeeded in these logs connects ${apart.length==1?"this account":"these accounts"} to the graph, so ${apart.length==1?"it":"they"} may have another cause. Dismiss a finding to take it out.</p>${apart.map(({row,how,steps})=>`<details class="guide-card"><summary><b>${esc(nameOf(row.account))}</b> <span class="sub">${esc([...new Set(steps.filter(({mark})=>!mark.passive).map(({title})=>title))].join(", "))}</span></summary>${how?`<p class="sub">${esc(how)}</p>`:""}<ol>${stepsHtml(steps)}</ol></details>`).join("")}`:""}
  ${tried.length?`<details class="guide-card spread-tried" ${chain.length?"":"open"}><summary>${count(tried.length,"account","accounts")} only got a message or had a failed try</summary>${tried.map(({row,steps})=>`<details><summary><b>${esc(nameOf(row.account))}</b> <span class="sub">${esc([...new Set(steps.map(({title})=>title))].join(", "))}</span></summary><ol>${stepsHtml(steps)}</ol></details>`).join("")}</details>`:""}</div>`
 }
 /* Shows one box as chosen, with its events under the graph. */
@@ -217,7 +231,7 @@ async function spreadPicture(){
    if(steps.length>SHOWN)text(`and ${count(steps.length-SHOWN,"more step","more steps")}`,104,12,"",mut)
   };
   text(headline(story,way),28,16,600,fg);if(graph){y+=20;if(paint)ctx.drawImage(image,28,y,graph.width,graph.height);y+=graph.height+10}if(way.text&&graph)text(way.text,28,13,"",mut);story.chain.forEach((entry,index)=>card(entry,index+1));
-  if(story.apart.length){y+=20;text("Has a finding, but shares nothing with the others",28,15,600,mut);story.apart.forEach((entry,index)=>card(entry,story.chain.length+index+1))}
+  if(story.apart.length){y+=20;text("Other accounts with signs, not connected in these logs",28,15,600,mut);story.apart.forEach(entry=>card(entry))}
   if(story.tried.length){y+=20;text("Only got a message or had a failed try",28,15,600,mut);text(story.tried.map(({row})=>nameOf(row.account)).join(", "),28,13,"",fg)}
   return y+24
  };
@@ -235,7 +249,7 @@ async function showSpread(box,isCurrent){
   answer=await response.json()
  }catch(error){if(isCurrent())box.innerHTML=`<div class="empty">Could not check the logs: ${esc(error.message)}</div>`;return}
  if(!isCurrent())return;
- const {rows,hidden}=spreadRows(answer,C.findings,indicators),story=spreadStory(rows,indicators),first=story.chain[0]?.row.account;
+ const {rows,hidden}=spreadRows(answer,C.findings,indicators),story=spreadStory(rows),first=story.chain[0]?.row.account;
  let trace=null;
  if(first){
   try{const response=await api(`/cases/${encodeURIComponent(CID)}/trace`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:"user",value:first})});if(response.ok)trace=await response.json()}catch(error){}

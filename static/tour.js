@@ -65,7 +65,7 @@ const STEPS=[
 
  {part:"Audit",at:"overview",on:"#case-audit-content",open:"audit",title:"What changed",text:"Every change to the case, the newest first, with the account and computer it was made on. Open it from any tab. <b>Go to change</b> opens the place, and <b>Undo</b> puts back what was there before. This helps when you pick up a case from someone else.",tip:"LogLens has no sign-in, so this shows which computer was used, not who was at it."},
 
- {part:"Notes",at:"overview",on:"#notes-content",open:"notes",title:"Investigator notes",text:"A working journal that you can open from any tab, under <b>Notes</b>, after the last tab. Notes stay out of the report. <b>To timeline</b> copies one to the timeline.",tip:"<b>Ctrl+Enter</b> adds the note."},
+ {part:"Notes",at:"overview",on:"#notes-content",open:"notes",title:"Investigator notes",text:"A working journal that you can open from any tab, with the page icon at the end of the tabs. They stay out of the report. <b>Add to timeline</b> copies one to the timeline.",tip:"<b>Ctrl+Enter</b> adds the note."},
 
  {part:"Across cases",at:"#/ioc-registry",on:"#v-play .global-page",title:"IOC Registry",text:"Every indicator from every case, with the cases it was seen in. Click one to classify it, set your confidence and add tags. Open it with the fingerprint icon at the top."},
  {part:"Across cases",at:"#/knowledge-base",on:".knowledge-layout",title:"Knowledge Base",text:"Pages for what your team wants to keep, such as procedures and contacts. Sort them into folders and export them to Word. Open it with the book icon at the top."},

@@ -40,7 +40,7 @@ On the **Overview** tab, **Fill in from case details** drafts the response write
 - **Assisted** offers suggestions for that type of incident. Replace the parts in `[brackets]`.
 - **Manual** gives you plain text boxes.
 
-**Notes**, after the last tab, opens a journal that you can use from any tab.
+**Notes**, the page icon at the end of the tabs, opens a journal that you can use from any tab. Your notes are listed along a line, the newest first. You can format them with headings, lists and quotes. They are not in the report, but **Add to timeline** copies one to the timeline.
 
 ## Import notes with an AI assistant
 
@@ -66,7 +66,7 @@ Anything added from another part of LogLens has a small mark that says where it 
 
 Click a mark to open that finding, trace, log event, graph or note. Use your browser's Back button to return. Marks without a link, such as **AI import** and **Playbook**, have no page to open. Marks are not in the exported report.
 
-What someone typed is marked **Investigator**, with the computer account that entered it. **New case** means it was filled in when the case was created. **Source not recorded** means it was added before LogLens kept track.
+What someone typed is marked **Investigator**. Hold the pointer over a mark to see when it was added. Each kind of source has its own color. **New case** means it was filled in when the case was created. **Source not recorded** means it was added before LogLens kept track.
 
 Older cases show a mark where it can be worked out, such as for events pinned from logs. Under a text box, the mark names the line. It stays with the line while you edit it, and goes away when you replace most of the text.
 
@@ -91,7 +91,7 @@ On the **Logs** tab, choose **Log guide**. A window opens over the logs and list
 3. Choose **Add request** on a log you want. LogLens fills in the affected accounts or computers from the case, and dates around the reported date. Change them as needed.
 4. Set the request to **Requested** or **Received** as you go. If you need more people or a longer period later, choose **Ask for more**.
 
-**LogLens suggests** marks a log that fits the incident type or what is in the case, and that nobody has requested yet. **Investigator requested** marks everything that you or a coworker asked for with **Add request** or **Ask for more**, here or from the graph, with who asked and when. The name is the computer account, as on the **Audit** tab. Older requests may have no name.
+**LogLens suggests** marks a log that fits the incident type or what is in the case, and that nobody has requested yet. **Investigator requested** marks everything that you or a coworker asked for with **Add request** or **Ask for more**, here or from the graph, with the date.
 
 Missing a tool? Choose **Add another tool** and enter its logs, one per line. Your browser remembers it for other cases.
 
@@ -344,12 +344,21 @@ The Knowledge Base and playbooks can be shared too, under **Workspace → Data f
 
 ## See what changed in a case
 
-The **Audit** tab lists every change to the case, the newest first: what was changed, its text before and after, when, and on which computer. **Go to change** opens the place, as long as it is still in the case. Filter the list by tab, by person or with the search box.
+**Audit**, the clock icon beside the case tabs, opens a list of every change to the case, the newest first: what was changed, its text before and after, when, and on which computer. **Go to change** opens the place, as long as it is still in the case. Filter the list by tab, by person or with the search box.
+
+**Undo** puts back what was there before, and **Redo** brings the change in again. Both are listed as changes too. If something was changed again later, undo the later change first, so that no work is lost. **Can't undo** has a **?** that says why. These can't be undone:
+
+- Changes to log files, log sets, time zones, columns and ATT&CK techniques. Change them on the Logs tab.
+- Adding or removing an evidence file. Its title, caption and **In report** can be undone.
+- Lookup results, and the category of a case.
+- Changes recorded by a version that had no Undo.
+
+Also good to know:
 
 - Text you type is saved as you go, and is listed as one change until you pause for 10 minutes. If more than 20 alike changes are made at once, such as adding a long list of indicators, they are one entry.
 - LogLens has no sign-in. An entry shows the account that was signed in to the computer and the computer's name, not who was at the keyboard.
 - The entries are files in the `history` folder of the case. Anyone who can open the case folder can edit them, so use the list to follow the work, not as proof.
-- The list goes along when you hand a case over, including the account and computer names in it. It is not in the report.
+- The list goes along when you hand a case over, including account and computer names, and text that was changed or removed. It is not in the report.
 - Changes made before version 0.9.0, or by a coworker who still uses an older version, are not listed. Neither are exclusions that apply to every case, because they are not part of a case.
 
 ## Hand a case to someone else

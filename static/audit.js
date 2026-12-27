@@ -211,7 +211,7 @@ const FINDERS={
  evidence:({id})=>root.document.querySelector(`#p-evidence [data-evidence-row="${CSS.escape(id)}"]`),
  report:({id})=>id?root.document.querySelector(`#p-report [data-report-section="${CSS.escape(id)}"]`):get("report-final-state"),
  exclusions:({id})=>{const open=get("finding-exclude");if(open?.getAttribute("aria-expanded")=="false")open.click();return root.document.querySelector(`#p-findings [data-exclusion-remove="${CSS.escape(id)}"]`)?.parentElement},
- notes:({id})=>root.document.querySelector(`#notes-content [data-note-id="${CSS.escape(id)}"]`)?.parentElement,
+ notes:({id})=>root.document.querySelector(`#notes-content [data-note-id="${CSS.escape(id)}"]`)?.closest("li"),
  log_requests:({id})=>root.document.querySelector(`#guide-content [data-guide-request="${CSS.escape(id)}"]`)
 };
 /* The address of a change. The tabs open findings, log sets and events by themselves. */
@@ -226,7 +226,7 @@ function address(entry){
 async function goTo(entry){
  get("case-audit-dialog").close();
  const step=++going,id=CID,find=entry.id||!["tasks","timeline","iocs"].includes(entry.area)?FINDERS[entry.area]:null;
- if(entry.area=="notes")openCaseNotes();
+ if(entry.area=="notes")openCaseNotes(entry.id);
  else if(["log_requests","log_tools"].includes(entry.area))openLogGuide();
  else{
   // Filters on the tab could hide what the analyst wants to see.

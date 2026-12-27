@@ -297,9 +297,11 @@ fn compare_list(changes: &mut Vec<Change>, list: &List, old: &Value, new: &Value
             for key in keys {
                 let mut base = named("changed", item);
                 base.field = key.to_string();
-                // How many events a decision about a finding was for belongs to the decision.
+                // These go with it: how many events a decision was for, and the formatting of a note.
                 let keys: &[&str] = if list.area == "findings" {
                     &[key, "events", "at"]
+                } else if list.area == "notes" {
+                    &[key, "html"]
                 } else {
                     &[key]
                 };

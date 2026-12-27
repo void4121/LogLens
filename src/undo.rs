@@ -54,6 +54,13 @@ fn object<'a>(case: &'a Value, path: &[String]) -> &'a Value {
     let found = path.iter().try_fold(case, next);
     found.unwrap_or(&Value::Null)
 }
+/// The ID that an item has before an edit. A task is found by its text, which the edit may be about.
+fn id_now(list: &str, id: &str, old: &Map<String, Value>) -> String {
+    match old.get("text") {
+        Some(name) if list == "/checklist" => text(Some(name)),
+        _ => id.into(),
+    }
+}
 /// Whether `item` has these values. Only what an analyst sees counts.
 fn has(item: &Value, values: &Map<String, Value>, seen: impl Fn(&str) -> bool) -> bool {
     let mut seen = values.iter().filter(|(key, _)| seen(key));
@@ -150,11 +157,7 @@ impl Edit {
                 (Some(item), Some(old)) => expect(has(item, &pick(old, &visible(list)), |_| true)),
             },
             Self::Fields { list, id, old, .. } => {
-                // A renamed task is found by the name it has now.
-                let id = match (list.as_str(), old.get("text")) {
-                    ("/checklist", Some(name)) => text(Some(name)),
-                    _ => id.clone(),
-                };
+                let id = id_now(list, id, old);
                 let item = find(list, &id).ok_or(GONE)?;
                 let visible = visible(list);
                 expect(has(item, old, |key| visible.contains(&key)))
@@ -170,6 +173,32 @@ impl Edit {
                     .collect();
                 expect(now == *old)
             }
+        }
+    }
+
+    /// Keeps what else changed in the item since, such as the formatting of a note, so that redoing brings it back.
+    fn keep_current(&mut self, case: &Value) {
+        let (list, id, old) = match self {
+            Self::Item { list, id, old, .. } => (list, id, old.as_mut()),
+            Self::Fields { list, id, old, .. } => {
+                let id = id_now(list, id, old);
+                let found = items(case, list).iter();
+                let item = found.clone().find(|item| item_id(item, list) == id);
+                for (key, value) in old.iter_mut() {
+                    *value = item
+                        .and_then(|item| item.get(key))
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                }
+                return;
+            }
+            _ => return,
+        };
+        let now = items(case, list)
+            .iter()
+            .find(|item| item_id(item, list) == *id);
+        if let (Some(old), Some(now)) = (old, now) {
+            *old = now.clone();
         }
     }
 
@@ -193,10 +222,7 @@ impl Edit {
                 }
             }
             Self::Fields { list, id, old, new } => {
-                let id = match (list.as_str(), old.get("text")) {
-                    ("/checklist", Some(name)) => text(Some(name)),
-                    _ => id.clone(),
-                };
+                let id = id_now(list, id, old);
                 let mut items = list_mut(case, list).ok_or(GONE)?.iter_mut();
                 let item = items.find(|item| item_id(item, list) == id);
                 set(item.and_then(Value::as_object_mut).ok_or(GONE)?, new);
@@ -392,6 +418,8 @@ fn turn_back(
         {
             relink(item, folder, sets)?;
         }
+        edit.check(&value)?;
+        edit.keep_current(&value);
         edit.apply(&mut value)?;
     }
     let mut changed: Case = serde_json::from_value(value)
@@ -745,6 +773,24 @@ mod tests {
         };
         assert_eq!(find("t1"), (Some(4), "r1"));
         assert_eq!(find("t2"), (None, ""), "its event was deleted");
+    }
+
+    #[test]
+    fn a_note_keeps_its_formatting() {
+        let mut case = full_case();
+        case["notes_log"] = json!([{"id": "n", "ts": 1, "text": "Old", "html": "<b>Old</b>"}]);
+        let mut desk = Desk::new("notes", case);
+        desk.change(|case| {
+            case.notes_log[0].text = "New".into();
+            case.notes_log[0].html = String::new();
+        });
+        // Formatting alone is not listed as a change.
+        desk.change(|case| case.notes_log[0].html = "<i>New</i>".into());
+        let key = desk.key("notes", "text");
+        desk.turn(&key).unwrap();
+        assert_eq!(desk.case.notes_log[0].html, "<b>Old</b>");
+        desk.turn(&key).unwrap();
+        assert_eq!(desk.case.notes_log[0].html, "<i>New</i>");
     }
 
     #[test]
