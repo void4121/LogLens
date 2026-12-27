@@ -62,9 +62,9 @@ The notes icon at the end of the tabs opens a journal that you can use from any 
 
 ## See where something came from
 
-Anything added from another part of LogLens has a small mark that says where it came from, such as **Findings**, **Trace back**, **Logs**, **Graph**, **Investigator notes** or **AI import**. Marks are on the **Overview**, **Tasks**, **Timeline**, **IOCs** and **Evidence** tabs.
+Anything added from another part of LogLens has a small mark that says where it came from, such as **Findings**, **Trace back**, **Logs**, **Graph**, **Investigator notes** or **AI import**. Marks are on the **Overview**, **Tasks**, **Timeline**, **IOCs**, **Evidence** and **Report** tabs. On **Overview**, a closed section of the write-up shows the places its lines came from.
 
-Click a mark to open that finding, trace, log event, graph or note. Use your browser's Back button to return. Marks without a link, such as **AI import** and **Playbook**, have no page to open. What you typed yourself has no mark, and marks are not in the report.
+Click a mark to open that finding, trace, log event, graph or note. Use your browser's Back button to return. Marks without a link, such as **AI import** and **Playbook**, have no page to open. What you typed yourself has no mark, and marks are not in the exported report.
 
 Older cases show a mark where it can be worked out, such as for events pinned from logs. Under a text box, the mark names the line. It stays with the line while you edit it, and goes away when you replace most of the text.
 
@@ -89,7 +89,7 @@ On the **Logs** tab, choose **Log guide**. A window opens over the logs and list
 3. Choose **Add request** on a log you want. LogLens fills in the affected accounts or computers from the case, and dates around the reported date. Change them as needed.
 4. Set the request to **Requested** or **Received** as you go. If you need more people or a longer period later, choose **Ask for more**.
 
-A label shows who each log came from. **LogLens suggests** means it fits the incident type or what is in the case. **Added by hand** means someone on your team chose it. Requests from before this was recorded may have no label.
+**LogLens suggests** marks a log that fits the incident type or what is in the case, and that nobody has requested yet. **Investigator requested** marks everything that you or a coworker asked for with **Add request** or **Ask for more**, here or from the graph, with who asked and when. The name is the computer account, as on the **Audit** tab. Older requests may have no name.
 
 Missing a tool? Choose **Add another tool** and enter its logs, one per line. Your browser remembers it for other cases.
 

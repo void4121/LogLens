@@ -86,7 +86,7 @@ tr.e{cursor:pointer}tr.e:hover td{background:var(--pan2)}
 #gwrap.geo{overflow:auto}#spread-scroll{position:absolute;inset:0;overflow:auto}#spread-scroll #gc{touch-action:auto}#spread-tip{white-space:pre-line}.spread-panel-head{display:flex;justify-content:space-between;align-items:start;gap:8px;overflow-wrap:anywhere}.spread-event{border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}#geomap{width:90%;max-width:1100px;height:clamp(430px,48vw,560px);min-height:400px;margin:12px auto 0;border:1px solid var(--line);border-radius:8px;position:relative;background:#d7e8eb;overflow:hidden}#geomap canvas{cursor:grab;touch-action:none}#geotable{padding:10px 14px 18px}#geotable table{min-width:620px}#geotable th,#geotable td{white-space:nowrap}#geotable .sub{font-size:13px}
 #gleg{position:absolute;left:10px;top:10px;background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px}
 .pill{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:1px 8px;margin:2px 3px 2px 0;background:var(--pan2)}
-.response-section{margin:8px 0}.response-phase-card{border:1px solid var(--line);border-radius:8px;background:var(--pan);margin:8px 0;overflow:hidden}.response-phase-card>summary{display:flex;align-items:center;gap:12px;padding:10px 12px;cursor:pointer;list-style:none}.response-phase-card>summary::-webkit-details-marker{display:none}.response-phase-card[open]>summary{background:var(--pan2);border-bottom:1px solid var(--line)}.response-phase-card>summary::after{content:"+";margin-left:4px;color:var(--mut);font-weight:700}.response-phase-card[open]>summary::after{content:"−"}.response-phase{font-size:14px;font-weight:700;color:var(--tx);margin:0}.response-phase-meta{font-size:13px;color:var(--mut);margin-left:auto}.response-phase-body{padding:10px 12px}.response-phase-body textarea{min-height:70px}.response-attributes{display:grid;gap:6px}.response-attribute{display:flex;align-items:flex-start;gap:8px}.response-attribute-text{flex:1;min-width:0}.response-attribute textarea{min-height:48px}.response-suggestions{display:grid;gap:6px;margin-top:8px}.response-suggestions button{text-align:left;white-space:normal}.response-suggestion{display:flex;align-items:stretch;gap:6px}.response-suggestion>[data-response-add]{flex:1}.response-suggestion .x{flex:0 0 34px}.response-dismissed-list{display:grid;gap:6px;padding:6px 0}.response-dismissed-item{display:flex;align-items:center;gap:8px}.response-dismissed-item>span{flex:1}
+.response-section{margin:8px 0}.response-phase-card{border:1px solid var(--line);border-radius:8px;background:var(--pan);margin:8px 0;overflow:hidden}.response-phase-card>summary{display:flex;align-items:center;gap:12px;padding:10px 12px;cursor:pointer;list-style:none}.response-phase-card>summary::-webkit-details-marker{display:none}.response-phase-card[open]>summary{background:var(--pan2);border-bottom:1px solid var(--line)}.response-phase-card>summary::after{content:"+";margin-left:4px;color:var(--mut);font-weight:700}.response-phase-card[open]>summary::after{content:"−"}.response-phase{font-size:14px;font-weight:700;color:var(--tx);margin:0}.response-phase-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px 8px;font-size:13px;color:var(--mut);margin-left:auto}.response-phase-body{padding:10px 12px}.response-phase-body textarea{min-height:70px}.response-attributes{display:grid;gap:6px}.response-attribute{display:flex;align-items:flex-start;gap:8px}.response-attribute-text{flex:1;min-width:0}.response-attribute textarea{min-height:48px}.response-suggestions{display:grid;gap:6px;margin-top:8px}.response-suggestions button{text-align:left;white-space:normal}.response-suggestion{display:flex;align-items:stretch;gap:6px}.response-suggestion>[data-response-add]{flex:1}.response-suggestion .x{flex:0 0 34px}.response-dismissed-list{display:grid;gap:6px;padding:6px 0}.response-dismissed-item{display:flex;align-items:center;gap:8px}.response-dismissed-item>span{flex:1}
 .case-transfer-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .case-multilist{min-height:86px}
 .timeline-add,.timeline-item-top,.timeline-item-fields{display:grid;gap:10px}.timeline-add{grid-template-columns:210px minmax(180px,1fr) 190px}.timeline-add .timeline-wide{grid-column:span 2}
@@ -190,7 +190,7 @@ tr.e:hover td{background:var(--surface-hover)}
 .response-phase-card>summary:hover{background:var(--surface-hover)}
 .response-phase-card[open]>summary{background:var(--pan2)}
 .response-phase{font-size:15px;letter-spacing:-.01em}
-.response-phase-meta{font-size:13px}
+.response-phase-meta{font-size:13px}.response-attribute-text .origin-marks:not(:empty){margin-bottom:7px}
 .response-phase-body{padding:14px 16px}
 .response-suggestions button{text-align:left;line-height:1.45}
 .timeline-add{gap:14px}
@@ -235,7 +235,8 @@ dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 .ioc-summary{position:sticky;top:8px}.ioc-summary pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:62vh;overflow:auto;font:12px/1.5 Consolas,"Cascadia Mono",monospace}
 .ioc-summary button{margin-top:8px}
 #p-iocs{max-width:1540px;width:100%;margin:0 auto}
-.origin-marks{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0}.origin-marks:empty{display:none}
+.origin-marks{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0}.origin-marks:empty{display:none}.response-phase-sources{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}details[open]>summary .response-phase-sources{display:none}
+.report-sources{max-height:340px;margin:0 0 12px;padding:0;overflow:auto;list-style:none;border:1px solid var(--line-soft);border-radius:var(--radius-sm)}.report-sources li{padding:8px 11px;overflow-wrap:anywhere}.report-sources li+li{border-top:1px solid var(--line-soft)}
 .origin-mark{display:inline-flex;align-items:center;gap:6px;max-width:min(420px,100%);padding:2px 9px;border:1px solid var(--line);border-radius:999px;background:var(--pan2);color:var(--mut);font-size:13px;font-weight:400;line-height:1.5;text-align:left;white-space:nowrap}
 a.origin-mark b,button.origin-mark b{color:var(--acc)}a.origin-mark:hover,button.origin-mark:hover{border-color:var(--acc)}.origin-name{overflow:hidden;text-overflow:ellipsis}
 .origin-found{animation:origin-found 2.5s ease-out}@keyframes origin-found{0%,40%{outline:2px solid var(--acc);outline-offset:4px}100%{outline:2px solid transparent;outline-offset:4px}}
@@ -415,7 +416,7 @@ dialog:is(#guide-dialog,#ai-import){width:min(1120px,96vw);height:92vh;max-heigh
 .guide-log dl{display:grid;grid-template-columns:82px minmax(0,1fr);gap:3px 10px;margin:9px 0 0;font-size:13px}.guide-log dt{color:var(--mut)}.guide-log dd{margin:0;overflow-wrap:anywhere}
 .guide-request{display:grid;grid-template-columns:minmax(170px,1.6fr) 150px 150px 135px minmax(110px,1fr) auto;gap:8px;align-items:end;margin-top:10px;padding:10px 11px;border:1px solid var(--line-soft);border-left:3px solid var(--mut);border-radius:var(--radius-sm)}.guide-request[data-status="requested"]{border-left-color:#e39319}.guide-request[data-status="received"]{border-left-color:#269b62}
 .guide-request label{display:block;color:var(--mut);font-size:13px;font-weight:600}.guide-request :is(input,select){margin:3px 0 0;padding:7px 9px;font-weight:400}.guide-request>.x{border:0;background:transparent;box-shadow:none;font-size:18px}
-.guide-from{display:inline-block;margin-left:8px;padding:1px 9px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:650;white-space:nowrap}.guide-from[data-from="suggested"]{color:var(--acc);border-color:var(--acc)}.guide-from[data-from="person"]{color:var(--tx);background:var(--pan2)}.guide-request>.guide-from{grid-column:1/-1;justify-self:start;margin:0}
+.guide-from{display:inline-block;margin-left:8px;padding:1px 9px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:650;white-space:nowrap}.guide-from[data-from="suggested"]{color:var(--acc);border-color:var(--acc)}.guide-from[data-from="person"]{color:var(--tx);background:var(--pan2)}.guide-requested{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px}.guide-requested .guide-from{margin:0}
 .guide-add{display:grid;gap:9px;max-width:560px;margin-top:10px}.guide-add textarea{min-height:76px}.guide-add button{justify-self:start}
 .next-log-actions{display:flex;flex:none;gap:7px}.next-logs-foot{font-size:13px;color:var(--mut)}.next-log ul{margin:3px 0 0;padding-left:18px}.next-logs-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:12px 0;padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:var(--radius-sm);background:var(--pan)}.next-logs-bar[hidden]{display:none}.next-logs-bar span{flex:1;min-width:180px}#gnext ul{margin:4px 0 8px;padding-left:18px;font-size:13px}
 @media(max-width:980px){.guide-request{grid-template-columns:1fr 1fr}.guide-request>label:first-child{grid-column:1/-1}}
@@ -1242,10 +1243,10 @@ function responseWriteup(){
  return `<h3>Response write-up ${help("One bullet per line. Everything you write here goes into the report.\nAssisted offers suggestions from the playbook. Replace the parts in [brackets] before you export. Manual gives you plain text boxes.\nAI import, at the top of this page, can draft sections too.","the write-up")}</h3><div class="row"><button type="button" data-response-mode="assisted" class="${assisted?"pri":""}" aria-pressed="${assisted}">Assisted</button><button type="button" data-response-mode="manual" class="${mode=="manual"?"pri":""}" aria-pressed="${mode=="manual"}">Manual</button></div>`+
  `<button type="button" data-response-draft title="Adds bullets from Case details and the Executive summary fields. Nothing you wrote is changed.">Fill in from case details</button>`+
  RESPONSE_FIELDS.map(([key,label])=>{if(!assisted){const value=C.fields[key]||"",v=esc(value),status=phaseState(value.trim()?1:0,"Written");
-  return `<details class="response-phase-card" data-response-phase="${key}"><summary><span class="response-phase">${label}${HINT[key]?help(HINT[key],label):""}</span><span class="response-phase-meta">${status}<span data-duplicate-mark></span></span></summary><div class="response-phase-body"><textarea data-k="${key}">${v}</textarea>${lineMarkBox(key)}${duplicateBox(key)}</div></details>`}
+  return `<details class="response-phase-card" data-response-phase="${key}"><summary><span class="response-phase">${label}${HINT[key]?help(HINT[key],label):""}</span><span class="response-phase-meta"><span class="response-phase-sources" data-line-sources="${key}"></span>${status}<span data-duplicate-mark></span></span></summary><div class="response-phase-body"><textarea data-k="${key}">${v}</textarea>${lineMarkBox(key)}${duplicateBox(key)}</div></details>`}
  const attrs=C.response_attributes[key]||[],suggestions=suggestionsByField[key]||[],dismissed=C.response_dismissed_suggestions[key]||[],availableSuggestions=suggestions.map((text,index)=>({text,index})).filter(({text})=>!attrs.some(value=>value.trim()==text.trim())&&!dismissed.includes(text)),hiddenSuggestions=suggestions.map((text,index)=>({text,index})).filter(({text})=>dismissed.includes(text)),showDismissed=responseDismissedVisible.has(`${C.id}:${key}`);
  const selectedCount=attrs.filter(value=>value.trim()).length,status=phaseState(selectedCount,`${selectedCount} written`);
- return `<details class="response-phase-card" data-response-phase="${key}"><summary><span class="response-phase">${label}${HINT[key]?help(HINT[key],label):""}</span><span class="response-phase-meta">${status}<span data-duplicate-mark></span></span></summary><div class="response-phase-body">`+
+ return `<details class="response-phase-card" data-response-phase="${key}"><summary><span class="response-phase">${label}${HINT[key]?help(HINT[key],label):""}</span><span class="response-phase-meta"><span class="response-phase-sources" data-line-sources="${key}"></span>${status}<span data-duplicate-mark></span></span></summary><div class="response-phase-body">`+
  `<div class="response-attributes">${attrs.length?attrs.map((text,i)=>`<div class="response-attribute"><div class="response-attribute-text"><textarea aria-label="${esc(label)} attribute ${i+1}" data-response-item="${key}" data-index="${i}">${esc(text)}</textarea>${lineMarkBox(key,i)}</div><button type="button" class="x" data-response-remove="${key}" data-index="${i}" title="Remove attribute" aria-label="Remove ${esc(label)} attribute">×</button></div>`).join(""):`<span class="sub">Nothing written yet.</span>`}</div>${duplicateBox(key)}`+
  `<button type="button" style="margin-top:7px" data-response-manual="${key}">+ Write your own</button><div class="response-suggestions"><span class="sub">Suggestions from ${esc(category.label||"this playbook")}</span>`+
  availableSuggestions.map(({text,index})=>`<div class="response-suggestion"><button type="button" data-response-add="${key}" data-suggestion-index="${index}">+ ${esc(text)}</button><button type="button" class="x" data-response-dismiss="${key}" data-suggestion-index="${index}" title="Dismiss suggestion" aria-label="Dismiss ${esc(text)} suggestion">×</button></div>`).join("")+
@@ -1664,19 +1665,33 @@ function saveGuideTools(change){try{localStorage.setItem(GUIDE_TOOLS_KEY,JSON.st
 const openGuideDetails=new Set();
 /* Text for a tool that is not added or saved yet. Requests are saved as they are typed. */
 const guideDrafts=new Map(),guideDraftKey=field=>`${CID}:${field}`;
-const GUIDE_FROM={suggested:["LogLens suggests","LogLens recommends this log for this incident type or for what is in the case"],person:["Added by hand","Someone on your team chose this. LogLens didn't recommend it"]};
-const guideFrom=from=>GUIDE_FROM[from]?`<span class="guide-from" data-from="${from}" title="${GUIDE_FROM[from][1]}">${GUIDE_FROM[from][0]}</span>`:"";
-/* `shown` is what the log above the request already says. */
-function guideRequestMarkup(request,tool=null,shown=""){
+const GUIDE_SUGGESTED=`<span class="guide-from" data-from="suggested" title="LogLens recommends this log for this incident type or for what is in the case">LogLens suggests</span>`;
+/* The audit trail says who made older requests, and which account this is. It is read once for each case. */
+let guideAudit={caseId:"",entries:[],me:""};
+async function loadGuideAudit(){
+ const caseId=CID;if(guideAudit.caseId==caseId)return;
+ guideAudit={caseId,entries:[],me:""};
+ try{
+  const response=await api(`/cases/${caseId}/audit`);if(!response.ok)throw Error();
+  const {entries,here}=await response.json();if(guideAudit.caseId!=caseId)return;
+  guideAudit={caseId,entries:entries.filter(({area})=>area=="log_requests"),me:personName(here)};
+  document.querySelectorAll("#guide-content [data-requested-by]").forEach(element=>{const request=C?.log_guide?.requests.find(({id})=>id==element.dataset.requestedBy);if(request)element.outerHTML=requestedMarkup(request)})
+ }catch(error){if(guideAudit.caseId==caseId)guideAudit.caseId=""} // the requests are shown without names
+}
+const requestOrigin=()=>newOrigin("person",guideAudit.caseId==CID&&guideAudit.me?{name:guideAudit.me}:{});
+function requestedMarkup(request){
+ const {who,at}=requestedBy(request,guideAudit.caseId==CID?guideAudit.entries:[]),when=at?fmtInDisplayZone(at):"";
+ return `<div class="guide-requested" data-requested-by="${esc(request.id)}"><span class="guide-from" data-from="person">Investigator requested</span>${who||at?`<span class="sub" title="${esc(when)}">${esc([who,when.slice(0,10)].filter(Boolean).join(" · "))}</span>`:""}</div>`
+}
+function guideRequestMarkup(request){
  const id=esc(request.id),field=(key,label,type)=>`<label>${label}<input type="${type}" autocomplete="off" id="guide-${id}-${key}" data-guide-field="${key}" value="${esc(request[key]||"")}"></label>`;
- return `<div class="guide-request" data-guide-request="${id}" data-status="${esc(request.status)}">${requestFrom(request,tool)==shown?"":guideFrom(requestFrom(request,tool))}${field("targets","Who","text")}${field("from","From","date")}${field("to","To","date")}<label>Status<select data-guide-field="status">${REQUEST_STATES.map(([value,label])=>`<option value="${value}" ${request.status==value?"selected":""}>${label}</option>`).join("")}</select></label>${field("note","Note","text")}<button type="button" class="x" data-guide-remove title="Remove this request" aria-label="Remove this request">×</button></div>`
+ return `<div class="guide-request" data-guide-request="${id}" data-status="${esc(request.status)}">${requestedMarkup(request)}${field("targets","Who","text")}${field("from","From","date")}${field("to","To","date")}<label>Status<select data-guide-field="status">${REQUEST_STATES.map(([value,label])=>`<option value="${value}" ${request.status==value?"selected":""}>${label}</option>`).join("")}</select></label>${field("note","Note","text")}<button type="button" class="x" data-guide-remove title="Remove this request" aria-label="Remove this request">×</button></div>`
 }
 const guideLink=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
 function guideLogMarkup(tool,log){
- const from=logFrom(tool,log,C.category||"phishing");
  const facts=[["Where",log.where],["Search for",log.filter],["Who",GUIDE_WHO[log.who]]].filter(([,text])=>text&&!tool.custom);
- return `<div class="guide-log" data-guide-tool="${esc(tool.id)}" data-guide-log="${esc(log.id)}"><div class="guide-log-top"><div><b>${esc(log.title)}</b>${guideFrom(from)}${log.why?`<p class="sub">${esc(log.why)}${log.docs?" "+guideLink(log.docs,"Documentation"):""}</p>`:""}</div><button type="button" data-guide-ask title="${log.requests.length?"Ask again for other people or dates":"Track this log, with the people and dates filled in from the case"}">${log.requests.length?"+ Ask for more":"+ Add request"}</button></div>
-  ${facts.length?`<dl>${facts.map(([name,text])=>`<dt>${name}</dt><dd>${esc(text)}</dd>`).join("")}</dl>`:""}${log.requests.map(request=>guideRequestMarkup(request,tool,from)).join("")}</div>`
+ return `<div class="guide-log" data-guide-tool="${esc(tool.id)}" data-guide-log="${esc(log.id)}"><div class="guide-log-top"><div><b>${esc(log.title)}</b>${stillSuggested(tool,log,C.category||"phishing")?GUIDE_SUGGESTED:""}${log.why?`<p class="sub">${esc(log.why)}${log.docs?" "+guideLink(log.docs,"Documentation"):""}</p>`:""}</div><button type="button" data-guide-ask title="${log.requests.length?"Ask again for other people or dates":"Track this log, with the people and dates filled in from the case"}">${log.requests.length?"+ Ask for more":"+ Add request"}</button></div>
+  ${facts.length?`<dl>${facts.map(([name,text])=>`<dt>${name}</dt><dd>${esc(text)}</dd>`).join("")}</dl>`:""}${log.requests.map(request=>guideRequestMarkup(request)).join("")}</div>`
 }
 function guideDetails(key,summary,content){return `<details data-guide-details="${esc(key)}" ${openGuideDetails.has(key)?"open":""}><summary>${esc(summary)}</summary>${content}</details>`}
 function guideSectionMarkup({tool,suggested,others,loose},category){
@@ -1722,7 +1737,7 @@ function drawIocNext(){
 }
 function nextLogMarkup(card){
  const {tool,log}=card,day=text=>text||"not set",shown=card.entries.slice(0,6),more=card.entries.length-shown.length;
- return `<div class="guide-log next-log" data-next-log="${esc(card.id)}"><div class="guide-log-top"><div><b>${esc(tool.name)}: ${esc(log.title)}</b>${guideFrom("suggested")}${log.why?`<p class="sub">${esc(log.why)}</p>`:""}</div><div class="next-log-actions"><button type="button" class="pri" data-next-add>+ Add request</button><button type="button" data-next-skip title="Stop suggesting this">Not needed</button></div></div>
+ return `<div class="guide-log next-log" data-next-log="${esc(card.id)}"><div class="guide-log-top"><div><b>${esc(tool.name)}: ${esc(log.title)}</b>${GUIDE_SUGGESTED}${log.why?`<p class="sub">${esc(log.why)}</p>`:""}</div><div class="next-log-actions"><button type="button" class="pri" data-next-add>+ Add request</button><button type="button" data-next-skip title="Stop suggesting this">Not needed</button></div></div>
   <dl><dt>Who</dt><dd>${esc(card.targets)}</dd><dt>Dates</dt><dd>${card.from||card.to?`${esc(day(card.from))} to ${esc(day(card.to))}`:"Not known yet. Set the reported date on Overview."}</dd><dt>Why</dt><dd>${esc(card.stateText)}<ul>${shown.map(entry=>`<li><b>${esc(entry.value)}</b>: ${esc(entry.text)}</li>`).join("")}${more?`<li>and ${more} more</li>`:""}</ul></dd></dl>
   ${tool.custom?"":guideDetails("next:"+card.id,"How to pull it",`<dl><dt>Where</dt><dd>${esc(log.where)}</dd><dt>Search for</dt><dd>${esc(log.filter)}</dd><dt>Kept for</dt><dd>${esc(tool.keeps)}</dd></dl><ol>${tool.steps.map(step=>`<li>${esc(step)}</li>`).join("")}</ol><p>${guideLink(log.docs||tool.docs,"Official documentation")}</p>`)}</div>`
 }
@@ -1742,7 +1757,7 @@ function drawGuideNext(){
  watchGuideDetails(box);
  box.querySelectorAll("[data-next-log]").forEach(row=>{const card=()=>nextLogs(guideFocus)?.cards.find(card=>card.id==row.dataset.nextLog);
   row.querySelector("[data-next-add]").onclick=()=>{const now=card();if(!now){drawGuideNext();return}
-   const id=uid();C.log_guide.requests.push({id,tool:now.tool.id,log:now.log.id,title:`${now.tool.name}: ${now.log.title}`,targets:now.targets,from:now.from,to:now.to,status:"todo",note:"",origin:newOrigin("suggested")});
+   const id=uid();C.log_guide.requests.push({id,tool:now.tool.id,log:now.log.id,title:`${now.tool.name}: ${now.log.title}`,targets:now.targets,from:now.from,to:now.to,status:"todo",note:"",origin:requestOrigin()});
    guideAdded.add(id);dirty();rGuide();toast("Added to your requests.")};
   row.querySelector("[data-next-skip]").onclick=()=>{const now=card();if(now){C.log_guide.not_needed=[...new Set([...(C.log_guide.not_needed||[]),...now.entries.map(entry=>entry.key)])];dirty()}drawGuideNext()}});
  if($("guide-next-restore"))$("guide-next-restore").onclick=()=>{C.log_guide.not_needed=[];dirty();drawGuideNext()}
@@ -1772,7 +1787,7 @@ function rGuide(){
  ${lost.length?`<section class="guide-card"><h3>Other requests</h3>${lost.map(request=>`<div class="guide-log"><b>${esc(request.title)}</b>${guideRequestMarkup(request)}</div>`).join("")}</section>`:""}`;
  const change=()=>{dirty();rGuide()},each=(selector,action)=>pane.querySelectorAll(selector).forEach(action);
  each("[data-guide-draft]",field=>{const key=guideDraftKey(field.dataset.guideDraft);if(guideDrafts.has(key))field.value=guideDrafts.get(key);field.oninput=()=>guideDrafts.set(key,field.value)});
- drawGuideNext();pane.scrollTop=scroll;watchGuideDetails(pane);
+ drawGuideNext();pane.scrollTop=scroll;watchGuideDetails(pane);loadGuideAudit();
  if($("guide-whole"))$("guide-whole").onclick=()=>{guideFocus=null;nextLogsExtra=[];rGuide();pane.scrollTop=0;refreshNextLogs()};
  each("[data-guide-choose]",box=>box.onchange=()=>{const id=box.dataset.guideChoose;
   if(box.checked){guide().tools.push(id);const own=offered.find(tool=>tool.id==id);if(own&&!guide().custom.some(tool=>tool.id==id))guide().custom.push(own)}else guide().tools=guide().tools.filter(tool=>tool!=id);
@@ -1780,7 +1795,7 @@ function rGuide(){
  each("[data-guide-ask]",button=>button.onclick=()=>{
   const row=button.closest("[data-guide-log]"),tools=guideTools(guide().custom),tool=[...tools.first,...tools.more].find(tool=>tool.id==row.dataset.guideTool),log=tool?.logs.find(log=>log.id==row.dataset.guideLog),id=uid();
   if(!log){rGuide();return}
-  guide().requests.push({id,tool:tool.id,log:log.id,title:`${tool.name}: ${log.title}`,targets:suggestedTargets(log.who,C.fields,C.iocs),...suggestedDates(C.fields,log.days,isoLocal(Date.now()).slice(0,10)),status:"todo",note:"",origin:newOrigin(logFrom(tool,log,C.category||"phishing")||"person")});
+  guide().requests.push({id,tool:tool.id,log:log.id,title:`${tool.name}: ${log.title}`,targets:suggestedTargets(log.who,C.fields,C.iocs),...suggestedDates(C.fields,log.days,isoLocal(Date.now()).slice(0,10)),status:"todo",note:"",origin:requestOrigin()});
   change();$(`guide-${id}-targets`).focus()});
  each("[data-guide-request]",row=>{const id=row.dataset.guideRequest;
   row.querySelectorAll("[data-guide-field]").forEach(field=>field.oninput=()=>{const request=guide().requests.find(request=>request.id==id);if(!request){rGuide();return}
@@ -2063,13 +2078,23 @@ function reportPreviewMarkup(){
   reportSectionMarkup("Response actions performed",reportList(actions,"No completed checklist actions."))+
   (graphContent?reportSectionMarkup("Graph captures",graphContent):"")
 }
+/* What is in a section, and where each item came from. */
+function reportSources(key){
+ const items={
+  actions:()=>(C.checklist||[]).filter(task=>task.done).map(task=>[task.text,[task.origin]]),
+  indicators:()=>(C.iocs||[]).map(ioc=>[ioc.value,[iocOrigin(ioc,C.entities)]]),
+  timeline:()=>(C.timeline||[]).map(entry=>[entry.title,timelineOrigins(entry,C.notes_log)]),
+  evidence:()=>(C.evidence||[]).filter(item=>!item.skip).map(item=>[item.title||item.name,[item.origin]])
+ }[key]();
+ return items.length?`<ul class="report-sources">${items.map(([text,origins])=>`<li><span>${esc(text)}</span>${originMarks(origins)}</li>`).join("")}</ul>`:""
+}
 function reportEditorMarkup(key){
- if(key=="summary")return `<label class="report-title-field">Report title<input data-report-title autocomplete="off" value="${esc(C.title)}" maxlength="200"></label><h4 class="report-editor-subhead">Case details</h4><div class="report-fields">${REPORT_METADATA_FIELDS.map(([field,label])=>`<label class="report-field"><span>${esc(label)}</span><input type="text" autocomplete="off" data-report-field="${field}" value="${esc(C.fields?.[field]||"")}"></label>`).join("")}</div><h4 class="report-editor-subhead">Executive summary</h4><div class="report-fields">${reportSummaryFields().map(([field,label,type])=>`<label class="report-field"><span>${esc(label)}</span>${type=="area"||type=="list"?`<textarea data-report-field="${esc(field)}" rows="${type=="area"?3:2}" ${type=="list"?'placeholder="Enter one item per line"':""}>${esc(C.fields?.[field]||"")}</textarea>`:`<input type="text" autocomplete="off" data-report-field="${esc(field)}" value="${esc(C.fields?.[field]||"")}">`}</label>`).join("")}</div>`;
+ if(key=="summary")return `<label class="report-title-field">Report title<input data-report-title autocomplete="off" value="${esc(C.title)}" maxlength="200"></label><h4 class="report-editor-subhead">Case details</h4><div class="report-fields">${REPORT_METADATA_FIELDS.map(([field,label])=>`<div><label class="report-field"><span>${esc(label)}</span><input type="text" autocomplete="off" data-report-field="${field}" value="${esc(C.fields?.[field]||"")}"></label>${lineMarkBox(field)}</div>`).join("")}</div><h4 class="report-editor-subhead">Executive summary</h4><div class="report-fields">${reportSummaryFields().map(([field,label,type])=>`<div><label class="report-field"><span>${esc(label)}</span>${type=="area"||type=="list"?`<textarea data-report-field="${esc(field)}" rows="${type=="area"?3:2}" ${type=="list"?'placeholder="Enter one item per line"':""}>${esc(C.fields?.[field]||"")}</textarea>`:`<input type="text" autocomplete="off" data-report-field="${esc(field)}" value="${esc(C.fields?.[field]||"")}">`}</label>${lineMarkBox(field)}</div>`).join("")}</div>`;
  if(key=="response")ensureResponseState();
- if(key=="response")return `<div class="report-mode-row"><span>Write-up mode</span>${["manual","assisted"].map(mode=>`<button type="button" data-report-mode="${mode}" aria-pressed="${(C.response_mode=="manual")==(mode=="manual")}">${mode[0].toUpperCase()+mode.slice(1)}</button>`).join("")}</div><div class="report-response-fields">${RESPONSE_FIELDS.map(([field,label])=>{const val=(C.response_mode||"assisted")=="manual"?String(C.fields?.[field]||""):((C.response_attributes?.[field]||[]).join("\n"));return `<label class="report-field"><span>${esc(label)}</span><textarea rows="3" data-report-response="${field}" placeholder="One bullet per line">${esc(val)}</textarea></label>`}).join("")}</div>`;
+ if(key=="response")return `<div class="report-mode-row"><span>Write-up mode</span>${["manual","assisted"].map(mode=>`<button type="button" data-report-mode="${mode}" aria-pressed="${(C.response_mode=="manual")==(mode=="manual")}">${mode[0].toUpperCase()+mode.slice(1)}</button>`).join("")}</div><div class="report-response-fields">${RESPONSE_FIELDS.map(([field,label])=>{const val=(C.response_mode||"assisted")=="manual"?String(C.fields?.[field]||""):((C.response_attributes?.[field]||[]).join("\n"));return `<div><label class="report-field"><span>${esc(label)}</span><textarea rows="3" data-report-response="${field}" placeholder="One bullet per line">${esc(val)}</textarea></label>${lineMarkBox(field)}</div>`}).join("")}</div>`;
  const tab={actions:"tasks",indicators:"iocs",timeline:"timeline",evidence:"evidence"}[key],label={actions:"Tasks",indicators:"IOCs",timeline:"Timeline",evidence:"Evidence"}[key];
  const data=reportSectionData(key),count=data.length;
- return `<p class="sub">${count?`${count} included in this section.`:"Nothing is included in this section yet."}</p><a class="btn" href="#/case/${CID}/${tab}">Edit ${label}</a>`
+ return `<p class="sub">${count?`${count} included in this section.`:"Nothing is included in this section yet."}</p>${reportSources(key)}<a class="btn" href="#/case/${CID}/${tab}">Edit ${label}</a>`
 }
 function refreshReportEditor(){
  const preview=$("report-preview-content");if(preview)preview.innerHTML=reportPreviewMarkup();
@@ -2099,14 +2124,14 @@ function rReport(){
  <aside class="report-preview-panel"><div class="report-preview-sticky"><div class="report-preview-heading"><div><h3 id="report-preview-title">${esc(C.title||"Untitled report")}</h3><p class="sub"><span id="report-preview-category">${esc(C.category_label||"Incident response")}</span></p></div><span class="report-preview-state">Live preview</span></div><div id="report-preview-content"></div></div></aside></div></div>`;
  const sections=content;
  const reportExport=sections.querySelector(".report-export");reportExport.onclick=async event=>{event.preventDefault();try{await flush();location.href=reportExport.href}catch(error){toast("Could not save before exporting: "+error.message)}};
- sections.querySelectorAll("[data-report-field]").forEach(input=>input.oninput=()=>{const save=()=>{C.fields[input.dataset.reportField]=input.value};if(input.tagName=="TEXTAREA")editLines(input.dataset.reportField,save);else save();dirty();refreshReportEditor()});
+ sections.querySelectorAll("[data-report-field]").forEach(input=>input.oninput=()=>{const save=()=>{C.fields[input.dataset.reportField]=input.value};if(input.tagName=="TEXTAREA")editLines(input.dataset.reportField,save);else{save();drawLineMarks(input.dataset.reportField)}dirty();refreshReportEditor()});
  const title=sections.querySelector("[data-report-title]");title.oninput=()=>{C.title=title.value;$("ctitle").value=title.value;dirty();refreshReportEditor()};
  sections.querySelectorAll("[data-report-response]").forEach(input=>input.oninput=()=>{const key=input.dataset.reportResponse,value=input.value;C.response_attributes=C.response_attributes||{};editLines(key,()=>{if((C.response_mode||"assisted")=="manual")C.fields[key]=value;else C.response_attributes[key]=value.split(/\r?\n/)});dirty();refreshReportEditor()});
  sections.querySelectorAll("[data-report-mode]").forEach(button=>button.onclick=()=>{setResponseMode(button.dataset.reportMode);rReport()});
  sections.querySelectorAll("[data-report-review]").forEach(button=>button.onclick=()=>{const key=button.dataset.section;C.report_workflow.qa[key]={state:button.dataset.reportReview,content_hash:reportSectionHash(key),reviewed_at:Date.now(),reviewed_by:author()||"Analyst"};dirty();refreshReportEditor()});
  $("report-finalize").onclick=()=>{refreshReportEditor();if($("report-finalize").disabled)return;if(!confirm("Finalize this reviewed report version? You can still edit the case later; any report content changes will mark this finalization stale."))return;C.report_workflow.finalized_at=Date.now();C.report_workflow.finalized_by=author()||"Analyst";C.report_workflow.finalized_hash=reportContentHash();dirty();refreshReportEditor();toast("Report version finalized.")};
  $("report-reopen").onclick=()=>{if(!confirm("Reopen the report as a draft?"))return;C.report_workflow.finalized_at=null;C.report_workflow.finalized_by="";C.report_workflow.finalized_hash="";dirty();refreshReportEditor();toast("Report reopened as a draft.")};
- refreshReportEditor();loadTimelineMarks(refreshReportEditor)
+ drawLineMarks();refreshReportEditor();loadTimelineMarks(refreshReportEditor)
 }
 
 /* ---------- graph ---------- */

@@ -62,6 +62,11 @@ function lineGroups(list,field,lines){
  });
  return[...groups.values()]
 }
+/* Lines from before origins were kept: `guess` works out where a line is from by its text. */
+function withGuesses(list,field,lines,guess){
+ const known=list||[],texts=[...new Set(lines.map(trimmed))].filter(text=>text&&!lineOrigin(known,field,text));
+ return[...known,...texts.map(text=>({field,text,origin:guess(text)})).filter(({origin})=>origin)]
+}
 /* "Line 2" or "Lines 2-4, 7" */
 function lineNumbers(numbers){
  const runs=[];
@@ -80,7 +85,7 @@ function originHref(origin,caseId){
  if(origin.from==="graph"&&origin.value)return at("graph",{focus:`${origin.kind}:${origin.value}`});
  return""
 }
-const tested={timelineOrigins,entityOrigin,iocOrigin,lineOrigin,markLines,followLines,lineGroups,lineNumbers,originHref};
+const tested={timelineOrigins,entityOrigin,iocOrigin,lineOrigin,markLines,followLines,lineGroups,withGuesses,lineNumbers,originHref};
 if(inNode){module.exports=tested;return}
 
 /* ---------- the page ---------- */
@@ -97,13 +102,30 @@ function originMark(origin,prefix=""){
  return`<span class="origin-mark" title="${esc(added+detail)}">${inside}</span>`
 }
 const originMarks=origins=>{const marks=origins.map(origin=>originMark(origin)).join("");return marks?`<div class="origin-marks">${marks}</div>`:""};
-/* The marks of a field on Overview: under the text box, or under each bullet of an assisted write-up. */
+/* The marks of a field on Overview and Report: under the text box, or under each bullet of an assisted write-up. */
 const lineMarkBox=(field,index="")=>`<div class="origin-marks" data-line-marks="${esc(field)}" data-line-index="${index}"></div>`;
+/* Guesses only from the exact text that LogLens writes. */
+function lineGuesser(){
+ const category=CATS[C.category||"phishing"]||CATS.other,suggested=category.responseAttributes||DEFAULT_RESPONSE_ATTRIBUTES;
+ const drafted=draftResponse({category:C.category||"phishing",fields:C.fields,intake:C.intake||[]}),has=(lists,field,text)=>(lists[field]||[]).some(line=>trimmed(line)===text);
+ return field=>text=>{
+  if(has(suggested,field,text))return{from:"playbook",name:category.label||""};
+  if(has(drafted,field,text))return{from:"details"};
+  return/^Likely start: .* This is the earliest sign in the imported logs\.$/.test(text)?{from:"trace"}:null
+ }
+}
+/* A closed section of the write-up shows the places its lines came from. */
 function drawLineMarks(field=""){
- root.document.querySelectorAll("#p-overview [data-line-marks]").forEach(box=>{
+ const guess=lineGuesser(),known=(name,lines)=>withGuesses(C.line_origins,name,lines,guess(name));
+ root.document.querySelectorAll("#p-overview [data-line-sources]").forEach(box=>{
+  const name=box.dataset.lineSources;if(field&&name!==field)return;
+  const lines=duplicateLines(name).lines,places=new Set(lineGroups(known(name,lines),name,lines).map(({origin})=>NAMES[origin.from]).filter(Boolean));
+  box.innerHTML=[...places].map(place=>`<span class="origin-mark" title="Some of this came from ${esc(place)}. Open the section to see which lines."><b>${esc(place)}</b></span>`).join("")
+ });
+ root.document.querySelectorAll(":is(#p-overview,#p-report) [data-line-marks]").forEach(box=>{
   const name=box.dataset.lineMarks,index=box.dataset.lineIndex;if(field&&name!==field)return;
-  const lines=duplicateLines(name).lines;
-  box.innerHTML=index!==""?originMark(lineOrigin(C.line_origins,name,lines[index])):lineGroups(C.line_origins,name,lines).map(group=>originMark(group.origin,lines.filter(trimmed).length>1?lineNumbers(group.lines):"")).join("")
+  const lines=duplicateLines(name).lines,origins=known(name,lines);
+  box.innerHTML=index!==""?originMark(lineOrigin(origins,name,lines[index])):lineGroups(origins,name,lines).map(group=>originMark(group.origin,lines.filter(trimmed).length>1?lineNumbers(group.lines):"")).join("")
  })
 }
 /* Call after adding lines to a field. */

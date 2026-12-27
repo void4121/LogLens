@@ -1,7 +1,7 @@
 // Run with: node --test tests/log-guide.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { GUIDE_TOOLS, GUIDE_WHO, guideTools, guideSections, logFrom, requestFrom, suggestedDates, suggestedTargets, guideLines } = require("../static/log-guide.js");
+const { GUIDE_TOOLS, GUIDE_WHO, guideTools, guideSections, stillSuggested, requestedBy, suggestedDates, suggestedTargets, guideLines } = require("../static/log-guide.js");
 
 const names = sections => sections.map(section => section.tool.name);
 
@@ -47,14 +47,22 @@ test("requests stay visible when a tool is unticked, edited or removed", () => {
   assert.deepEqual(lost.map(request => request.id), ["c"]);
 });
 
-test("a log and its requests say who recommended them", () => {
-  const signins = { id: "signins", for: ["account"] }, okta = { id: "okta" }, own = { id: "custom-1", custom: true };
-  assert.equal(logFrom(okta, signins, "account"), "suggested");
-  assert.equal(logFrom(okta, signins, "malware"), "");
-  assert.equal(logFrom(own, signins, "account"), "person");
-  assert.equal(requestFrom({ origin: { from: "suggested" } }, okta), "suggested");
-  assert.equal(requestFrom({}, own), "person");
-  assert.equal(requestFrom({}, okta), "");
+test("a log is suggested until someone requests it", () => {
+  const signins = { id: "signins", for: ["account"], requests: [] }, okta = { id: "okta" };
+  assert.equal(stillSuggested(okta, signins, "account"), true);
+  assert.equal(stillSuggested(okta, signins, "malware"), false);
+  assert.equal(stillSuggested({ id: "custom-1", custom: true }, signins, "account"), false);
+  assert.equal(stillSuggested(okta, { ...signins, requests: [{ id: "r1" }] }, "account"), false);
+});
+
+test("a request says who asked for it, from the audit trail when it is older", () => {
+  const entries = [
+    { area: "log_requests", action: "changed", id: "r1", by: "sam", computer: "PC-2", at: 9 },
+    { area: "log_requests", action: "added", id: "r1", by: "alex", computer: "PC-1", at: 5 },
+  ];
+  assert.deepEqual(requestedBy({ id: "r1" }, entries), { who: "alex on PC-1", at: 5 });
+  assert.deepEqual(requestedBy({ id: "r1", origin: { from: "person", name: "kim on PC-3", at: 7 } }, entries), { who: "kim on PC-3", at: 7 });
+  assert.deepEqual(requestedBy({ id: "r2" }, entries), { who: "", at: null });
 });
 
 test("dates start before the report and never reach into the future", () => {

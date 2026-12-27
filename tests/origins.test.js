@@ -1,7 +1,7 @@
 // Run with: node --test tests/origins.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { timelineOrigins, iocOrigin, lineOrigin, markLines, followLines, lineGroups, lineNumbers, originHref } = require("../static/origins.js");
+const { timelineOrigins, iocOrigin, lineOrigin, markLines, followLines, lineGroups, withGuesses, lineNumbers, originHref } = require("../static/origins.js");
 const { mergeTimeline, mergeIoc } = require("../static/duplicates.js");
 const { mergeVersions, mergeLookups } = require("../static/merge.js");
 const { applyPlan } = require("../static/ai-import.js");
@@ -78,4 +78,13 @@ test("two people who add the same thing from different places are not asked abou
   const { value, conflicts } = mergeVersions({ iocs: [] }, ioc(trace), ioc(finding));
   assert.equal(conflicts.length, 0);
   assert.deepEqual(value.iocs.map(({ origin }) => origin), [finding]);
+});
+
+test("lines without an origin get the one their text gives away", () => {
+  const list = [{ field: "analysis", text: "Known", origin: { from: "finding" } }];
+  const guess = (text) => (text === "Typed" ? null : { from: "playbook" });
+  const all = withGuesses(list, "analysis", ["Known", " Suggested ", "Typed", ""], guess);
+  assert.equal(lineOrigin(all, "analysis", "Known").from, "finding");
+  assert.equal(lineOrigin(all, "analysis", "Suggested").from, "playbook");
+  assert.equal(all.length, 2);
 });
