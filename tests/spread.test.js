@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { countedSigns, spreadRows, spreadStory, stepOf } = require("../static/spread.js");
+const { countedSigns, spreadRows, spreadStory, stepOf, wayIn, placeBoxes } = require("../static/spread.js");
 
 const MINUTE = 6e4;
 const sign = (id, level, value) => ({ id, title: id, level, kind: "user", value, count: 2, events: 2 });
@@ -68,4 +68,21 @@ test("a step doesn't repeat its address, its title or the site of its link", () 
   const step = stepOf({ event: "New-InboxRule", ip: "203.0.113.9", signs: [sign("Rule made", "high", "a")], found: ["203.0.113.9", "login.example.net", "https://login.example.net/a", "a".repeat(64)] });
   assert.equal(step.from, "from 203.0.113.9 (IOC)");
   assert.deepEqual(step.tags.map(tag => tag.text), ["Finding", "IOC: https://login.example.net/a", "IOC: aaaaaaaaaaaa…"]);
+});
+
+test("only a start from outside is a way in", () => {
+  assert.equal(wayIn({ start: { kind: "message", text: "t", event: {} }, gaps: ["g"] }).known, true);
+  for (const kind of ["signin", "program", "later", "unknown"]) assert.equal(wayIn({ start: { kind, text: "t", event: {} } }).known, false);
+  assert.deepEqual([wayIn(null).known, wayIn(null).event, wayIn({ start: null }).gaps], [false, null, []]);
+});
+
+test("an account is right of the one it is linked to, and links never go in a circle", () => {
+  const iocs = [{ kind: "ip", value: "203.0.113.9" }, { kind: "ip", value: "203.0.113.8" }];
+  const { rows } = spreadRows(answer([
+    mark("a", 1, { signs: [0] }), mark("b", 2, { indicators: [0] }), mark("a", 3, { indicators: [0, 1] }), mark("b", 4, { indicators: [1] }), mark("c", 5, { indicators: [0] }), mark("d", 6, { signs: [0] }),
+  ], [sign("bad", "high", "a")]), [], iocs);
+  assert.deepEqual(rows.map(row => [row.account, row.via?.account]), [["a", undefined], ["b", "a"], ["c", "b"], ["d", undefined]]);
+  const { boxes, lines, columns } = placeBoxes(rows.map(row => ({ row })));
+  assert.deepEqual(boxes.map(box => [box.column, box.line]), [[1, 0], [2, 0], [3, 0], [1, 1]]);
+  assert.deepEqual([lines, columns], [2, 4]);
 });
