@@ -25,7 +25,7 @@ function drawList(){
 }
 function drawEditor(){
  const note=pickedNote(),placed=note&&onTimeline(note);
- get("notes-editor").innerHTML=`<div class="notes-heading"><h2>${note?esc(fmtInDisplayZone(note.ts)):"New note"}</h2>${note?.by?`<span class="sub">${esc(note.by)}</span>`:""}<span class="notes-actions">${note?`${placed?`<a class="btn" id="note-placed" href="#/case/${encodeURIComponent(CID)}/timeline?entry=${encodeURIComponent(placed.id)}">On the timeline</a>`:`<button type="button" id="note-place">Add to timeline</button>`}<button type="button" id="note-delete">Delete</button>`:""}</span></div>
+ get("notes-editor").innerHTML=`<div class="notes-heading"><h2>${note?esc(fmtInDisplayZone(note.ts).replace(/\.\d{3}/,"")):"New note"}</h2>${note?.by?`<span class="sub">${esc(note.by)}</span>`:""}<span class="notes-actions">${note?`${placed?`<a class="btn" id="note-placed" href="#/case/${encodeURIComponent(CID)}/timeline?entry=${encodeURIComponent(placed.id)}">On the timeline</a>`:`<button type="button" id="note-place">Add to timeline</button>`}<button type="button" id="note-delete">Delete</button>`:""}</span></div>
  ${textEditorMarkup("note-text",note?"Note":"New note",note?htmlOf(note):draft.html,"What did you just find or do?")}
  <p>${note?`<span class="sub">Saved as you type.</span>`:`<button type="button" class="pri" id="note-add">Add note</button> <span class="sub">or press Ctrl+Enter</span>`}</p>`;
  shown=note?note.text+"\0"+(note.html||""):"";

@@ -561,7 +561,7 @@ body[data-menu="side"] nav.tabs :is(a,button){gap:11px;padding:10px 12px;border:
 .notes-find{display:grid;gap:8px}.notes-find input{margin:0}
 #notes-list{flex:1;min-height:0;margin:12px 0 0;padding:0;overflow:auto;list-style:none}.notes-day{padding:10px 0 4px 26px;color:var(--mut);font-size:12px;font-weight:700}
 .notes-item{position:relative;padding-left:22px}.notes-item::before{content:"";position:absolute;left:7px;top:0;bottom:0;width:1px;background:var(--line)}.notes-item::after{content:"";position:absolute;left:3px;top:14px;width:9px;height:9px;box-sizing:border-box;border:2px solid var(--acc);border-radius:50%;background:var(--pan)}
-.notes-day::before{content:none}.notes-item:has([aria-current="true"])::after{background:var(--acc)}
+.notes-item+.notes-day{position:relative}.notes-item+.notes-day::before{content:"";position:absolute;left:7px;top:0;bottom:0;width:1px;background:var(--line)}.notes-item:has([aria-current="true"])::after{background:var(--acc)}
 .notes-item button{display:flex;gap:9px;width:100%;padding:8px 9px;border:1px solid transparent;background:transparent;color:var(--tx);text-align:left}.notes-item button:hover{background:var(--pan2)}.notes-item [aria-current="true"]{border-color:var(--acc);background:var(--pan2)}
 .notes-item time{flex:none;color:var(--mut);font-variant-numeric:tabular-nums}.notes-item span{min-width:0}.notes-item b{display:-webkit-box;overflow:hidden;font-weight:500;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 #notes-editor{display:flex;flex-direction:column;min-height:0}#notes-editor .text-editor{flex:1;min-height:120px;overflow:auto}#notes-editor>p{margin:10px 0 0}.notes-heading{display:flex;align-items:center;gap:10px;min-height:36px}.notes-heading h2{margin:0;font-size:16px}.notes-actions{display:flex;gap:7px;margin-left:auto}
@@ -1041,7 +1041,7 @@ function updateHeaderNavigation(hash){
  $("nav-ioc").setAttribute("aria-current",current=="#/ioc-registry"?"page":"false");
 }
 let shownHash=location.hash||"#/";
-async function route(){const hash=location.hash||"#/";$("guide-dialog").close();$("ai-import").close();$("rule-dialog").close();updateHeaderNavigation(hash);rememberRepoLogState();
+async function route(){const hash=location.hash||"#/";$("guide-dialog").close();$("case-notes-dialog").close();$("ai-import").close();$("rule-dialog").close();updateHeaderNavigation(hash);rememberRepoLogState();
  try{await flush()}catch(error){
   // Without a way out, a case that can't be saved, such as a deleted one, would trap the analyst here.
   if(!confirm(`Your latest changes to "${C.title||"this case"}" could not be saved: ${error.message}\n\nLeave without them? Choose Cancel to stay here and copy anything you need.`)){
