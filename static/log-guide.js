@@ -152,10 +152,8 @@ const stillSuggested=(tool,log,category)=>!tool.custom&&!log.requests?.length&&i
    may have it: `entries` are its entries. */
 function requestedBy(request,entries=[]){
  const entry=entries.find(({area,action,id})=>area=="log_requests"&&action=="added"&&id==request.id);
- return{who:request.origin?.name||personName(entry),at:request.origin?.at||entry?.at||null}
+ return{who:request.origin?.name||[entry?.by,entry?.computer].filter(Boolean).join(" on "),at:request.origin?.at||entry?.at||null}
 }
-/* An account and a computer, as the audit trail shows them. */
-const personName=entry=>[entry?.by,entry?.computer].filter(Boolean).join(" on ");
 /* The tools to choose from, as those listed first and the rest. `custom` ones follow the built-in ones. */
 function guideTools(custom=[],firstIds=FIRST_TOOLS){
  const first=firstIds.map(id=>TOOLS.find(tool=>tool.id==id)).filter(Boolean);
@@ -201,6 +199,6 @@ function suggestedTargets(who,fields,iocs=[]){
  return who=="hosts"?from(["host","asset"],""):who=="network"?from(["src","dst","host"],"ip"):from(["comp_user","victim","host_user","subject"],"user")
 }
 const REQUEST_STATES=[["todo","To request"],["requested","Requested"],["received","Received"]];
-const exported={GUIDE_TOOLS:TOOLS,GUIDE_WHO:WHO,REQUEST_STATES,guideTools,guideSections,isSuggested,stillSuggested,requestedBy,personName,addDays,suggestedDates,suggestedTargets,guideLines:text=>uniqueText(String(text??"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean))};
+const exported={GUIDE_TOOLS:TOOLS,GUIDE_WHO:WHO,REQUEST_STATES,guideTools,guideSections,isSuggested,stillSuggested,requestedBy,addDays,suggestedDates,suggestedTargets,guideLines:text=>uniqueText(String(text??"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean))};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);

@@ -6,7 +6,8 @@ use crate::*;
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct Origin {
-    /// `finding`, `trace`, `logs`, `graph`, `note`, `ai`, `details` or `playbook`.
+    /// `finding`, `trace`, `logs`, `graph`, `note`, `ai`, `details`, `playbook` or `person`,
+    /// whose name is the account and the computer.
     /// A log request has `person`, with who asked for it as its name. Some have `suggested`, from a test build.
     pub from: String,
     /// What to call it on screen, such as the title of the finding or the name of the log file.

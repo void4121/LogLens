@@ -64,13 +64,15 @@ On the **Overview** tab, **Fill in from case details** drafts the response write
 
 Anything added from another part of LogLens has a small mark that says where it came from, such as **Findings**, **Trace back**, **Logs**, **Graph**, **Investigator notes** or **AI import**. Marks are on the **Overview**, **Tasks**, **Timeline**, **IOCs**, **Evidence** and **Report** tabs. On **Overview**, a closed section of the write-up shows the places its lines came from.
 
-Click a mark to open that finding, trace, log event, graph or note. Use your browser's Back button to return. Marks without a link, such as **AI import** and **Playbook**, have no page to open. What you typed yourself has no mark, and marks are not in the exported report.
+Click a mark to open that finding, trace, log event, graph or note. Use your browser's Back button to return. Marks without a link, such as **AI import** and **Playbook**, have no page to open. Marks are not in the exported report.
+
+What someone typed is marked **Investigator**, with the computer account that entered it. **New case** means it was filled in when the case was created. **Source not recorded** means it was added before LogLens kept track.
 
 Older cases show a mark where it can be worked out, such as for events pinned from logs. Under a text box, the mark names the line. It stays with the line while you edit it, and goes away when you replace most of the text.
 
 ## Possible duplicates
 
-When two entries look alike, a **Possible duplicate** banner shows them side by side. It appears on the **Timeline** and **IOCs** tabs, and below the matching field on the **Overview** tab.
+When two entries look alike, a **Possible duplicate** banner shows them side by side. It appears on the **Timeline** and **IOCs** tabs, and below the matching field on the **Overview** and **Report** tabs. Text boxes are checked when you stop typing.
 
 - **Merge** makes one entry out of the two. On the timeline and for indicators, it keeps the details and notes of both.
 - **Delete this one** removes only that entry.

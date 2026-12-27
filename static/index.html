@@ -234,7 +234,7 @@ dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 .ioc-summary{position:sticky;top:8px}.ioc-summary pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:62vh;overflow:auto;font:12px/1.5 Consolas,"Cascadia Mono",monospace}
 .ioc-summary button{margin-top:8px}
 #p-iocs{max-width:1540px;width:100%;margin:0 auto}
-.origin-marks{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0}.origin-marks:empty{display:none}.response-phase-sources{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}details[open]>summary .response-phase-sources{display:none}
+.origin-marks{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0}.origin-marks:empty{display:none}.origin-mark.unknown{border-style:dashed;background:none}.response-phase-sources{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}details[open]>summary .response-phase-sources{display:none}
 .report-sources{max-height:340px;margin:0 0 12px;padding:0;overflow:auto;list-style:none;border:1px solid var(--line-soft);border-radius:var(--radius-sm)}.report-sources li{padding:8px 11px;overflow-wrap:anywhere}.report-sources li+li{border-top:1px solid var(--line-soft)}
 .origin-mark{display:inline-flex;align-items:center;gap:6px;max-width:min(420px,100%);padding:2px 9px;border:1px solid var(--line);border-radius:999px;background:var(--pan2);color:var(--mut);font-size:13px;font-weight:400;line-height:1.5;text-align:left;white-space:nowrap}
 a.origin-mark b,button.origin-mark b{color:var(--acc)}a.origin-mark:hover,button.origin-mark:hover{border-color:var(--acc)}.origin-name{overflow:hidden;text-overflow:ellipsis}
@@ -419,7 +419,7 @@ dialog:is(#guide-dialog,#ai-import,#rule-dialog){width:min(1120px,96vw);height:9
 .guide-log dl{display:grid;grid-template-columns:82px minmax(0,1fr);gap:3px 10px;margin:9px 0 0;font-size:13px}.guide-log dt{color:var(--mut)}.guide-log dd{margin:0;overflow-wrap:anywhere}
 .guide-request{display:grid;grid-template-columns:minmax(170px,1.6fr) 150px 150px 135px minmax(110px,1fr) auto;gap:8px;align-items:end;margin-top:10px;padding:10px 11px;border:1px solid var(--line-soft);border-left:3px solid var(--mut);border-radius:var(--radius-sm)}.guide-request[data-status="requested"]{border-left-color:#e39319}.guide-request[data-status="received"]{border-left-color:#269b62}
 .guide-request label{display:block;color:var(--mut);font-size:13px;font-weight:600}.guide-request :is(input,select){margin:3px 0 0;padding:7px 9px;font-weight:400}.guide-request>.x{border:0;background:transparent;box-shadow:none;font-size:18px}
-.guide-from{display:inline-block;margin-left:8px;padding:1px 9px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:650;white-space:nowrap}.guide-from[data-from="suggested"]{color:var(--acc);border-color:var(--acc)}.guide-from[data-from="person"]{color:var(--tx);background:var(--pan2)}.guide-requested{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px}.guide-requested .guide-from{margin:0}
+.guide-from{display:inline-block;margin-left:8px;padding:1px 9px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:650;white-space:nowrap}.guide-from[data-from="suggested"]{color:var(--acc);border-color:var(--acc)}.guide-from[data-from="person"]{color:#2b2100;background:#f7d154;border-color:#d3a615}.guide-requested{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px}.guide-requested .guide-from{margin:0}
 .guide-add{display:grid;gap:9px;max-width:560px;margin-top:10px}.guide-add textarea{min-height:76px}.guide-add button{justify-self:start}
 .next-log-actions{display:flex;flex:none;gap:7px}.next-logs-foot{font-size:13px;color:var(--mut)}.next-log ul{margin:3px 0 0;padding-left:18px}.next-logs-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:12px 0;padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:var(--radius-sm);background:var(--pan)}.next-logs-bar[hidden]{display:none}.next-logs-bar span{flex:1;min-width:180px}#gnext ul{margin:4px 0 8px;padding-left:18px;font-size:13px}
 @media(max-width:980px){.guide-request{grid-template-columns:1fr 1fr}.guide-request>label:first-child{grid-column:1/-1}}
@@ -1150,11 +1150,11 @@ function showCase(){C.iocs=C.iocs||[];C.entities=C.entities||[];C.iocs.forEach(i
  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id=="p-"+TAB));
  if(TAB=="logs"&&window._pq){$("q").value=window._pq;window._pq=null}
  ({overview:rOverview,report:rReport,tasks:rTasks,timeline:rTimeline,logs:load,findings:rFindings,iocs:rIocs,graph:rGraph,evidence:rEvidence,audit:rAudit})[TAB]()}
-$("ctitle").oninput=e=>{C.title=e.target.value;dirty();if(TAB=="report")refreshReportEditor()};
+$("ctitle").oninput=e=>{editLines("case_title",()=>{C.title=e.target.value});dirty();if(TAB=="report")refreshReportEditor()};
 
 /* ---------- working on a case at the same time as someone else ---------- */
 const revisionOf=response=>(response.headers.get("ETag")||"").replaceAll('"',"");
-function adoptCase(value,revision){C=value;caseBase=structuredClone(value);caseRevision=revision}
+function adoptCase(value,revision){C=value;caseBase=structuredClone(value);caseRevision=revision;loadCaseAudit()}
 /* Someone else saved first: combine both versions, then let the save run again. */
 async function mergeSavedCase(theirs,revision){
  const {value,conflicts}=mergeVersions(caseBase,C,theirs);
@@ -1295,7 +1295,9 @@ const HINT={findings:FINDINGS_HINT,summary:FINDINGS_HINT,
  operations:'Investigation work you carried out.\nExample: Reviewed 30 days of sign-in logs; searched all mailboxes for the sender.'};
 const responseDismissedVisible=new Set();
 /* Cases from before 0.7.0 may have the mode "copilot", which works like Assisted. It stays stored, because the check of a reviewed report includes it. */
-function ensureResponseState(){if(!C.response_mode)C.response_mode="assisted";if(!C.response_attributes)C.response_attributes={};if(!C.response_dismissed_suggestions)C.response_dismissed_suggestions={}}
+function ensureResponseState(){if(!C.response_mode)C.response_mode="assisted";if(!C.response_attributes)C.response_attributes={};if(!C.response_dismissed_suggestions)C.response_dismissed_suggestions={};
+ // One bullet per line, also in cases from when a bullet could have several.
+ for(const [key,bullets] of Object.entries(C.response_attributes))if(bullets.some(text=>/\n/.test(text)))C.response_attributes[key]=bullets.flatMap(text=>text.split(/\r?\n/)).filter(text=>text.trim())}
 const phaseState=(written,label)=>`<span class="phase-state ${written?"done":""}">${written?label:"Empty"}</span>`;
 function responseWriteup(){
  ensureResponseState();const mode=C.response_mode,assisted=mode!="manual",category=CATS[C.category||"phishing"]||CATS.other,suggestionsByField=category.responseAttributes||DEFAULT_RESPONSE_ATTRIBUTES;
@@ -1340,9 +1342,9 @@ function rOverview0(){
  const inp=t=="area"?`<textarea data-k="${k}">${v}</textarea>`:t=="list"?`<textarea class="case-multilist" data-k="${k}" placeholder="Enter one item per line">${v}</textarea>`:t=="select"?`<select class="${stateClass}" data-k="${k}">${o.map(x=>`<option ${(C.fields[k]||"")==x?"selected":""}>${x}</option>`).join("")}</select>`:`<input type="${t||"text"}" data-k="${k}" value="${v}">`;
  return `<div class="${t=="area"||t=="list"?"full":""}"><label class="f">${l}${HINT[k]?help(HINT[k],l):""}</label>${inp}${lineMarkBox(k)}${t=="select"||t=="date"||h=="Case details"?"":duplicateBox(k)}</div>`}).join("")+"</div>").join("");
  overview.querySelectorAll("details[data-response-phase]").forEach(phase=>{if(openResponsePhases.has(phase.dataset.responsePhase))phase.open=true});
- overview.querySelectorAll("[data-k]").forEach(el=>{el.oninput=()=>{const save=()=>{C.fields[el.dataset.k]=el.value};if(el.tagName=="TEXTAREA")editLines(el.dataset.k,save);else{save();drawLineMarks(el.dataset.k)}if(el.dataset.k=="status")el.className=`case-status-select ${statusClass(el.value)}`;if(el.dataset.k=="severity")el.className=`severity-select ${severityClass(el.value)}`;dirty()};if(el.tagName=="SELECT")el.onchange=el.oninput});
+ overview.querySelectorAll("[data-k]").forEach(el=>{el.oninput=()=>{const save=()=>{C.fields[el.dataset.k]=el.value};(el.tagName=="SELECT"||el.type=="date"?editChoice:editLines)(el.dataset.k,save);if(el.dataset.k=="status")el.className=`case-status-select ${statusClass(el.value)}`;if(el.dataset.k=="severity")el.className=`severity-select ${severityClass(el.value)}`;dirty()};if(el.tagName=="SELECT")el.onchange=el.oninput});
  overview.querySelectorAll("[data-response-mode]").forEach(el=>el.onclick=()=>setResponseMode(el.dataset.responseMode));
- overview.querySelectorAll("[data-response-item]").forEach(el=>el.oninput=()=>{editLines(el.dataset.responseItem,()=>{C.response_attributes[el.dataset.responseItem][+el.dataset.index]=el.value});dirty()});
+ overview.querySelectorAll("[data-response-item]").forEach(el=>el.oninput=()=>{{const key=el.dataset.responseItem,index=+el.dataset.index,lines=el.value.split(/\r?\n/),caret=el.value.slice(0,el.selectionStart).split(/\r?\n/);editLines(key,()=>C.response_attributes[key].splice(index,1,...lines));dirty();if(lines.length>1){rOverview();const next=overview.querySelector(`[data-response-item="${key}"][data-index="${index+caret.length-1}"]`);next.focus();next.setSelectionRange(caret.at(-1).length,caret.at(-1).length)}}});
  overview.querySelectorAll("[data-response-manual]").forEach(el=>el.onclick=()=>{const key=el.dataset.responseManual;C.response_attributes[key]=C.response_attributes[key]||[];C.response_attributes[key].push("");dirty();rOverview()});
  overview.querySelectorAll("[data-response-add]").forEach(el=>el.onclick=()=>{const key=el.dataset.responseAdd,index=+el.dataset.suggestionIndex,category=CATS[C.category||"phishing"]||CATS.other,suggestions=category.responseAttributes||DEFAULT_RESPONSE_ATTRIBUTES;C.response_attributes[key]=C.response_attributes[key]||[];C.response_attributes[key].push(suggestions[key][index]);markAdded(key,[suggestions[key][index]],newOrigin("playbook",{name:category.label||""}));dirty();rOverview()});
  overview.querySelectorAll("[data-response-dismiss]").forEach(el=>el.onclick=()=>{const key=el.dataset.responseDismiss,index=+el.dataset.suggestionIndex,category=CATS[C.category||"phishing"]||CATS.other,suggestions=category.responseAttributes||DEFAULT_RESPONSE_ATTRIBUTES,text=suggestions[key][index];C.response_dismissed_suggestions[key]=C.response_dismissed_suggestions[key]||[];if(!C.response_dismissed_suggestions[key].includes(text))C.response_dismissed_suggestions[key].push(text);dirty();rOverview()});
@@ -1400,11 +1402,11 @@ function duplicateSection(name){
   remove:index=>{C.iocs.splice(index,1);changed()},
   merge:({a,b})=>{C.iocs[a]=mergeIoc(C.iocs[a],C.iocs[b],mergeLookups);C.iocs.splice(b,1);changed()}}}
  const{lines,remove}=duplicateLines(name);
- return{pairs:lineDuplicates(name,lines,C.kept_duplicates),draw:rOverview,show:index=>duplicateEntry(lines[index].trim()),hint:({a,b})=>{const line=lines[fullerLine(lines[a],lines[b])=="a"?a:b].trim();return`Merge keeps ${line.length>60?"the longer one":line}`+(/\.$/.test(line)&&line.length<=60?"":".")},remove,
+ return{pairs:lineDuplicates(name,lines,C.kept_duplicates),draw:()=>TAB=="report"?drawReportField(name):rOverview(),show:index=>duplicateEntry(lines[index].trim()),hint:({a,b})=>{const line=lines[fullerLine(lines[a],lines[b])=="a"?a:b].trim();return`Merge keeps ${line.length>60?"the longer one":line}`+(/\.$/.test(line)&&line.length<=60?"":".")},remove,
   merge:({a,b})=>remove(fullerLine(lines[a],lines[b])=="a"?b:a)}
 }
 const duplicateBox=name=>`<div class="duplicate-banner" data-duplicates="${esc(name)}" role="region" aria-label="Possible duplicates"></div>`;
-function renderDuplicates(name,scope=document){
+function renderDuplicates(name,scope=$("p-"+TAB)){
  const box=scope.querySelector(`[data-duplicates="${CSS.escape(name)}"]`);if(!box||!C)return;
  const section=duplicateSection(name),{pairs}=section,undo=duplicateUndo?.name==name&&canUndoDuplicate()?duplicateUndo:null;
  const phase=box.closest("[data-response-phase]")?.querySelector("[data-duplicate-mark]");if(phase)phase.textContent=pairs.length?" · possible duplicate":"";
@@ -1434,11 +1436,15 @@ function settleDuplicate(name,action,pair){
  duplicateUndo={name,case:C,version:saveVersion,before,text:action=="merge"?"Merged into one.":action=="keep"?"Kept both. You won't be asked about this pair again.":action=="keep-all"?"Kept them all. You won't be asked about these pairs again.":"Deleted."};
  section.draw()
 }
-/* Looks again once an edit is finished. The wait lets a click on something below the banner land first. */
+/* Looks again once an edit is finished. The wait lets a click on something below the banner land first. Text boxes are
+   also checked when the typing pauses. */
+const editedField=({dataset})=>TAB=="overview"?dataset.k||dataset.responseItem:TAB=="report"?dataset.reportField||dataset.reportResponse:"";
 $("panes").addEventListener("change",event=>{
- const name=TAB=="overview"?event.target.dataset.k||event.target.dataset.responseItem:TAB;
+ const name=["overview","report"].includes(TAB)?editedField(event.target):TAB;
  if(name)setTimeout(()=>renderDuplicates(name),300)
 });
+let duplicatePause=0;
+$("panes").addEventListener("input",event=>{const name=editedField(event.target);if(!name)return;clearTimeout(duplicatePause);duplicatePause=setTimeout(()=>renderDuplicates(name),900)});
 
 /* ---------- timeline ---------- */
 const uid=()=>Math.random().toString(36).slice(2,10);
@@ -1507,7 +1513,7 @@ function rTimeline(){
  $("timeline-source-filter").onchange=()=>{timelineSourceFilter=$("timeline-source-filter").value;applyTimelineFilters()};
  $("timeline-search").oninput=()=>{timelineQuery=$("timeline-search").value;applyTimelineFilters()};
  applyTimelineFilters();loadTimelineMarks(showTimelineMarks);renderDuplicates("timeline");
- $("ta").onclick=()=>{const title=$("tn").value.trim();if(!title)return $("tn").focus();C.timeline.push({id:uid(),ts:parseDisplayedDateTime($("tt").value),title,ip:$("tip").value.trim(),detail:$("td").value,note:$("tnote").value,source:"manual",ev:null});dirty();rTimeline()}}
+ $("ta").onclick=()=>{const title=$("tn").value.trim();if(!title)return $("tn").focus();C.timeline.push({id:uid(),ts:parseDisplayedDateTime($("tt").value),title,ip:$("tip").value.trim(),detail:$("td").value,note:$("tnote").value,source:"manual",ev:null,origin:typedOrigin()});dirty();rTimeline()}}
 function pin(e,quiet){if(C.timeline.some(t=>t.ev===e.id))return false;
  C.timeline.push({id:uid(),ts:e.ts,title:(e.event||e.log_type)+(e.actor?" - "+e.actor:""),ip:e.ip||"",detail:e.summary||"",note:"",source:e.log_type+" / "+e.source,ev:e.id,repo:activeLogRepoId});dirty();return true}
 function togglePin(e){if(C.timeline.some(t=>t.ev===e.id)){C.timeline=C.timeline.filter(t=>t.ev!==e.id);dirty();toast("Removed from timeline");return false}
@@ -1676,7 +1682,7 @@ function rIocs0(){
  </section>${renderCaseEntities()}</div><aside class="ioc-summary" aria-label="Summary of all indicators"><div class="ioc-side-heading"><h3>All indicators</h3><button type="button" id="ioc-side-copy">Copy all</button></div><span id="ioc-side-status" class="sub" aria-live="polite"></span><div id="ioc-side-list"></div></aside></div>`;
  renderIocSide();renderDuplicates("iocs");nextLogsExtra=[];drawIocNext();refreshNextLogs(true);$("p-iocs").querySelectorAll("[data-ioc-trace]").forEach(button=>button.onclick=()=>{const ioc=C.iocs[button.dataset.iocTrace];location.hash=traceAddress(CID,ioc.kind,ioc.value)});$("ioc-side-copy").onclick=()=>copyText(C.iocs.filter(ioc=>ioc.value.trim()).map(iocSummaryTextFor).join("\n\n"),$("ioc-side-status"));
  $("observed-entities").ontoggle=()=>{observedEntitiesExpanded=$("observed-entities").open};
- $("bulkb").onclick=()=>{let added=0;$("bulk").value.split("\n").forEach(line=>{line=line.trim().replace(/\[\.\]/g,".").replace(/^hxxp/i,"http");if(line&&addIoc(guessKind(line),line))added++});toast(added+" added");iocSearch="";iocKindFilter="all";rIocs()};
+ $("bulkb").onclick=()=>{let added=0;$("bulk").value.split("\n").forEach(line=>{line=line.trim().replace(/\[\.\]/g,".").replace(/^hxxp/i,"http");if(line&&addIoc(guessKind(line),line,"","",typedOrigin()))added++});toast(added+" added");iocSearch="";iocKindFilter="all";rIocs()};
  $("ioccheck").onclick=runIntelCheck;
  $("ioc-summary-open").onclick=openIocSummary;
  $("ioc-kind-filter").value=iocKindFilter;
@@ -1708,9 +1714,9 @@ function rTasks(){const T=C.checklist,n=T.filter(k=>k.done).length,today=new Dat
   row.ondragleave=e=>{if(!row.contains(e.relatedTarget))row.classList.remove("drop-target")};
   row.ondrop=e=>{e.preventDefault();const from=Number(e.dataTransfer.getData("text/plain")),to=Number(row.dataset.taskDrop);if(Number.isInteger(from)&&from>=0&&from<T.length&&from!=to){const [task]=T.splice(from,1);T.splice(to,0,task);dirty();rTasks()}};
  });
- $("cb").onclick=()=>{const t=$("cn").value.trim();if(!t)return;C.checklist.push({text:t,done:false,level:$("cl").checked?1:0,bold:false});dirty();rTasks()};
+ $("cb").onclick=()=>{const t=$("cn").value.trim();if(!t)return;C.checklist.push({text:t,done:false,level:$("cl").checked?1:0,bold:false,origin:typedOrigin()});dirty();rTasks()};
  $("cn").onkeydown=e=>{if(e.key=="Enter")$("cb").click()};
- $("tpb").onclick=()=>{const d=CATS[C.category||"phishing"]||CATS.other,have=new Set(T.map(t=>t.text));let a=0;(d.checklist||[]).forEach(t=>{if(!have.has(t.text)){T.push({...t,done:false});a++}});toast(a+" task(s) added");dirty();rTasks()}}
+ $("tpb").onclick=()=>{const d=CATS[C.category||"phishing"]||CATS.other,have=new Set(T.map(t=>t.text));let a=0;(d.checklist||[]).forEach(t=>{if(!have.has(t.text)){T.push({...t,done:false,origin:newOrigin("playbook",{name:d.label||""})});a++}});toast(a+" task(s) added");dirty();rTasks()}}
 
 /* ---------- log guide ---------- */
 /* With `focus`, an indicator from the IOCs tab or the graph, the window shows only what to pull for it. */
@@ -1727,21 +1733,10 @@ const openGuideDetails=new Set();
 /* Text for a tool that is not added or saved yet. Requests are saved as they are typed. */
 const guideDrafts=new Map(),guideDraftKey=field=>`${CID}:${field}`;
 const GUIDE_SUGGESTED=`<span class="guide-from" data-from="suggested" title="LogLens recommends this log for this incident type or for what is in the case">LogLens suggests</span>`;
-/* The audit trail says who made older requests, and which account this is. It is read once for each case. */
-let guideAudit={caseId:"",entries:[],me:""};
-async function loadGuideAudit(){
- const caseId=CID;if(guideAudit.caseId==caseId)return;
- guideAudit={caseId,entries:[],me:""};
- try{
-  const response=await api(`/cases/${caseId}/audit`);if(!response.ok)throw Error();
-  const {entries,here}=await response.json();if(guideAudit.caseId!=caseId)return;
-  guideAudit={caseId,entries:entries.filter(({area})=>area=="log_requests"),me:personName(here)};
-  document.querySelectorAll("#guide-content [data-requested-by]").forEach(element=>{const request=C?.log_guide?.requests.find(({id})=>id==element.dataset.requestedBy);if(request)element.outerHTML=requestedMarkup(request)})
- }catch(error){if(guideAudit.caseId==caseId)guideAudit.caseId=""} // the requests are shown without names
-}
-const requestOrigin=()=>newOrigin("person",guideAudit.caseId==CID&&guideAudit.me?{name:guideAudit.me}:{});
+/* Shows who made older requests, once the audit trail is read. */
+function drawRequested(){document.querySelectorAll("#guide-content [data-requested-by]").forEach(element=>{const request=C?.log_guide?.requests.find(({id})=>id==element.dataset.requestedBy);if(request)element.outerHTML=requestedMarkup(request)})}
 function requestedMarkup(request){
- const {who,at}=requestedBy(request,guideAudit.caseId==CID?guideAudit.entries:[]),when=at?fmtInDisplayZone(at):"";
+ const {who,at}=requestedBy(request,auditEntries()),when=at?fmtInDisplayZone(at):"";
  return `<div class="guide-requested" data-requested-by="${esc(request.id)}"><span class="guide-from" data-from="person">Investigator requested</span>${who||at?`<span class="sub" title="${esc(when)}">${esc([who,when.slice(0,10)].filter(Boolean).join(" · "))}</span>`:""}</div>`
 }
 function guideRequestMarkup(request){
@@ -1818,7 +1813,7 @@ function drawGuideNext(){
  watchGuideDetails(box);
  box.querySelectorAll("[data-next-log]").forEach(row=>{const card=()=>nextLogs(guideFocus)?.cards.find(card=>card.id==row.dataset.nextLog);
   row.querySelector("[data-next-add]").onclick=()=>{const now=card();if(!now){drawGuideNext();return}
-   const id=uid();C.log_guide.requests.push({id,tool:now.tool.id,log:now.log.id,title:`${now.tool.name}: ${now.log.title}`,targets:now.targets,from:now.from,to:now.to,status:"todo",note:"",origin:requestOrigin()});
+   const id=uid();C.log_guide.requests.push({id,tool:now.tool.id,log:now.log.id,title:`${now.tool.name}: ${now.log.title}`,targets:now.targets,from:now.from,to:now.to,status:"todo",note:"",origin:typedOrigin()});
    guideAdded.add(id);dirty();rGuide();toast("Added to your requests.")};
   row.querySelector("[data-next-skip]").onclick=()=>{const now=card();if(now){C.log_guide.not_needed=[...new Set([...(C.log_guide.not_needed||[]),...now.entries.map(entry=>entry.key)])];dirty()}drawGuideNext()}});
  if($("guide-next-restore"))$("guide-next-restore").onclick=()=>{C.log_guide.not_needed=[];dirty();drawGuideNext()}
@@ -1848,7 +1843,7 @@ function rGuide(){
  ${lost.length?`<section class="guide-card"><h3>Other requests</h3>${lost.map(request=>`<div class="guide-log"><b>${esc(request.title)}</b>${guideRequestMarkup(request)}</div>`).join("")}</section>`:""}`;
  const change=()=>{dirty();rGuide()},each=(selector,action)=>pane.querySelectorAll(selector).forEach(action);
  each("[data-guide-draft]",field=>{const key=guideDraftKey(field.dataset.guideDraft);if(guideDrafts.has(key))field.value=guideDrafts.get(key);field.oninput=()=>guideDrafts.set(key,field.value)});
- drawGuideNext();pane.scrollTop=scroll;watchGuideDetails(pane);loadGuideAudit();
+ drawGuideNext();pane.scrollTop=scroll;watchGuideDetails(pane);
  if($("guide-whole"))$("guide-whole").onclick=()=>{guideFocus=null;nextLogsExtra=[];rGuide();pane.scrollTop=0;refreshNextLogs()};
  each("[data-guide-choose]",box=>box.onchange=()=>{const id=box.dataset.guideChoose;
   if(box.checked){guide().tools.push(id);const own=offered.find(tool=>tool.id==id);if(own&&!guide().custom.some(tool=>tool.id==id))guide().custom.push(own)}else guide().tools=guide().tools.filter(tool=>tool!=id);
@@ -1856,7 +1851,7 @@ function rGuide(){
  each("[data-guide-ask]",button=>button.onclick=()=>{
   const row=button.closest("[data-guide-log]"),tools=guideTools(guide().custom),tool=[...tools.first,...tools.more].find(tool=>tool.id==row.dataset.guideTool),log=tool?.logs.find(log=>log.id==row.dataset.guideLog),id=uid();
   if(!log){rGuide();return}
-  guide().requests.push({id,tool:tool.id,log:log.id,title:`${tool.name}: ${log.title}`,targets:suggestedTargets(log.who,C.fields,C.iocs),...suggestedDates(C.fields,log.days,isoLocal(Date.now()).slice(0,10)),status:"todo",note:"",origin:requestOrigin()});
+  guide().requests.push({id,tool:tool.id,log:log.id,title:`${tool.name}: ${log.title}`,targets:suggestedTargets(log.who,C.fields,C.iocs),...suggestedDates(C.fields,log.days,isoLocal(Date.now()).slice(0,10)),status:"todo",note:"",origin:typedOrigin()});
   change();$(`guide-${id}-targets`).focus()});
  each("[data-guide-request]",row=>{const id=row.dataset.guideRequest;
   row.querySelectorAll("[data-guide-field]").forEach(field=>field.oninput=()=>{const request=guide().requests.find(request=>request.id==id);if(!request){rGuide();return}
@@ -2142,17 +2137,23 @@ function reportPreviewMarkup(){
 /* What is in a section, and where each item came from. */
 function reportSources(key){
  const items={
-  actions:()=>(C.checklist||[]).filter(task=>task.done).map(task=>[task.text,[task.origin]]),
-  indicators:()=>(C.iocs||[]).map(ioc=>[ioc.value,[iocOrigin(ioc,C.entities)]]),
-  timeline:()=>(C.timeline||[]).map(entry=>[entry.title,timelineOrigins(entry,C.notes_log)]),
-  evidence:()=>(C.evidence||[]).filter(item=>!item.skip).map(item=>[item.title||item.name,[item.origin]])
+  actions:()=>(C.checklist||[]).filter(task=>task.done).map(task=>[task.text,entryOrigins("tasks",task)]),
+  indicators:()=>(C.iocs||[]).map(ioc=>[ioc.value,entryOrigins("iocs",ioc)]),
+  timeline:()=>(C.timeline||[]).map(entry=>[entry.title,entryOrigins("timeline",entry)]),
+  evidence:()=>(C.evidence||[]).filter(item=>!item.skip).map(item=>[item.title||item.name,entryOrigins("evidence",item)])
  }[key]();
- return items.length?`<ul class="report-sources">${items.map(([text,origins])=>`<li><span>${esc(text)}</span>${originMarks(origins)}</li>`).join("")}</ul>`:""
+ return items.length?`<ul class="report-sources" data-report-sources="${key}">${items.map(([text,origins])=>`<li><span>${esc(text)}</span>${originMarks(origins)}</li>`).join("")}</ul>`:""
+}
+/* Shows a field again after its duplicates were settled, and leaves the open sections as they are. */
+function drawReportField(name){
+ const box=$("p-report").querySelector(`[data-report-field="${CSS.escape(name)}"],[data-report-response="${CSS.escape(name)}"]`);
+ if(box)box.value=box.dataset.reportResponse&&C.response_mode!="manual"?(C.response_attributes[name]||[]).join("\n"):C.fields[name]||"";
+ drawLineMarks(name);renderDuplicates(name);refreshReportEditor()
 }
 function reportEditorMarkup(key){
- if(key=="summary")return `<label class="report-field"><span>Report title</span><input type="text" data-report-title autocomplete="off" value="${esc(C.title)}" maxlength="200"></label><h4 class="report-editor-subhead">Case details</h4><div class="report-fields">${REPORT_METADATA_FIELDS.map(([field,label])=>`<div><label class="report-field"><span>${esc(label)}</span><input type="text" autocomplete="off" data-report-field="${field}" value="${esc(C.fields?.[field]||"")}"></label>${lineMarkBox(field)}</div>`).join("")}</div><h4 class="report-editor-subhead">Executive summary</h4><div class="report-fields">${reportSummaryFields().map(([field,label,type])=>`<div><label class="report-field"><span>${esc(label)}</span>${type=="area"||type=="list"?`<textarea data-report-field="${esc(field)}" rows="${type=="area"?3:2}" ${type=="list"?'placeholder="Enter one item per line"':""}>${esc(C.fields?.[field]||"")}</textarea>`:`<input type="text" autocomplete="off" data-report-field="${esc(field)}" value="${esc(C.fields?.[field]||"")}">`}</label>${lineMarkBox(field)}</div>`).join("")}</div>`;
+ if(key=="summary")return `<label class="report-field"><span>Report title</span><input type="text" data-report-title autocomplete="off" value="${esc(C.title)}" maxlength="200"></label>${lineMarkBox("case_title")}<h4 class="report-editor-subhead">Case details</h4><div class="report-fields">${REPORT_METADATA_FIELDS.map(([field,label])=>`<div><label class="report-field"><span>${esc(label)}</span><input type="text" autocomplete="off" data-report-field="${field}" value="${esc(C.fields?.[field]||"")}"></label>${lineMarkBox(field)}</div>`).join("")}</div><h4 class="report-editor-subhead">Executive summary</h4><div class="report-fields">${reportSummaryFields().map(([field,label,type])=>`<div><label class="report-field"><span>${esc(label)}</span>${type=="area"||type=="list"?`<textarea data-report-field="${esc(field)}" rows="${type=="area"?3:2}" ${type=="list"?'placeholder="Enter one item per line"':""}>${esc(C.fields?.[field]||"")}</textarea>`:`<input type="text" autocomplete="off" data-report-field="${esc(field)}" value="${esc(C.fields?.[field]||"")}">`}</label>${lineMarkBox(field)}${type=="area"||type=="list"?duplicateBox(field):""}</div>`).join("")}</div>`;
  if(key=="response")ensureResponseState();
- if(key=="response")return `<div class="report-mode-row"><span>Write-up mode</span>${["manual","assisted"].map(mode=>`<button type="button" data-report-mode="${mode}" aria-pressed="${(C.response_mode=="manual")==(mode=="manual")}">${mode[0].toUpperCase()+mode.slice(1)}</button>`).join("")}</div><div class="report-response-fields">${RESPONSE_FIELDS.map(([field,label])=>{const val=(C.response_mode||"assisted")=="manual"?String(C.fields?.[field]||""):((C.response_attributes?.[field]||[]).join("\n"));return `<div><label class="report-field"><span>${esc(label)}</span><textarea rows="3" data-report-response="${field}" placeholder="One bullet per line">${esc(val)}</textarea></label>${lineMarkBox(field)}</div>`}).join("")}</div>`;
+ if(key=="response")return `<div class="report-mode-row"><span>Write-up mode</span>${["manual","assisted"].map(mode=>`<button type="button" data-report-mode="${mode}" aria-pressed="${(C.response_mode=="manual")==(mode=="manual")}">${mode[0].toUpperCase()+mode.slice(1)}</button>`).join("")}</div><div class="report-response-fields">${RESPONSE_FIELDS.map(([field,label])=>{const val=(C.response_mode||"assisted")=="manual"?String(C.fields?.[field]||""):((C.response_attributes?.[field]||[]).join("\n"));return `<div><label class="report-field"><span>${esc(label)}</span><textarea rows="3" data-report-response="${field}" placeholder="One bullet per line">${esc(val)}</textarea></label>${lineMarkBox(field)}${duplicateBox(field)}</div>`}).join("")}</div>`;
  const tab={actions:"tasks",indicators:"iocs",timeline:"timeline",evidence:"evidence"}[key],label={actions:"Tasks",indicators:"IOCs",timeline:"Timeline",evidence:"Evidence"}[key];
  const data=reportSectionData(key),count=data.length;
  return `<p class="sub">${count?`${count} included in this section.`:"Nothing is included in this section yet."}</p>${reportSources(key)}<a class="btn" href="#/case/${CID}/${tab}">Edit ${label}</a>`
@@ -2188,8 +2189,8 @@ function rReport(){
  <aside class="report-preview-panel"><div class="report-preview-sticky"><div class="report-preview-heading"><div><h3 id="report-preview-title">${esc(C.title||"Untitled report")}</h3><p class="sub"><span id="report-preview-category">${esc(C.category_label||"Incident response")}</span></p></div></div><div id="report-preview-content"></div></div></aside></div></div>`;
  const sections=content;
  const reportExport=sections.querySelector(".report-export");reportExport.onclick=async event=>{event.preventDefault();try{await flush();location.href=reportExport.href}catch(error){toast("Could not save before exporting: "+error.message)}};
- sections.querySelectorAll("[data-report-field]").forEach(input=>input.oninput=()=>{const save=()=>{C.fields[input.dataset.reportField]=input.value};if(input.tagName=="TEXTAREA")editLines(input.dataset.reportField,save);else{save();drawLineMarks(input.dataset.reportField)}dirty();refreshReportEditor()});
- const title=sections.querySelector("[data-report-title]");title.oninput=()=>{C.title=title.value;$("ctitle").value=title.value;dirty();refreshReportEditor()};
+ sections.querySelectorAll("[data-report-field]").forEach(input=>input.oninput=()=>{const save=()=>{C.fields[input.dataset.reportField]=input.value};editLines(input.dataset.reportField,save);dirty();refreshReportEditor()});
+ const title=sections.querySelector("[data-report-title]");title.oninput=()=>{editLines("case_title",()=>{C.title=title.value});$("ctitle").value=title.value;dirty();refreshReportEditor()};
  sections.querySelectorAll("[data-report-response]").forEach(input=>input.oninput=()=>{const key=input.dataset.reportResponse,value=input.value;C.response_attributes=C.response_attributes||{};editLines(key,()=>{if((C.response_mode||"assisted")=="manual")C.fields[key]=value;else C.response_attributes[key]=value.split(/\r?\n/)});dirty();refreshReportEditor()});
  sections.querySelectorAll("[data-report-mode]").forEach(button=>button.onclick=()=>{setResponseMode(button.dataset.reportMode);rReport()});
  sections.querySelectorAll("[data-report-review]").forEach(button=>button.onclick=()=>{const key=button.dataset.section;C.report_workflow.qa[key]={state:button.dataset.reportReview,content_hash:reportSectionHash(key),reviewed_at:Date.now(),reviewed_by:author()||"Analyst"};dirty();refreshReportEditor()});
@@ -2197,7 +2198,7 @@ function rReport(){
  sections.querySelectorAll("[data-report-jump]").forEach(button=>button.onclick=()=>{const section=sections.querySelector(`[data-report-section="${button.dataset.reportJump}"]`);section.open=true;section.scrollIntoView({block:"start"});section.querySelector("summary").focus({preventScroll:true})});
  $("report-finalize").onclick=()=>{refreshReportEditor();if($("report-finalize").disabled)return;if(!confirm("Finalize this reviewed report version? You can still edit the case later; any report content changes will mark this finalization stale."))return;C.report_workflow.finalized_at=Date.now();C.report_workflow.finalized_by=author()||"Analyst";C.report_workflow.finalized_hash=reportContentHash();dirty();refreshReportEditor();toast("Report version finalized.")};
  $("report-reopen").onclick=()=>{if(!confirm("Reopen the report as a draft?"))return;C.report_workflow.finalized_at=null;C.report_workflow.finalized_by="";C.report_workflow.finalized_hash="";dirty();refreshReportEditor();toast("Report reopened as a draft.")};
- drawLineMarks();refreshReportEditor();loadTimelineMarks(refreshReportEditor)
+ drawLineMarks();sections.querySelectorAll("[data-duplicates]").forEach(box=>renderDuplicates(box.dataset.duplicates));refreshReportEditor();loadTimelineMarks(refreshReportEditor)
 }
 
 /* ---------- graph ---------- */
