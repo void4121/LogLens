@@ -216,7 +216,9 @@ pub(crate) fn save_changed(
             .folder
             .parent()
             .ok_or_else(|| "The case folder has no parent directory.".to_string())
-            .and_then(|root| save_case(root, Some(&data.folder), &case));
+            .and_then(|root| {
+                save_case_as(root, Some(&data.folder), &case, audit::Record::WithLogs)
+            });
         match saved {
             Ok(folder) => {
                 data.folder = folder;

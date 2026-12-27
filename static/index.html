@@ -30,7 +30,7 @@ nav.tabs a{padding:11px 14px;color:var(--mut);border-bottom:2px solid transparen
 .case-transfer-nav{margin:5px 0 5px auto;padding:5px 9px;font-size:13px;white-space:nowrap}.overview-case-actions{display:flex;justify-content:flex-end;gap:8px;margin:0 0 10px}.overview-case-actions button{white-space:nowrap}
 #panes{flex:1;min-height:0;overflow:auto;position:relative}#panes.report-scroll-layout{overflow:hidden}#v-cases{flex:1;min-height:0;overflow:auto}.pane{display:none;padding:18px 22px;max-width:1100px}.pane.on{display:block}
 #p-overview.on,#p-tasks.on,#p-timeline.on{margin:0 auto}
-body[data-layout="wide"] #p-overview.on,body[data-layout="wide"] #p-tasks.on,body[data-layout="wide"] #p-timeline.on,body[data-layout="wide"] #p-report.on,body[data-layout="wide"] #p-iocs.on,body[data-layout="wide"] .findings-page,body[data-layout="wide"] .audit-page,body[data-layout="wide"] .global-page,body[data-layout="wide"] .settings-content{max-width:none}
+body[data-layout="wide"] #p-overview.on,body[data-layout="wide"] #p-tasks.on,body[data-layout="wide"] #p-timeline.on,body[data-layout="wide"] #p-report.on,body[data-layout="wide"] #p-iocs.on,body[data-layout="wide"] .findings-page,body[data-layout="wide"] .global-page,body[data-layout="wide"] .settings-content{max-width:none}
 #p-logs.on{display:grid;grid-template-columns:290px minmax(0,1fr);grid-template-rows:minmax(0,1fr);padding:0;max-width:none;position:absolute;inset:0;overflow:clip}
 #p-logs .lmain{height:100%;min-height:0;overflow:hidden}
 #p-logs .tbl{flex:1;min-height:0;overflow:auto}
@@ -240,10 +240,10 @@ dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 a.origin-mark b,button.origin-mark b{color:var(--acc)}a.origin-mark:hover,button.origin-mark:hover{border-color:var(--acc)}.origin-name{overflow:hidden;text-overflow:ellipsis}
 .timeline-item.picked .timeline-card-body{border-color:#e39319;box-shadow:0 0 0 2px #e39319;background:color-mix(in srgb,#e39319 9%,var(--pan))}.origin-found{animation:origin-found 2.5s ease-out}@keyframes origin-found{0%,40%{outline:2px solid var(--acc);outline-offset:4px}100%{outline:2px solid transparent;outline-offset:4px}}
 #p-findings{max-width:none}.findings-page{max-width:1080px;margin:0 auto}
-#p-audit{max-width:none}.audit-page{max-width:1080px;margin:0 auto}.audit-heading,.audit-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px}.audit-heading h2{flex:1;margin:0;font-size:26px;letter-spacing:-.02em}.audit-tools label{display:flex;align-items:center;gap:8px;color:var(--mut)}.audit-tools select{width:auto;margin:0}.audit-tools input{flex:1 1 220px;width:auto;margin:0}#audit-more{display:block;margin:16px auto}#audit-more[hidden]{display:none}
-.audit-list{margin:0 0 20px;padding:0;list-style:none;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--pan);overflow:hidden}.audit-row{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,190px) 140px;gap:4px 14px;align-items:start;padding:11px 14px}.audit-row+.audit-row{border-top:1px solid var(--line-soft)}.audit-row>time{color:var(--mut);font-variant-numeric:tabular-nums}.audit-who{overflow-wrap:anywhere;font-size:13px}.audit-go{text-align:right;font-size:13px}.audit-go button{padding:5px 10px}
+.audit-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px}.audit-tools label{display:flex;align-items:center;gap:8px;color:var(--mut)}.audit-tools select{width:auto;margin:0}.audit-tools input{flex:1 1 220px;width:auto;margin:0}#audit-more{display:block;margin:16px auto}#audit-more[hidden]{display:none}
+.audit-list{margin:0 0 20px;padding:0;list-style:none;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--pan);overflow:hidden}.audit-row{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,170px) 200px;gap:4px 14px;align-items:start;padding:11px 14px}.audit-row+.audit-row{border-top:1px solid var(--line-soft)}.audit-row>time{color:var(--mut);font-variant-numeric:tabular-nums}.audit-who{overflow-wrap:anywhere;font-size:13px}.audit-go{text-align:right;font-size:13px}.audit-go{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px}.audit-go button:not(.help){padding:5px 10px}.audit-cannot{white-space:nowrap}.audit-undone{margin-left:6px;padding:1px 8px;border:1px solid var(--line);border-radius:999px;color:var(--mut);font-size:12px;font-weight:600}.is-undone .audit-what>strong{color:var(--mut)}
 .audit-name,.audit-old,.audit-new{overflow-wrap:anywhere;white-space:pre-wrap}.audit-old,.audit-new{width:fit-content;max-width:100%;margin-top:4px;padding:1px 8px;border-radius:6px;font-size:14px}.audit-old{background:color-mix(in srgb,#d32f3d 13%,var(--pan));text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent)}.audit-new{background:color-mix(in srgb,#269b62 16%,var(--pan))}.audit-change{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}.audit-row summary{margin-top:4px;color:var(--mut);cursor:pointer;font-size:13px}
-@media(max-width:760px){.audit-row{grid-template-columns:52px minmax(0,1fr)}.audit-who,.audit-go{grid-column:2;text-align:left}}
+@media(max-width:760px){.audit-row{grid-template-columns:52px minmax(0,1fr)}.audit-who,.audit-go{grid-column:2;text-align:left;justify-content:flex-start}}
 .finding-title,.finding-line,.finding-tabs,.trace-form,.finding-heading{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.finding-heading{margin:0 0 14px}.finding-heading h2{flex:1;margin:0;font-size:26px}.finding-tabs{margin:0 0 12px}.finding-tabs #finding-exclude{margin-left:auto}.finding-tabs [aria-pressed="true"]{color:#fff;background:#1a6fd6;border-color:#1a6fd6;font-weight:700}
 .finding{--level:#5d6b7e;position:relative;margin:0 0 10px;background:var(--pan);border:1px solid var(--line);border-left:6px solid var(--level);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)}
 [data-level="critical"]{--level:#b3202d}[data-level="high"]{--level:#b84e00}[data-level="medium"]{--level:#8a6500}[data-level="low"]{--level:#1f7a4d}
@@ -407,8 +407,8 @@ header,#v-cases,#v-play,#v-config,#v-case{position:relative;z-index:1}
 }
 #p-evidence.on{max-width:none;width:100%;min-height:100%}
 #log-guide-open{margin-left:auto}
-dialog:is(#guide-dialog,#ai-import,#rule-dialog){width:min(1120px,96vw);height:92vh;max-height:92vh;padding:0;overflow:hidden;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-md)}dialog:is(#guide-dialog,#ai-import,#rule-dialog)[open]{display:flex;flex-direction:column}dialog:is(#guide-dialog,#ai-import,#rule-dialog)::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}
-#guide-content,#ai-import-content,#rule-dialog-content{flex:1;min-height:0;overflow:auto;padding:18px 22px}
+dialog:is(#guide-dialog,#ai-import,#rule-dialog,#case-audit-dialog){width:min(1120px,96vw);height:92vh;max-height:92vh;padding:0;overflow:hidden;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-md)}dialog:is(#guide-dialog,#ai-import,#rule-dialog,#case-audit-dialog)[open]{display:flex;flex-direction:column}dialog:is(#guide-dialog,#ai-import,#rule-dialog,#case-audit-dialog)::backdrop{background:#050a12a8;backdrop-filter:blur(3px)}
+#guide-content,#ai-import-content,#rule-dialog-content,#case-audit-content{flex:1;min-height:0;overflow:auto;padding:18px 22px}
 .guide-heading{display:flex;align-items:center;gap:18px;flex:none;padding:16px 22px;background:var(--pan);border-bottom:1px solid var(--line)}.guide-heading>div:first-child{flex:1;min-width:0}.guide-heading p{margin:4px 0 0}
 .guide-counts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 .guide-card{margin:0 0 14px;padding:16px 18px;background:var(--pan);border:1px solid var(--line-soft);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)}.guide-card h3{margin:0 0 4px}.guide-card>p{margin:4px 0 10px}
@@ -545,13 +545,13 @@ dialog#log-repositories-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 .tab-icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav.tabs :is(a,button){display:flex;align-items:center;gap:7px;padding:9px 11px 10px;font-size:14px;font-weight:600;white-space:nowrap}
 nav.tabs button{border:1px solid transparent;border-bottom:0;border-radius:9px 9px 0 0;background:transparent;color:var(--mut)}nav.tabs :is(a,button):hover{color:var(--tx)}
-nav.tabs [data-tab="audit"]{margin-left:auto}#case-menu-open{display:none}
+#case-notes-open{margin-left:auto}#case-menu-open{display:none}
 @media(max-width:1240px){body:not([data-menu="side"]) nav.tabs :is(a,button){padding-left:7px;padding-right:7px;gap:5px;font-size:13px}}
 body[data-menu="side"]:has(#v-case:not(.hide)) #case-menu-open{display:flex;align-items:center;gap:8px;flex:none;font-weight:600;color:var(--tx)}
 body[data-menu="side"] nav.tabs{position:fixed;inset:0 auto 0 0;z-index:90;flex-direction:column;gap:3px;width:230px;padding:14px 10px;border:0;border-right:1px solid var(--line);overflow:hidden auto;visibility:hidden;transform:translateX(-100%);transition:transform .16s,visibility .16s}
 body[data-menu="side"] nav.tabs.open{visibility:visible;transform:none;box-shadow:0 0 0 100vmax #0007}
 body[data-menu="side"] nav.tabs :is(a,button){gap:11px;padding:10px 12px;border:0;border-radius:8px;text-align:left}body[data-menu="side"] nav.tabs :is(a,button):hover{background:var(--pan2)}body[data-menu="side"] nav.tabs a.on{background:var(--pan2);box-shadow:inset 3px 0 0 var(--acc)}
-body[data-menu="side"] nav.tabs [data-tab="audit"]{margin:auto 0 0}
+body[data-menu="side"] #case-notes-open{margin:auto 0 0}
 #v-case:has(>nav.tabs.open){z-index:80}
 @media(prefers-reduced-motion:reduce){body[data-menu="side"] nav.tabs{transition:none}}
 /* Report: an index beside the sections, and the preview when it is turned on. */
@@ -662,12 +662,13 @@ An event needs to match only one line.">?</button></p></section>
   </section>
   <section class="pane" id="p-findings"></section>
   <section class="pane" id="p-iocs"></section>
-  <section class="pane" id="p-tasks"></section><section class="pane" id="p-graph"></section><section class="pane" id="p-evidence"></section><section class="pane" id="p-audit"></section>
+  <section class="pane" id="p-tasks"></section><section class="pane" id="p-graph"></section><section class="pane" id="p-evidence"></section>
  </div>
 </div>
 <dialog id="guide-dialog" aria-labelledby="guide-title"><div class="guide-heading"><div><h1 id="guide-title">Log guide</h1><p class="sub" id="guide-intro"></p></div><div class="guide-counts" id="guide-counts"></div><button type="button" id="guide-close">Close</button></div><div id="guide-content"></div></dialog>
 <dialog id="ai-import" aria-labelledby="ai-import-title"><div class="guide-heading"><div><h1 id="ai-import-title">AI import</h1><p class="sub" id="ai-import-intro"></p></div><button type="button" id="ai-import-close">Close</button></div><div id="ai-import-content"></div><div id="ai-import-actions"></div></dialog>
 <dialog id="rule-dialog" aria-labelledby="rule-dialog-title"><div class="guide-heading"><div><h1 id="rule-dialog-title">Write a rule</h1></div><button type="button" id="rule-dialog-close">Close</button></div><div id="rule-dialog-content"></div></dialog>
+<dialog id="case-audit-dialog" aria-labelledby="case-audit-title"><div class="guide-heading"><div><h1 id="case-audit-title">Audit<span id="case-audit-about"></span></h1><p class="sub" id="audit-count" role="status"></p></div><button type="button" id="case-audit-close">Close</button></div><div id="case-audit-content"></div></dialog>
 <dialog id="case-notes-dialog" aria-labelledby="case-notes-title">
  <div style="display:flex;align-items:center;gap:8px"><h1 id="case-notes-title" style="margin-right:auto">Investigator notes</h1><button type="button" id="case-notes-close">Close</button></div>
  <div id="notes-content"></div>
@@ -925,7 +926,7 @@ let IOC_LOOKUPS={},IOC_LOOKUP_STATUS={},IOC_LOOKUP_ERRORS={},iocBulkEnrichmentCo
 const col=t=>colors[t]||(colors[t]=PAL[Object.keys(colors).length%PAL.length]);
 const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","checkpoint-harmony","cloudtrail","crowdstrike","defender","duo","entra-id","proofpoint","unknown"];
 TYPES.forEach(t=>$("ltype").add(new Option("Log type: "+t,t)));
-const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["logs","Logs"],["findings","Findings"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"],["audit","Audit"]];
+const TABS=[["overview","Overview"],["tasks","Tasks"],["timeline","Timeline"],["logs","Logs"],["findings","Findings"],["iocs","IOCs"],["graph","Graph"],["evidence","Evidence"],["report","Report"]];
 /* One drawing for each tab, and for the notes beside them. */
 const TAB_ICONS={
  overview:'<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
@@ -1026,7 +1027,7 @@ function updateHeaderNavigation(hash){
  $("nav-ioc").setAttribute("aria-current",current=="#/ioc-registry"?"page":"false");
 }
 let shownHash=location.hash||"#/";
-async function route(){const hash=location.hash||"#/";$("guide-dialog").close();$("ai-import").close();$("rule-dialog").close();updateHeaderNavigation(hash);rememberRepoLogState();
+async function route(){const hash=location.hash||"#/";$("guide-dialog").close();$("ai-import").close();$("rule-dialog").close();$("case-audit-dialog").close();updateHeaderNavigation(hash);rememberRepoLogState();
  try{await flush()}catch(error){
   // Without a way out, a case that can't be saved, such as a deleted one, would trap the analyst here.
   if(!confirm(`Your latest changes to "${C.title||"this case"}" could not be saved: ${error.message}\n\nLeave without them? Choose Cancel to stay here and copy anything you need.`)){
@@ -1046,12 +1047,12 @@ async function route(){const hash=location.hash||"#/";$("guide-dialog").close();
  pendingTimelineEventId=hashParams.get("event")||null;
  if(m[1]!==CID){const r=await api("/cases/"+m[1]);if(!r.ok){location.hash="#/";return}adoptCase(await r.json(),revisionOf(r));CID=m[1];S=newS();D=null;logLoadSignature="";logRepos=[];logReposCaseId="";activeLogRepoId="default";colors={};useCaseLookups();selectedEventIndex=-1;timelineQuery="";timelineSourceFilter="all";iocSearch="";iocKindFilter="all";logExclusionsOpen=false;logSidebarOpen=false;$("upmsg").innerHTML="";
   ["q","include-patterns","exclude-patterns","from","to"].forEach(id=>$(id).value="");}
- const legacyNotes=m[2]=="notes";TAB=TABS.some(t=>t[0]==m[2])?m[2]:"overview";
+ const legacyNotes=m[2]=="notes",legacyAudit=m[2]=="audit";TAB=TABS.some(t=>t[0]==m[2])?m[2]:"overview";
  if(TAB=="graph"){const view=hashParams.get("view"),focus=hashParams.get("focus");if(GRAPH_VIEW_LABELS[view])gView=view;else if(view=="matrix")gView="network"; /* a view that older cases can name */else if(focus){gView="focus";gFocusId=focus}}
  timelinePicked=TAB=="timeline"&&hashParams.get("entry")||"";
  if(timelinePicked){timelineQuery="";timelineSourceFilter="all"} // a filter could hide it
  if(["logs","graph","timeline"].includes(TAB))await ensureLogRepositories(CID,hashParams.get("repo"));
- showCase();syncLogPanelResizeHandles();if(legacyNotes)openCaseNotes();if(timelinePicked)showPickedEntry()}
+ showCase();syncLogPanelResizeHandles();if(legacyNotes)openCaseNotes();if(legacyAudit)openAudit();if(timelinePicked)showPickedEntry()}
 function showPickedEntry(){const card=document.querySelector("#timeline-list .picked");if(card)showPlace(card);else toast("This event is no longer on the timeline.")}
 function defaultLogTimeWindow(){return{from:null,to:null,timeRange:"all"}}
 function newS(){return{types:new Set(),sources:new Set(),actors:new Set(),ip:new Set(),event:new Set(),fieldFilters:{},hiddenValues:[],pinnedOnly:false,fieldSearch:{},includePatterns:"",excludePatterns:"",filterMode:"assisted",filterLogic:"all",filterRules:[],findActor:"",findIp:"",findEvent:"",...defaultLogTimeWindow(),desc:false,limit:200,offset:0,expandedFacets:new Set()}}
@@ -1143,13 +1144,14 @@ document.addEventListener("click",event=>{if($("tabs").classList.contains("open"
 document.addEventListener("keydown",event=>{if(event.key=="Escape"&&$("tabs").classList.contains("open")){openCaseMenu(false);$("case-menu-open").focus()}});
 function showCase(){C.iocs=C.iocs||[];C.entities=C.entities||[];C.iocs.forEach(ioc=>{if(!Array.isArray(ioc.source_entities))ioc.source_entities=[]});$("panes").classList.remove("report-scroll-layout");$("p-report").classList.remove("report-full-mode");$("v-cases").classList.add("hide");$("v-play").classList.add("hide");$("v-config").classList.add("hide");$("v-case").classList.remove("hide");if(TAB!="logs"){closeDetail();logExclusionsOpen=false;logSidebarOpen=false}syncLogExclusionDrawer();["ctitle","saved"].forEach(i=>$(i).classList.remove("hide"));
  $("ctitle").value=C.title;drawCaseBadges();
- $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" data-tab="${k}" class="${k==TAB?"on":""}" ${k==TAB?'aria-current="page"':""}>${tabIcon(k)}${l}</a>`).join("")+`<button type="button" id="case-notes-open" title="Open investigator notes">${tabIcon("notes")}Notes</button>`;
+ $("tabs").innerHTML=TABS.map(([k,l])=>`<a href="#/case/${CID}/${k}" data-tab="${k}" class="${k==TAB?"on":""}" ${k==TAB?'aria-current="page"':""}>${tabIcon(k)}${l}</a>`).join("")+`<button type="button" id="case-notes-open" title="Open investigator notes">${tabIcon("notes")}Notes</button><button type="button" id="case-audit-open" title="See what changed in this case">${tabIcon("audit")}Audit</button>`;
  $("case-menu-open").innerHTML=tabIcon("menu")+TABS.find(tab=>tab[0]==TAB)[1];$("case-menu-open").setAttribute("aria-label",`Case menu, now on ${TABS.find(tab=>tab[0]==TAB)[1]}`);
  openCaseMenu(false);
  $("case-notes-open").onclick=()=>{openCaseMenu(false);openCaseNotes()};
+ $("case-audit-open").onclick=()=>{openCaseMenu(false);openAudit()};
  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id=="p-"+TAB));
  if(TAB=="logs"&&window._pq){$("q").value=window._pq;window._pq=null}
- ({overview:rOverview,report:rReport,tasks:rTasks,timeline:rTimeline,logs:load,findings:rFindings,iocs:rIocs,graph:rGraph,evidence:rEvidence,audit:rAudit})[TAB]()}
+ ({overview:rOverview,report:rReport,tasks:rTasks,timeline:rTimeline,logs:load,findings:rFindings,iocs:rIocs,graph:rGraph,evidence:rEvidence})[TAB]()}
 $("ctitle").oninput=e=>{editLines("case_title",()=>{C.title=e.target.value});dirty();if(TAB=="report")refreshReportEditor()};
 
 /* ---------- working on a case at the same time as someone else ---------- */
@@ -1197,6 +1199,7 @@ function redrawCase(){
  if(!["logs","graph"].includes(TAB))showCase();else{$("ctitle").value=C.title;drawCaseBadges()}
  if($("case-notes-dialog").open)rNotes();
  if($("guide-dialog").open)rGuide();
+ if($("case-audit-dialog").open)rAudit();
  if($("ai-import").open)rAiImport();
  for(const [id,value] of drafts){const field=$(id);if(field&&!field.value)field.value=value}
  if(focus&&$(focus.id)){const field=$(focus.id);field.focus();try{if(focus.start!=null)field.setSelectionRange(focus.start,focus.end)}catch(error){/* not a text field */}}

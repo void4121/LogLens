@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { AREAS, headline, lineChanges, stillThere, logSetNow, shownEntries, person } = require("../static/audit.js");
+const { AREAS, headline, lineChanges, stillThere, effect, logSetNow, shownEntries, person } = require("../static/audit.js");
 
 test("a change is told in plain words", () => {
   const labels = { status: "Status", "report:timeline": "Timeline of events" };
@@ -24,6 +24,15 @@ test("a change is told in plain words", () => {
   for (const [entry, words] of told) assert.equal(headline(entry, labels), words);
 });
 
+test("an undo is told as what it undid", () => {
+  const undone = { action: "undone", was: "added", area: "findings", id: "r|*", before: "dismissed" };
+  assert.equal(headline(undone), "Undid: Dismissed a finding");
+  assert.equal(headline({ ...undone, action: "redone", before: "", after: "dismissed" }), "Redid: Dismissed a finding");
+  assert.equal(effect(undone), "removed");
+  assert.equal(effect({ action: "added", undo: { undone: true } }), "removed");
+  assert.equal(effect({ action: "added", undo: { undone: false } }), "added");
+});
+
 test("every part that is recorded has a name and a tab", () => {
   const rust = fs.readFileSync(path.join(__dirname, "../src/audit.rs"), "utf8").split("#[cfg(test)]")[0];
   const recorded = [...rust.matchAll(/area: "(\w+)"|Change::new\((?:"\w+"|action), "(\w+)"/g)].map(found => found[1] || found[2]);
@@ -41,7 +50,10 @@ test("there is only a way to what is still in the case", () => {
   const there = (area, id, more = {}) => stillThere({ action: "changed", area, id, ...more }, data, ["default", "r1"]);
   assert.ok(there("timeline", "a"));
   assert.ok(!there("timeline", "b"));
-  assert.ok(!there("timeline", "a", { action: "removed" }));
+  assert.ok(!there("timeline", "b", { action: "removed" }));
+  assert.ok(!there("timeline", "", { action: "removed", count: 30 }));
+  assert.ok(there("timeline", "", { action: "removed", count: 30, undo: { undone: true } }), "brought back");
+  assert.ok(there("tasks", "Ring", { field: "text", before: "Call", after: "Ring", undo: { undone: true } }), "its old name is back");
   assert.ok(there("iocs", "ioc:ip|203.0.113.9"));
   assert.ok(there("iocs", "ioc:ip|192.0.2.1"), "corrected since");
   assert.ok(there("tasks", "Call"));

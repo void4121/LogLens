@@ -34,6 +34,7 @@ mod time_zones;
 mod times;
 mod tour;
 mod trace;
+mod undo;
 use axum::{
     extract::{DefaultBodyLimit, Multipart, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
@@ -191,6 +192,7 @@ fn api_routes() -> Router<Shared> {
             get(list_time_zones).post(set_time_zone),
         )
         .route("/api/cases/:id/audit", get(audit::case_audit))
+        .route("/api/cases/:id/audit/:key/undo", post(undo::undo_change))
         .route("/api/cases/:id/log-coverage", post(log_coverage))
         .route("/api/cases/:id/findings", get(case_findings))
         .route("/api/cases/:id/trace", post(trace::trace_case))
