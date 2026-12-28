@@ -1,7 +1,7 @@
 // Run with: node --test tests/origins.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { timelineOrigins, iocOrigin, lineOrigin, markLines, followLines, lineGroups, withGuesses, markTyped, writtenBy, addedBy, lineNumbers, paintRows, originHref } = require("../static/origins.js");
+const { timelineOrigins, iocOrigin, lineOrigin, markLines, followEdit, rememberLines, bringBack, lineSources, withGuesses, writtenBy, addedBy, paintPieces, originHref } = require("../static/origins.js");
 const { mergeTimeline, mergeIoc } = require("../static/duplicates.js");
 const { mergeVersions, mergeLookups } = require("../static/merge.js");
 const { applyPlan } = require("../static/ai-import.js");
@@ -32,20 +32,76 @@ test("a mark opens the place it names", () => {
   for (const origin of [{ from: "logs", name: "deleted.csv" }, { from: "ai" }, { from: "note", target: "n1" }]) assert.equal(originHref(origin, "c1"), "");
 });
 
-test("a line keeps its origin while it is edited, moved or joined by others", () => {
-  let lines = ["Typed by hand", "Likely start: 09:00"], list = markLines([], "attack_vector", [lines[1]], trace, lines);
-  const edit = after => { list = followLines(list, "attack_vector", lines, after); lines = after; };
-  edit(["Typed by hand", "Likely start: 09:00 UTC, from a phishing link"]);
-  assert.equal(lineOrigin(list, "attack_vector", lines[1]), trace);
-  edit(["Typed by hand", "Another", "Likely start: 09:00 UTC, from a phishing link"]);
-  edit(["Typed by hand", "Another line", "Likely start: 09:00 UTC, from a phishing link"]);
-  assert.deepEqual(lineGroups(list, "attack_vector", lines), [{ origin: trace, lines: [3] }]);
-  assert.equal(lineOrigin(list, "containment", lines[2]), null);
+const me = { from: "person", at: 9 }, ai = { from: "ai", at: 1 };
+/* Edits the lines of a field one after another, and says what is from where. */
+function editor(lines, list) {
+  const edit = (after) => { list = followEdit(list, "f", lines, after, me); lines = after; return shown(); };
+  const shown = () => lines.map((line) => paintPieces(line, [line], (text) => list.find((item) => item.text === text.trim())).map(({ text, origin }) => [text, origin?.from]));
+  edit.list = () => list;
+  return edit;
+}
+const from = (...lines) => editor(lines, markLines([], "f", lines, ai, lines));
+
+test("only what someone adds to a line is theirs", () => {
+  const edit = from("The user opened the link", "Second");
+  assert.deepEqual(edit(["The user opened the link.", "Second"]), [[["The user opened the link", "ai"], [".", "person"]], [["Second", "ai"]]]);
+  assert.deepEqual(edit(["The user soon opened the link.", "Second"])[0], [["The user ", "ai"], ["soon ", "person"], ["opened the link", "ai"], [".", "person"]]);
+  assert.deepEqual(lineSources(edit.list(), "f", ["The user soon opened the link.", "Second"]), [ai, me]);
+  edit(["The user opened the link.", "Second"]);
+  assert.deepEqual(edit(["The user opened the link", "Second"])[0], [["The user opened the link", "ai"]]);
+  assert.equal(edit.list().length, 2);
 });
 
-test("a line that was replaced is no longer marked", () => {
-  const list = markLines([], "analysis", ["Likely start: 09:00"], trace, ["Likely start: 09:00"]);
-  for (const text of ["", "N", "Nobody else was affected"]) assert.equal(lineOrigin(followLines(list, "analysis", ["Likely start: 09:00"], [text]), "analysis", text), null);
+test("a changed word is theirs, and the rest of the line is not", () => {
+  assert.deepEqual(from("The user opened the link")(["The user closed the link"])[0], [["The user ", "ai"], ["clos", "person"], ["ed the link", "ai"]]);
+});
+
+test("a changed letter is theirs alone, also in a short line", () => {
+  assert.deepEqual(from("Someone opened it in edge today")(["Someone opened it in Edge today"])[0], [["Someone opened it in ", "ai"], ["E", "person"], ["dge today", "ai"]]);
+  assert.deepEqual(from("bob")(["Bob"])[0], [["B", "person"], ["ob", "ai"]]);
+  const edit = from("bob and amy");
+  edit(["Bob and amy"]);
+  assert.deepEqual(edit(["Bob and Amy"])[0], [["B", "person"], ["ob and ", "ai"], ["A", "person"], ["my", "ai"]]);
+});
+
+test("lines keep their origin when they are split, joined, moved or pushed down", () => {
+  assert.deepEqual(from("One two")(["One", " two"]), [[["One", "ai"]], [[" two", "ai"]]]);
+  assert.deepEqual(from("One", "two")(["Onetwo"]), [[["Onetwo", "ai"]]]);
+  assert.deepEqual(from("One", "Two")(["New", "One", "Two"]), [[["New", "person"]], [["One", "ai"]], [["Two", "ai"]]]);
+  const edit = from("One", "Two");
+  edit(["Two"]);
+  assert.deepEqual(edit(["Two", "One"]), [[["Two", "ai"]], [["One", "ai"]]]);
+});
+
+test("undoing a change brings back the earlier marks", () => {
+  const earlier = new Map();
+  let lines = ["Opened it in edge", "Second", "Older"], list = markLines([], "f", ["Opened it in edge", "Second"], ai, lines);
+  const first = list, edit = (after) => {
+    rememberLines(earlier, list, "f", lines);
+    list = bringBack(earlier, followEdit(list, "f", lines, after, me), list);
+    lines = after;
+  };
+  const start = lines;
+  for (const changed of [["Opened it in Edge", "Second", "Older"], ["Opened it in edgeSecond", "Older"], ["Opened it in edge", "Second", "Older."]]) {
+    edit(changed);
+    const marks = list;
+    edit(start);
+    assert.deepEqual(new Set(list), new Set(first));
+    edit(changed);
+    for (const line of changed) assert.deepEqual(list.find(({ text }) => text === line), marks.find(({ text }) => text === line));
+    edit(start);
+  }
+});
+
+test("a line that was replaced is the analyst's own", () => {
+  for (const text of ["N", "L", "Nobody else was affected", "Lateral movement was not found"]) {
+    const edit = from("Likely start: 09:00");
+    assert.deepEqual(edit([text]), [[[text, "person"]]]);
+  }
+});
+
+test("adding to a line of an unknown source leaves the rest unknown", () => {
+  assert.deepEqual(editor(["Older"], [])(["Older."]), [[["Older", "unknown"], [".", "person"]]]);
 });
 
 test("lines that are gone are forgotten when others are marked", () => {
@@ -53,11 +109,10 @@ test("lines that are gone are forgotten when others are marked", () => {
   assert.deepEqual(list, [{ field: "analysis", text: "New", origin: finding }]);
 });
 
-test("lines from one place share a mark", () => {
-  const ai = { from: "ai", at: 1 }, lines = ["a", "b", "own", "c"];
-  const list = markLines(markLines([], "findings", ["a", "b"], ai, lines), "findings", ["c"], { from: "ai", at: 2 }, lines);
-  assert.deepEqual(lineGroups(list, "findings", lines).map(({ lines }) => lineNumbers(lines)), ["Lines 1-2, 4"]);
-  assert.equal(lineNumbers([2]), "Line 2");
+test("each place has one mark, and a text of several lines is marked line by line", () => {
+  const lines = ["a", "b", "own", "c"], list = markLines(markLines([], "findings", ["a\nb"], ai, ["a\nb", "own"]), "findings", ["c"], { from: "ai", at: 2 }, lines);
+  assert.deepEqual(lineSources(list, "findings", lines), [ai]);
+  assert.equal(lineOrigin(list, "findings", "b"), ai);
 });
 
 test("AI import marks what it adds", () => {
@@ -89,16 +144,6 @@ test("lines without an origin get the one their text gives away", () => {
   assert.equal(all.length, 2);
 });
 
-test("what someone types is marked as theirs, and the rest keeps its origin", () => {
-  const me = { from: "person", name: "alex on PC-1" }, list = [{ field: "analysis", text: "Known", origin: { from: "finding" } }];
-  const all = markTyped(list, "analysis", ["Known", "Old"], ["Known", "Old", "New", ""], me);
-  assert.equal(lineOrigin(all, "analysis", "Known").from, "finding");
-  assert.equal(lineOrigin(all, "analysis", "Old"), null);
-  assert.equal(lineOrigin(all, "analysis", "New"), me);
-  assert.equal(all.length, 2);
-  assert.equal(markTyped(all, "analysis", ["Known", "Old", "New"], ["Known", "Old"], me).length, 1);
-});
-
 test("the audit trail says which older lines and entries someone typed", () => {
   const entries = [
     { area: "writeup", field: "analysis", before: "One", after: "One\nTwo", by: "sam", computer: "PC-2", at: 3 },
@@ -114,14 +159,32 @@ test("the audit trail says which older lines and entries someone typed", () => {
 
 test("names from a test build don't split what investigators typed", () => {
   const typed = (text, name) => ({ field: "analysis", text, origin: { from: "person", name } });
-  assert.equal(lineGroups([typed("One", "sam on PC-2"), typed("Two")], "analysis", ["One", "Two"]).length, 1);
+  assert.equal(lineSources([typed("One", "sam on PC-2"), typed("Two")], "analysis", ["One", "Two"]).length, 1);
 });
 
-test("the text behind a box is split into its lines, or into the items of one line", () => {
-  const originOf = (line) => (line.trim() === "b" ? { from: "ai" } : null);
-  assert.deepEqual(paintRows("a\n\nb", ["a", "", "b"], originOf).map(([{ text, from }]) => [text, from]), [["a", ""], ["", ""], ["b", "ai"]]);
-  const [row] = paintRows("a, b; c", ["a", " b", " c"], originOf);
-  assert.equal(row.map(({ text }) => text).join(""), "a, b; c");
-  assert.deepEqual(row.filter(({ from }) => from), [{ text: " b", from: "ai" }]);
-  assert.equal(lineNumbers([1, 2], "Item"), "Items 1-2");
+test("the pieces behind a box are its whole text", () => {
+  const item = { text: "b.", origin: ai, parts: [{ start: 1, end: 2, origin: me }] }, itemFor = (line) => (line.trim() === "b." ? item : null);
+  for (const [text, lines] of [["a\n\n b. ", ["a", "", " b. "]], ["a, b.; c", ["a", " b.", " c"]]]) {
+    const pieces = paintPieces(text, lines, itemFor);
+    assert.equal(pieces.map(({ text }) => text).join(""), text);
+    assert.deepEqual(pieces.filter(({ origin }) => origin).slice(0, 2).map(({ text, origin, part }) => [text, origin.from, part]), [[" b", "ai", false], [".", "person", true]]);
+  }
+});
+
+test("a line that gets its old text back gets its old mark back", () => {
+  const ai = { from: "ai", at: 1 }, me = { from: "person", at: 2 }, memory = new Map();
+  let list = [{ field: "f", text: "Over the edge", origin: ai }], lines = ["Over the edge", "Nobody knows"];
+  const edit = (after) => {
+    rememberLines(memory, list, "f", lines);
+    list = bringBack(memory, followEdit(list, "f", lines, after, me), list);
+    lines = after;
+  };
+  edit(["Over the Edge", "Nobody knows"]);
+  assert.deepEqual(list[0].parts, [{ start: 9, end: 10, origin: me }]);
+  edit(["Over the edge", "Nobody knows"]);
+  assert.deepEqual(list, [{ field: "f", text: "Over the edge", origin: ai }]);
+  edit(["Over the edge", "Nobody knows."]);
+  assert.equal(list.length, 2);
+  edit(["Over the edge", "Nobody knows"]);
+  assert.deepEqual(list, [{ field: "f", text: "Over the edge", origin: ai }]);
 });

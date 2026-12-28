@@ -177,7 +177,7 @@ aside h2{padding-top:4px}
 .tbl{padding:0 16px 18px}
 .tbl th{background:var(--pan2);z-index:8}
 .tbl td{padding:9px 10px}
-tr.e:hover td{background:var(--surface-hover)}tr.e.marked td{background:color-mix(in srgb,#f59e0b 32%,var(--pan))}tr.e.marked td:first-child{box-shadow:inset 4px 0 #f59e0b}
+tr.e:hover td{background:var(--surface-hover)}tr.e.marked td{--mark:#f59e0b;box-shadow:inset 0 2px var(--mark),inset 0 -2px var(--mark)}tr.e.marked td:first-child{box-shadow:inset 0 2px var(--mark),inset 0 -2px var(--mark),inset 2px 0 var(--mark)}tr.e.marked td:last-child{box-shadow:inset 0 2px var(--mark),inset 0 -2px var(--mark),inset -2px 0 var(--mark)}.unmark{margin:-4px 0 -4px 6px;padding:0 6px;font-size:15px;line-height:20px;vertical-align:middle;color:#f59e0b}tr.e.marked td:only-child{box-shadow:inset 0 0 0 2px var(--mark)}
 #detail{padding:20px;background:var(--pan);box-shadow:var(--shadow-md)}
 .task{gap:10px;padding:9px 6px;border-color:var(--line-soft)}
 .task:hover{background:color-mix(in srgb,var(--pan2) 50%,transparent)}
@@ -236,9 +236,8 @@ dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 .origin-mark{display:inline-flex;align-items:center;gap:6px;max-width:min(420px,100%);padding:2px 9px;border:1px solid color-mix(in srgb,var(--from) 55%,var(--pan));border-radius:999px;background:color-mix(in srgb,var(--from) 15%,var(--pan));color:color-mix(in srgb,var(--from) 15%,var(--tx));font-size:13px;font-weight:400;line-height:1.5;text-align:left;white-space:nowrap;--from:#7c8799}
 [data-from="person"]{--from:#e0ae00}[data-from="playbook"]{--from:#8b5cf6}[data-from="ai"]{--from:#e0479e}[data-from="details"]{--from:#0d9488}[data-from="finding"]{--from:#e5484d}[data-from="trace"]{--from:#f07318}[data-from="logs"]{--from:#2b7de9}[data-from="graph"]{--from:#06a3c9}[data-from="note"]{--from:#3a9d4b}
 .line-box{position:relative;display:block}.line-box>textarea{position:relative;display:block;margin:0;background:transparent}
-.line-paint{position:absolute;inset:0;overflow:hidden;padding:9px 11px;border:1px solid transparent;border-radius:var(--radius-sm);background:color-mix(in srgb,var(--pan2) 76%,var(--bg));color:transparent;line-height:1.45;white-space:pre-wrap;overflow-wrap:break-word;pointer-events:none;user-select:none}.report-field .line-paint{font-size:13px}
-.line-paint [data-from]:not([data-from=""],[data-from="unknown"]){background:color-mix(in srgb,var(--from,#7c8799) 17%,transparent)}
-.line-box.numbered>textarea{padding-left:46px}.numbered>.line-paint{padding-inline:0;counter-reset:line}.line-row{position:relative;display:block;box-shadow:inset 4px 0 var(--from,transparent);padding:0 11px 0 46px;counter-increment:line}.line-row::before{content:counter(line);position:absolute;left:0;width:36px;box-sizing:border-box;padding-right:8px;color:var(--mut);text-align:right;font-variant-numeric:tabular-nums}
+.line-paint{position:absolute;inset:0;overflow:hidden;padding:9px 11px;border:1px solid transparent;border-radius:var(--radius-sm);background:color-mix(in srgb,var(--pan2) 76%,var(--bg));color:transparent;line-height:1.45;letter-spacing:normal;white-space:pre-wrap;overflow-wrap:break-word;pointer-events:none;user-select:none}.report-field .line-paint{font-size:13px}
+.line-paint [data-from]{border-radius:3px}.line-paint [data-from]:not([data-from="unknown"]){background:color-mix(in srgb,var(--from,#7c8799) 20%,transparent)}.line-paint [data-part][data-from]{background:color-mix(in srgb,var(--from,#7c8799) 55%,transparent)}
 .origin-mark b{color:color-mix(in srgb,var(--from) 45%,var(--tx))}a.origin-mark b,button.origin-mark b{text-decoration:underline;text-underline-offset:3px}a.origin-mark:hover,button.origin-mark:hover{border-color:var(--from)}.origin-name{overflow:hidden;text-overflow:ellipsis}
 .timeline-item.picked .timeline-card-body{border-color:#e39319;box-shadow:0 0 0 2px #e39319;background:color-mix(in srgb,#e39319 9%,var(--pan))}.origin-found{animation:origin-found 2.5s ease-out}@keyframes origin-found{0%,40%{outline:2px solid var(--acc);outline-offset:4px}100%{outline:2px solid transparent;outline-offset:4px}}
 #p-findings{max-width:none}.findings-page{max-width:1080px;margin:0 auto}
@@ -1036,7 +1035,7 @@ function updateHeaderNavigation(hash){
  $("nav-ioc").setAttribute("aria-current",current=="#/ioc-registry"?"page":"false");
 }
 let shownHash=location.hash||"#/";
-async function route(){const hash=location.hash||"#/";$("guide-dialog").close();$("case-notes-dialog").close();$("ai-import").close();$("rule-dialog").close();$("case-audit-dialog").close();updateHeaderNavigation(hash);rememberRepoLogState();
+async function route(){const hash=location.hash||"#/";$("guide-dialog").close();$("case-notes-dialog").close();$("ai-import").close();$("rule-dialog").close();$("case-audit-dialog").close();updateHeaderNavigation(hash);rememberRepoLogState();if(S)S.marked=null;
  try{await flush()}catch(error){
   // Without a way out, a case that can't be saved, such as a deleted one, would trap the analyst here.
   if(!confirm(`Your latest changes to "${C.title||"this case"}" could not be saved: ${error.message}\n\nLeave without them? Choose Cancel to stay here and copy anything you need.`)){
@@ -1064,7 +1063,7 @@ async function route(){const hash=location.hash||"#/";$("guide-dialog").close();
  showCase();syncLogPanelResizeHandles();if(m[2]=="notes")openCaseNotes();if(m[2]=="audit")openAudit(); /* both were tabs once */if(timelinePicked)showPickedEntry()}
 function showPickedEntry(){const card=document.querySelector("#timeline-list .picked");if(card)showPlace(card);else toast("This event is no longer on the timeline.")}
 function defaultLogTimeWindow(){return{from:null,to:null,timeRange:"all"}}
-function newS(){return{types:new Set(),sources:new Set(),actors:new Set(),ip:new Set(),event:new Set(),fieldFilters:{},hiddenValues:[],pinnedOnly:false,marked:null,earlierView:"",fieldSearch:{},includePatterns:"",excludePatterns:"",filterMode:"assisted",filterLogic:"all",filterRules:[],findActor:"",findIp:"",findEvent:"",...defaultLogTimeWindow(),desc:false,limit:200,offset:0,expandedFacets:new Set()}}
+function newS(){return{types:new Set(),sources:new Set(),actors:new Set(),ip:new Set(),event:new Set(),fieldFilters:{},hiddenValues:[],pinnedOnly:false,marked:null,linkedKind:"",earlierView:"",fieldSearch:{},includePatterns:"",excludePatterns:"",filterMode:"assisted",filterLogic:"all",filterRules:[],findActor:"",findIp:"",findEvent:"",...defaultLogTimeWindow(),desc:false,limit:200,offset:0,expandedFacets:new Set()}}
 window.onhashchange=()=>route().catch(error=>toast("Could not open this page: "+error.message));
 let caseFilter="open",dashboardView="cards",caseRows=[];
 function caseModeLabel(mode){return mode=="investigation"?"Investigation":"Incident"}
@@ -2391,11 +2390,11 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  const sharedCases=api(`/cases/${CID}/related`).then(r=>r.json()).then(found=>caseLinks(C?.links||[],found).related).catch(()=>[]);
  const g=await fetch(base()+"/graph?group="+gGroup+"&repo="+encodeURIComponent(activeLogRepoId)+(gAll?"&all=true":"")).then(r=>r.json());
  const early=gView=="focus"&&gFocusId.startsWith("case:")?await sharedCases:[];
+ const linkedCases=caseLinks(C?.links||[]).linked,names=new Map(linkedCases.length?(await api("/cases").then(r=>r.json()).catch(()=>[])).map(({id,title})=>[id,title]):[]);
  if(TAB!="graph"||currentRender!=graphRender)return;
  let N=g.nodes.map(n=>({...n,x:0,y:0,vx:0,vy:0,fx:null,fy:null}));const byId=Object.fromEntries(N.map(n=>[n.id,n]));let E=g.edges.map(e=>({...e}));
- const cases=new Map();early.forEach(r=>cases.set(r.id,{title:r.title,shared:r.shared}));caseLinks(C.links).linked.forEach(l=>{if(!cases.has(l.id))cases.set(l.id,{title:l.id,shared:[]})});
- api("/cases").then(r=>r.json()).then(all=>{cases.forEach((v,id)=>{const c=all.find(x=>x.id==id),nd=byId["case:"+id];if(c&&nd)nd.value=c.title})});
- cases.forEach((v,id)=>{const nd={id:"case:"+id,kind:"case",value:v.title,ioc:true,n:0,x:0,y:0,vx:0,vy:0,fx:null,fy:null,caseId:id};N.push(nd);byId[nd.id]=nd;
+ const cases=new Map();early.forEach(r=>cases.set(r.id,{title:r.title,shared:r.shared}));linkedCases.forEach(l=>{if(!cases.has(l.id))cases.set(l.id,{title:names.get(l.id)||l.id,shared:[]})});
+  cases.forEach((v,id)=>{const nd={id:"case:"+id,kind:"case",value:v.title,ioc:true,n:0,x:0,y:0,vx:0,vy:0,fx:null,fy:null,caseId:id};N.push(nd);byId[nd.id]=nd;
   v.shared.forEach(sv=>{const t=N.find(n=>n.value==sv&&n.kind!="case");if(t)E.push({a:t.id,b:nd.id,w:1})})});
  C.edges.forEach(e=>{if(byId[e.a]&&byId[e.b])E.push({a:e.a,b:e.b,w:1,label:e.label,manual:true})});
  const focusNodes=N.filter(n=>n.kind!="net");if(!focusNodes.some(n=>n.id==gFocusId))gFocusId=(focusNodes.find(n=>n.ioc)||focusNodes[0])?.id||"";
@@ -3123,7 +3122,7 @@ function restoreRepoLogState(caseId,repoId){
   if(saved.filterMode=="manual"||saved.filterMode=="assisted")S.filterMode=saved.filterMode;
   if(saved.filterLogic=="all"||saved.filterLogic=="any")S.filterLogic=saved.filterLogic;
   for(const key of ["from","to"])if(saved[key]==null||Number.isFinite(saved[key]))S[key]=saved[key];
-  if(Number.isInteger(saved.marked?.id)&&typeof saved.marked.name=="string")S.marked=saved.marked;
+  if(typeof saved.linkedKind=="string")S.linkedKind=saved.linkedKind;
   if(typeof saved.pinnedOnly=="boolean")S.pinnedOnly=saved.pinnedOnly;
   if(typeof saved.earlierView=="string")S.earlierView=saved.earlierView;
   if(typeof saved.timeRange=="string")S.timeRange=saved.timeRange;
@@ -3314,16 +3313,16 @@ async function openLinkedEvent(eventId){
  const response=await fetch(base()+"/query?"+new URLSearchParams({repo:activeLogRepoId,event_id:eventId,limit:1}));if(!response.ok)throw Error(await response.text());
  const answer=await response.json(),event=answer.events[0];if(!event)return false;
  // The filter of the last link is not worth keeping.
- const own=activeLogFilterCount()-Number(Boolean(S.marked&&S.event.has(S.marked.name)));
- const earlier=own||$("q").value.trim()?JSON.stringify({...repoLogState(),marked:null,earlierView:""}):S.earlierView,name=event.event.trim();
- resetLogFilters();S.earlierView=earlier;S.marked={id:event.id,name};if(name)S.event.add(name);
+ const own=activeLogFilterCount()-Number(S.event.has(S.linkedKind));
+ const earlier=own||$("q").value.trim()?JSON.stringify({...repoLogState(),linkedKind:"",earlierView:""}):S.earlierView,name=event.event.trim();
+ resetLogFilters();S.earlierView=earlier;S.marked=event.id;S.linkedKind=name;if(name)S.event.add(name);
  if(event.ts!=null)Object.assign(S,{...rangeNear(event.ts,answer.nearest_like_ms),timeRange:"custom"});
  syncLogTimeRange();resetLogPage();return true
 }
 function bringBackEarlierView(){
- const columns=logColumns;
+ const columns=logColumns,marked=S.marked;
  try{localStorage.setItem(repoStateKey(),S.earlierView)}catch(error){toast("Could not bring back the earlier filters: "+error.message);return}
- restoreRepoLogState(CID,activeLogRepoId);logColumns=columns;closeDetail();load()
+ restoreRepoLogState(CID,activeLogRepoId);logColumns=columns;S.marked=marked;resetLogPage();load()
 }
 async function load(){if(TAB!="logs")return;
  if(pendingTimelineEventId){
@@ -3333,7 +3332,7 @@ async function load(){if(TAB!="logs")return;
   shownHash=`#/case/${CID}/logs?repo=${encodeURIComponent(repo)}`;history.replaceState(null,"",shownHash);
   if(!found)toast("This event is no longer in this log set.")
  }
- const version=++logLoadVersion,params=qs({limit:S.limit}),toMarked=followMarked&&S.marked;if(toMarked)params.set("around",S.marked.id);if(S.expandedFacets.size)params.set("all_facets","true");
+ const version=++logLoadVersion,params=qs({limit:S.limit}),toMarked=followMarked&&S.marked!=null;if(toMarked)params.set("around",S.marked);if(S.expandedFacets.size)params.set("all_facets","true");
  const customFacets=activeCustomFacetKeys();if(customFacets.length){params.set("facet_fields",JSON.stringify(customFacets));const searches=Object.fromEntries(customFacets.filter(key=>S.fieldSearch[key]).map(key=>[key,S.fieldSearch[key]]));if(Object.keys(searches).length)params.set("facet_searches",JSON.stringify(searches))}
  let signature=params.toString();if(D&&logLoadSignature===signature){renderLogs();return}
  if(logQueryController)logQueryController.abort();const controller=new AbortController();logQueryController=controller;
@@ -3351,6 +3350,11 @@ async function load(){if(TAB!="logs")return;
  }catch(error){if(error.name!="AbortError")throw error}}
 // Whether the next load goes to the page of the marked event, if the filters still show it.
 let followMarked=false;
+/* The border around the event that a link opened. It stays until its × is chosen, or another page or tab is opened. */
+function clearMarked(){
+ S.marked=null;const row=$("tbl").querySelector("tr.marked");
+ if(row){row.classList.remove("marked");row.removeAttribute("aria-current");row.querySelector("[data-unmark]")?.remove();row.focus({preventScroll:true})}
+}
 function resetLogPage(){S.offset=0;followMarked=true;closeDetail()}
 function renderLogPagination(){
  const pages=Math.max(1,Math.ceil(D.total/S.limit)),page=Math.min(pages,Math.floor(S.offset/S.limit)+1);
@@ -3492,7 +3496,7 @@ function activeLogFilterCount(){
 function hasActiveLogFilters(){return activeLogFilterCount()>0||Boolean($("q").value.trim())||S.from!=null||S.to!=null}
 function resetLogFilters(){
  S.types.clear();S.sources.clear();S.actors.clear();S.ip.clear();S.event.clear();
- S.fieldFilters={};S.hiddenValues=[];S.pinnedOnly=false;S.marked=null;S.earlierView="";S.fieldSearch={};S.findActor=S.findIp=S.findEvent="";
+ S.fieldFilters={};S.hiddenValues=[];S.pinnedOnly=false;S.linkedKind=S.earlierView="";S.fieldSearch={};S.findActor=S.findIp=S.findEvent="";
  S.includePatterns=S.excludePatterns="";S.filterRules=[];S.filterLogic="all";
  Object.assign(S,defaultLogTimeWindow());$("q").value="";$("time-range").value=S.timeRange;$("custom-time-range").hidden=true;$("from").value="";$("to").value="";
  $("include-patterns").value="";$("exclude-patterns").value=""
@@ -3658,7 +3662,7 @@ function deleteLogColumnLayout(){
  logColumnLayouts.splice(index,1);persistLogColumnLayouts();renderLogColumnChoices();toast(`Deleted "${layout.name}" column layout.`)
 }
 /* Wider only when a row on the page has a mark after its time. */
-function logTimeWidth(){const pinned=new Set(C.timeline.map(item=>item.ev));return D?.events.some(event=>pinned.has(event.id)||unknownZoneMark(event))?285:190}
+function logTimeWidth(){if(S.marked!=null&&D?.events.some(event=>event.id===S.marked))return 315;const pinned=new Set(C.timeline.map(item=>item.ev));return D?.events.some(event=>pinned.has(event.id)||unknownZoneMark(event))?285:190}
 function logColumnWidth(key){if(key=="time")return logTimeWidth();if(key=="type")return 130;if(key=="actor")return 220;if(key=="event")return 300;if(key=="ip")return 170;if(key=="detail")return 320;if(key=="source"||key=="file")return 240;return 240}
 function renderLogTable(){
  if(!D.all){$("tbl").innerHTML=`<div class="empty">No logs in this case yet. Drop log files into the panel on the left.<br>Not sure what to pull? <button type="button" onclick="openLogGuide()">Open the log guide</button></div>`;return}
@@ -3667,14 +3671,14 @@ function renderLogTable(){
  const colgroup=`<colgroup>${widths.map(width=>`<col style="width:${width}px">`).join("")}</colgroup>`;
  const headers=logColumns.map(key=>`<th draggable="true" data-column-key="${esc(key)}" title="Drag to reorder">${esc(logColumnLabel(key))}</th>`).join("");
  const cell=(event,key)=>{
-  if(key=="time")return `<td class="mono">${fmt(event.ts)}${unknownZoneMark(event)}${C.timeline.some(item=>item.ev===event.id)?' <span class="badge" title="On timeline">pinned</span>':""}</td>`;
+  if(key=="time")return `<td class="mono">${fmt(event.ts)}${unknownZoneMark(event)}${C.timeline.some(item=>item.ev===event.id)?' <span class="badge" title="On timeline">pinned</span>':""}${S.marked===event.id?'<button type="button" class="unmark" data-unmark aria-label="Remove the orange border" title="Remove the orange border">×</button>':""}</td>`;
   if(key=="type")return `<td><span class="tag" style="background:${col(event.log_type)}">${esc(event.log_type)}</span></td>`;
   const values={actor:event.actor,event:event.event,ip:event.ip,detail:event.summary,source:event.source,file:event.file};
   const value=key.startsWith("field:")?(event.fields&&event.fields[key.slice(6)]):values[key];
   return `<td${key=="ip"?" class=\"mono\"":""}>${esc(value)}</td>`;
  };
  $("tbl").innerHTML=`<table style="min-width:${columnsWidth}px;table-layout:fixed">${colgroup}<thead><tr>${headers}</tr></thead><tbody>`+
-  D.events.map(event=>`<tr class="e${S.marked?.id===event.id?" marked":""}" tabindex="0" data-id="${event.id}"${S.marked?.id===event.id?' aria-current="true" title="The event you opened"':""}>${logColumns.map(key=>cell(event,key)).join("")}</tr>`).join("")+
+  D.events.map(event=>`<tr class="e${S.marked===event.id?" marked":""}" tabindex="0" data-id="${event.id}"${S.marked===event.id?' aria-current="true"':""}>${logColumns.map(key=>cell(event,key)).join("")}</tr>`).join("")+
   `</tbody></table>`;
 }
 function renderLogs(){facet("types",D.types,"types",1,50);facet("sources",D.sources,"sources",1,50);
@@ -3839,6 +3843,7 @@ document.addEventListener("click",e=>{const t=e.target;if(TAB!="logs")return;
   else if(["actor","ip","event"].includes(key))facetSelectionSet(key).delete(c.dataset.value)
   else S[key]="";
   resetLogPage();load();return}
+ if(t.closest("[data-unmark]")){clearMarked();return}
  const r=t.closest("tr.e");if(r){show(r.dataset.id);return}});
 document.addEventListener("keydown",e=>{if(e.key=="Enter"&&e.target.matches("tr.e"))show(e.target.dataset.id);if(e.key=="Escape"){closeDetail();closeLogExclusionDrawer();closeLogSidebar()}if($("detail").classList.contains("open")&&!e.target.matches("input,textarea,select")&&(e.key=="ArrowLeft"||e.key=="ArrowRight")){e.preventDefault();navigateEvent(e.key=="ArrowRight"?1:-1)}});
 let tm;function runLogSearch(){clearTimeout(tm);resetLogPage();load()}

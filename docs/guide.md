@@ -68,7 +68,7 @@ Click a mark to open that finding, trace, log event, graph or note. Use your bro
 
 What someone typed is marked **Investigator**. Hold the pointer over a mark to see when it was added. Each kind of source has its own color. **New case** means it was filled in when the case was created. **Source not recorded** means it was added before LogLens kept track.
 
-Older cases show a mark where it can be worked out, such as for events pinned from logs. Under a text box, the mark names the line. In a box with several lines, the lines are numbered, and each has the color of its mark. A mark stays with the line while you edit it, and goes away when you replace most of the text.
+Older cases show a mark where it can be worked out, such as for events pinned from logs. In a text box, the text has the color of its mark. When you change a line that came from elsewhere, only what you added is marked **Investigator**. When you replace most of a line, all of it is yours.
 
 ## Possible duplicates
 
@@ -124,7 +124,7 @@ The guide sends nothing. The steps come from each vendor's public documentation,
 - **The panel on the left** lists users, IP addresses and event names with counts. You can add any other field from your logs. Values you pick within one field are combined with OR, and different fields with AND.
 - **The chart** zooms in when you click a bar or drag across it.
 - **−** and **+**, next to the time range, zoom out and in one step at a time and keep your other filters. The steps suit the time you are looking at, from seconds to years. Point at a button to see its next step.
-- **A link to an event**, such as **Logs** on the timeline, goes to that event and highlights it in orange, among the other events of the same kind around that time. The kind and the time are ordinary filters. Use **−** to bring in more of them, or remove the kind to see everything that happened then. If you had other filters, **Bring back earlier filters** returns to them.
+- **A link to an event**, such as **Logs** on the timeline, goes to that event and puts an orange border around it, among the other events of the same kind around that time. The kind and the time are ordinary filters. Use **−** to bring in more of them, or remove the kind to see everything that happened then. If you had other filters, **Bring back earlier filters** returns to them. Choose the **×** in that row to remove the border. It also goes away when you open another tab.
 - **Only this** and **Hide**, in the event details, filter by that value.
 - **Pinned only** lists the events that are on the timeline.
 - **Export CSV** saves the events that match your filters.
