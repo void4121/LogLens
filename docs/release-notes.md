@@ -24,7 +24,7 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 New in 0.9.1:
 
 - **Where it came from:** when you change text that came from elsewhere, only what you changed is marked **Investigator**, down to a single letter. When you replace most of a line, all of it is yours. The line numbers are gone.
-- **Logs:** an event you open from a link has an orange border instead of an orange background. It goes away when you click somewhere else.
+- **Logs:** an event you open from a link has an orange border instead of an orange background. Click the **×** in that row to remove it.
 - **Graph:** a linked case always shows its name instead of its ID.
 
 New in 0.9.0:
