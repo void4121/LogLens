@@ -196,6 +196,23 @@ function indicatorText({kind,value},results){
  lines.push(`Sources: ${[...new Set(results.map(result=>result.provider))].join(", ")}`);
  return lines.join("\n")
 }
-const exported={guessKind,moveItem,playbookDraft,playbookFromDraft,draftResponse,wallClock,wallText,momentOf,rangeNear,zoomIn,zoomOut,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,mapLines,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
+
+/* ---------- linked cases ---------- */
+/* Which other cases show in this one. `found` is what the server says about them: `related` share an indicator,
+   `linked_by` have a link to this case, and `unlinked_by` were unlinked from it. What this case says wins over what
+   the other one says. */
+function caseLinks(links,found={}){
+ const linked=links.filter(link=>!link.unlinked),unlinked=links.filter(link=>link.unlinked),ids=list=>new Set((list||[]).map(({id})=>id));
+ const here=ids(linked),apart=ids(unlinked),elsewhere=(found.unlinked_by||[]).filter(({id})=>!here.has(id)&&!apart.has(id));
+ elsewhere.forEach(({id})=>apart.add(id));
+ const shown=list=>(list||[]).filter(({id})=>!apart.has(id));
+ return{linked,unlinked,elsewhere,related:shown(found.related),linkedBy:shown(found.linked_by)}
+}
+/* Links or unlinks a case. The note stays, for when it is linked again. */
+function setCaseLink(links,id,unlinked,note=""){
+ const link=links.find(link=>link.id==id);
+ if(link)link.unlinked=unlinked;else links.push({id,note,unlinked})
+}
+const exported={caseLinks,setCaseLink,guessKind,moveItem,playbookDraft,playbookFromDraft,draftResponse,wallClock,wallText,momentOf,rangeNear,zoomIn,zoomOut,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,mapLines,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);

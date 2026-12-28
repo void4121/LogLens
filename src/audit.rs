@@ -156,7 +156,7 @@ const LISTS: [List; 9] = [
         area: "links",
         names: &["id"],
         texts: &["note"],
-        choices: &[],
+        choices: &["unlinked"],
     },
     List {
         path: "/log_guide/requests",
@@ -267,7 +267,7 @@ fn compare_list(changes: &mut Vec<Change>, list: &List, old: &Value, new: &Value
     // What an item said, for when it is gone.
     let content = |item: &Value| {
         let keys = list.texts.iter().chain(list.choices);
-        let keys = keys.filter(|key| **key != "ts" && **key != "skip");
+        let keys = keys.filter(|key| !["ts", "skip", "unlinked"].contains(*key));
         let lines: Vec<String> = keys.map(|key| text(item.get(*key))).collect();
         lines
             .into_iter()
@@ -287,6 +287,10 @@ fn compare_list(changes: &mut Vec<Change>, list: &List, old: &Value, new: &Value
     for (place, item) in new.iter().enumerate() {
         let Some(before) = old_ids.get(&item_id(item, list.path)).map(|at| &old[*at]) else {
             let mut change = named("added", item).field("", "", &content(item));
+            // A case that was linked by itself has no entry until it is unlinked.
+            if !text(item.get("unlinked")).is_empty() {
+                change = change.field("unlinked", "", "true");
+            }
             if !files {
                 change = change.edit(Edit::added(list.path, place, item));
             }
@@ -896,6 +900,25 @@ mod tests {
                 "changed report ||reopened|>",
             ]
         );
+    }
+
+    #[test]
+    fn unlinking_a_case_is_told_apart_from_linking_it() {
+        let linked = json!({"links": [{"id": "c1", "note": "Same sender"}]});
+        let unlinked = json!({"links": [{"id": "c1", "note": "Same sender", "unlinked": true}]});
+        assert_eq!(
+            told(linked.clone(), unlinked.clone()),
+            ["changed links c1|c1|unlinked|>true"]
+        );
+        assert_eq!(
+            told(unlinked.clone(), linked.clone()),
+            ["changed links c1|c1|unlinked|true>"]
+        );
+        assert_eq!(
+            told(json!({}), unlinked),
+            ["added links c1|c1|unlinked|>true"]
+        );
+        assert_eq!(told(json!({}), linked), ["added links c1|c1||>Same sender"]);
     }
 
     #[test]

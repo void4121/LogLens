@@ -30,6 +30,7 @@ New in 0.9.0:
 - **Detection rules:** a page under **Workspace** shows every rule with its exact text. Turn rules on or off, add Sigma rules, or write your own with the guide or your AI assistant.
 - **Audit:** a window you can open from any case tab lists what changed in a case, when, and on which computer. Go to a change, undo it, or redo it. Changes to logs and evidence files can't be undone. It starts with changes made in this version.
 - **Graph:** **How it spread** shows how the attacker probably got in and which accounts were affected. It replaces the timeline lanes and the co-occurrence matrix. The lines in the entity network are easier to see.
+- **Linked cases:** unlink a case that shares an indicator but doesn't belong. It stays out of the **Overview**, **IOCs** and **Graph** tabs until you link it again, and nothing in it is changed.
 - **Timeline:** arrows on the line show which way time runs, also with the newest first.
 - **Logs:** the MITRE ATT&CK section of an event is closed until you open it, and names the techniques that the detection rules match. A link to an event shows it in orange among similar events around that time.
 - **Speed:** the **Timeline** opens without a freeze in large cases, and the Aurora background uses less of the computer.

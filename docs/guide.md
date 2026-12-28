@@ -275,6 +275,8 @@ All original fields are kept. If the log type is wrong, choose it yourself durin
 
 Add indicators on the **IOCs** tab, or from an event's details. A panel beside the list sums up every indicator by type, ready to copy. The note you write on an indicator also appears in the Word report. **Seen in other cases** shows where else they turned up.
 
+LogLens shows another case in this one when both have the same indicator. That is on the **Overview**, **IOCs** and **Graph** tabs. If the two don't belong together, choose **Unlink** there. They then stay out of each other, even if they share more later. Nothing in the other case is changed or removed. To link them again, open **Unlinked cases** on the **Overview** tab.
+
 You can also save any value in an event as an **entity**. It appears in the graph, and you can turn it into an indicator later.
 
 To look indicators up, add your API keys under **Workspace → API keys**. LogLens supports VirusTotal, AbuseIPDB and AlienVault OTX.
