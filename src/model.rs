@@ -91,6 +91,9 @@ pub struct Link {
     pub id: String,
     #[serde(default)]
     pub note: String,
+    /// The analyst took the two cases apart, so they don't show in each other even when they share an indicator.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlinked: bool,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Edge {

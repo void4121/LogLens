@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { moveItem, playbookDraft, playbookFromDraft, draftResponse, wallClock, wallText, momentOf, rangeNear, zoomIn, zoomOut, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, mapLines, providerNames, lookupsToSave, savedLookups, indicatorText } = require("../static/case-tools.js");
+const { caseLinks, setCaseLink, moveItem, playbookDraft, playbookFromDraft, draftResponse, wallClock, wallText, momentOf, rangeNear, zoomIn, zoomOut, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, mapLines, providerNames, lookupsToSave, savedLookups, indicatorText } = require("../static/case-tools.js");
 
 test("a write-up is drafted from case details and findings", () => {
   const draft = draftResponse({ category: "phishing", fields: {
@@ -174,4 +174,20 @@ test("one event opens with the minutes around it, and the time can be narrowed t
   let last = range;
   for (let next = five; next; next = zoomIn({ ...next, ...chart })) { assert.ok(next.from <= time && time <= next.to); last = next }
   assert.equal(last.text, "2 seconds");
+});
+
+test("an unlinked case stays out until it is linked again", () => {
+  const ids = list => list.map(({ id }) => id), links = [{ id: "a", note: "Same sender" }];
+  const found = { related: [{ id: "a", shared: ["x"] }, { id: "b", shared: ["x"] }, { id: "c", shared: ["x"] }], linked_by: [{ id: "b" }], unlinked_by: [{ id: "c" }] };
+  assert.deepEqual(ids(caseLinks(links, found).related), ["a", "b"], "c was unlinked in that case");
+  assert.deepEqual(ids(caseLinks(links, found).elsewhere), ["c"]);
+  setCaseLink(links, "a", true);
+  setCaseLink(links, "b", true);
+  const apart = caseLinks(links, found);
+  assert.deepEqual([ids(apart.linked), ids(apart.unlinked), ids(apart.related), ids(apart.linkedBy)], [[], ["a", "b"], [], []]);
+  setCaseLink(links, "a", false);
+  setCaseLink(links, "c", false);
+  const again = caseLinks(links, found);
+  assert.deepEqual([ids(again.linked), ids(again.related), ids(again.elsewhere)], [["a", "c"], ["a", "c"], []]);
+  assert.equal(links[0].note, "Same sender");
 });

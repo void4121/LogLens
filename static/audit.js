@@ -52,6 +52,7 @@ function headline(entry,labels={}){
  if(area=="events")return"Changed the ATT&CK techniques of a log event";
  if(area=="log_tools")return"Changed the tools in the log guide";
  if(area=="tasks"&&field=="order")return"Reordered the tasks";
+ if(area=="links"&&field=="unlinked"&&!(count>1))return after?"Unlinked a case":"Linked a case again";
  const several=count>1&&!entry.id;
  if(action=="added")return several?`Added ${count} ${many}`:`Added ${one}`;
  if(action=="removed")return several?`Removed ${count} ${many}`:`Removed ${one}`;
@@ -143,7 +144,7 @@ function detailHtml(entry){
   return field?"":`<div class="sub">${esc([events,set&&`log set “${set}”`].filter(Boolean).join(" · "))}</div>`
  }
  if(area=="log_sets"&&!field)return count==null?"":`<div class="sub">${plural(count,"event")}</div>`;
- if(["findings","report"].includes(area)&&!(count>1)||["done","skip","archived"].includes(field)&&!(count>1))return"";
+ if(["findings","report"].includes(area)&&!(count>1)||["done","skip","archived","unlinked"].includes(field)&&!(count>1))return"";
  if(effect({...entry,undo:null})=="added"&&!(count>1))return"";
  if(!before.includes("\n")&&!after.includes("\n")){
   if(before&&after)return`<div class="audit-change"><span class="audit-old"><span class="unseen">Before: </span>${esc(before)}</span><span aria-hidden="true">→</span><span class="audit-new"><span class="unseen">After: </span>${esc(after)}</span></div>`;
@@ -203,7 +204,7 @@ const FINDERS={
  case:()=>get("ctitle"),
  details:({id})=>root.document.querySelector(`#p-overview [data-k="${CSS.escape(id)}"]`),
  writeup:({id})=>root.document.querySelector(`#p-overview [data-response-phase="${CSS.escape(id)}"]`),
- links:({id})=>[...root.document.querySelectorAll("#linked-cases .row")][C.links.findIndex(link=>link.id==id)],
+ links:({id})=>root.document.querySelector(`#linked-cases [data-linked-case="${CSS.escape(id)}"]`),
  tasks:entry=>root.document.querySelector(`#p-tasks [data-task-drop="${C.checklist.findIndex(task=>task.text===taskText(entry))}"]`),
  timeline:({id,field})=>{const card=root.document.querySelector(`#p-timeline [data-timeline-index="${C.timeline.findIndex(entry=>entry.id===id)}"]`);if(card&&field=="ts")card.querySelector("details").open=true;return card},
  iocs:({id})=>root.document.querySelector(`#p-iocs [data-ioc-index="${iocIndex(C,id)}"]`),

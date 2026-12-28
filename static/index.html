@@ -1372,14 +1372,24 @@ function mergeResponseAttributes(current,incoming,replace){
 async function linksUI(){C.links=C.links||[];const box=document.createElement("div");$("p-overview").appendChild(box);
  const [all,rel]=await Promise.all([api("/cases").then(r=>r.json()),api(`/cases/${CID}/related`).then(r=>r.json())]);
  if(!box.isConnected||!C)return; // Overview was drawn again, or left, in the meantime
- const name=id=>(all.find(c=>c.id==id)||{}).title||id;const linked=new Set(C.links.map(l=>l.id));
- box.id="linked-cases";box.innerHTML=`<h3>Linked cases</h3>`+(C.links.length?C.links.map((l,i)=>`<div class="row"><a href="${caseHref(l.id)}">${esc(name(l.id))}</a><input type="text" value="${esc(l.note)}" placeholder="How are they related?" style="margin-left:10px;flex:1" oninput="C.links[${i}].note=this.value;dirty()"><span class="x" onclick="C.links.splice(${i},1);dirty();rOverview()">×</span></div>`).join(""):'<div class="sub">None linked.</div>')+
- `<div class="row" style="margin-top:8px"><select id="lsel" style="max-width:360px"><option value="">Link another case…</option>${all.filter(c=>c.id!=CID&&!linked.has(c.id)).map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select><button id="ladd">Link</button></div>`+
- (rel.related.length?`<h3>Shares indicators with</h3>`+rel.related.map((r,i)=>`<div class="row"><a href="${caseHref(r.id)}">${esc(r.title)}</a><span class="sub">${esc(r.shared.join(", "))}</span>${linked.has(r.id)?"":`<button type="button" data-link-related="${i}">Link</button>`}</div>`).join(""):"")+
- (rel.unchecked?.length?`<div class="sub" role="status" style="margin-top:8px">Could not check these logs for shared indicators: ${esc(rel.unchecked.join(", "))}</div>`:"")+
- (rel.linked_by.length?`<div class="sub" style="margin-top:8px">Linked from: ${rel.linked_by.map(r=>`<a href="${caseHref(r.id)}">${esc(r.title)}</a>`).join(", ")}</div>`:"");
- box.querySelectorAll("[data-link-related]").forEach(button=>button.onclick=()=>{const r=rel.related[+button.dataset.linkRelated];C.links.push({id:r.id,note:"Shared: "+r.shared.join(", ")});dirty();rOverview()});
- $("ladd").onclick=()=>{const v=$("lsel").value;if(v){C.links.push({id:v,note:""});dirty();rOverview()}}}
+ const name=id=>(all.find(c=>c.id==id)||{}).title||id,{linked,unlinked,elsewhere,related,linkedBy}=caseLinks(C.links,rel),known=new Set(linked.map(l=>l.id));
+ const automatic=related.filter(r=>!known.has(r.id)),others=linkedBy.filter(r=>!known.has(r.id)&&!automatic.some(other=>other.id==r.id)),gone=unlinked.filter(l=>all.some(c=>c.id==l.id));
+ const row=(id,title,middle,action,word)=>`<div class="row" data-linked-case="${esc(id)}"><a href="${caseHref(id)}">${esc(title)}</a>${middle}<button type="button" style="margin-left:auto" data-case-${action}="${esc(id)}" aria-label="${word} ${esc(title)}">${word}</button></div>`;
+ box.id="linked-cases";box.innerHTML=`<h3>Linked cases${help("LogLens shows another case here when both have the same indicator. Unlink the ones that don't belong together. They then stay out of this case, also on the Graph and IOCs tabs, until you link them again. Nothing in the other case is changed.","linked cases")}</h3>`+
+ (linked.map(l=>row(l.id,name(l.id),`<input type="text" value="${esc(l.note)}" placeholder="How are they related?" aria-label="How ${esc(name(l.id))} is related" style="margin-left:10px;flex:1" data-link-note="${esc(l.id)}">`,"unlink","Unlink")).join("")+
+ automatic.map(r=>row(r.id,r.title,`<span class="sub" style="overflow-wrap:anywhere">Shares ${esc(r.shared.join(", "))}</span>`,"unlink","Unlink")).join("")+
+ others.map(r=>row(r.id,r.title,'<span class="sub">Linked in that case</span>',"unlink","Unlink")).join("")||'<div class="sub">None linked.</div>')+
+ `<div class="row" style="margin-top:8px"><select id="lsel" aria-label="Case to link" style="max-width:360px"><option value="">Link another case…</option>${all.filter(c=>c.id!=CID&&!known.has(c.id)).map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select><button id="ladd">Link</button></div>`+
+ (gone.length+elsewhere.length?`<details id="unlinked-cases"${unlinkedCasesOpen?" open":""}><summary>Unlinked cases (${gone.length+elsewhere.length})</summary>${gone.map(l=>row(l.id,name(l.id),"","link","Link again")).join("")}${elsewhere.map(r=>row(r.id,r.title,'<span class="sub">Unlinked in that case</span>',"link","Link again")).join("")}</details>`:"")+
+ (rel.unchecked?.length?`<div class="sub" role="status" style="margin-top:8px">Could not check these logs for shared indicators: ${esc(rel.unchecked.join(", "))}</div>`:"");
+ box.querySelectorAll("[data-link-note]").forEach(input=>input.oninput=()=>{const link=C.links.find(l=>l.id==input.dataset.linkNote);if(link){link.note=input.value;dirty()}});
+ box.querySelectorAll("[data-case-unlink]").forEach(button=>button.onclick=()=>{unlinkCase(button.dataset.caseUnlink);rOverview()});
+ box.querySelectorAll("[data-case-link]").forEach(button=>button.onclick=()=>{setCaseLink(C.links,button.dataset.caseLink,false);dirty();rOverview()});
+ if($("unlinked-cases"))$("unlinked-cases").ontoggle=event=>unlinkedCasesOpen=event.target.open;
+ $("ladd").onclick=()=>{const v=$("lsel").value;if(v){setCaseLink(C.links,v,false);dirty();rOverview()}}}
+let unlinkedCasesOpen=false;
+/* Keeps another case out of this one, until it is linked again on Overview. */
+function unlinkCase(id){C.links=C.links||[];setCaseLink(C.links,id,true);dirty();toast("Unlinked. To link it again, open Unlinked cases on the Overview tab.")}
 
 /* ---------- possible duplicates ---------- */
 const DUPLICATE_REASONS={same:"These two are the same.",near:"These two are nearly the same.",event:"Both were added from the same log event.",link:"These are the same link or address.",kinds:"The same value is saved under two types.",account:"These look like the same account."};
@@ -1644,8 +1654,9 @@ async function copyIocSummary(index){
  const status=$("p-iocs").querySelector(`[data-ioc-index="${index}"] [data-copy-ioc-status]`);
  if(status)await copyText(iocSummaryTextFor(C.iocs[index]),status)
 }
-async function rIocs(){rIocs0();const r=await api(`/cases/${CID}/related`).then(r=>r.json());if(TAB!="iocs"||!r.related.length)return;
- $("p-iocs").insertAdjacentHTML("afterbegin",`<div style="border:1px solid var(--acc);border-radius:6px;padding:8px 12px;margin-bottom:14px"><b>Seen in other cases</b>`+r.related.map(x=>`<div class="row"><a href="${caseHref(x.id)}">${esc(x.title)}</a><span class="sub mono">${esc(x.shared.join(", "))}</span></div>`).join("")+"</div>")}
+async function rIocs(){rIocs0();const r=await api(`/cases/${CID}/related`).then(r=>r.json());if(TAB!="iocs"||!C)return;const seen=caseLinks(C.links||[],r).related;if(!seen.length)return;
+ $("p-iocs").insertAdjacentHTML("afterbegin",`<div style="border:1px solid var(--acc);border-radius:6px;padding:8px 12px;margin-bottom:14px" id="iocs-elsewhere"><b>Seen in other cases</b>`+seen.map(x=>`<div class="row"><a href="${caseHref(x.id)}">${esc(x.title)}</a><span class="sub mono">${esc(x.shared.join(", "))}</span><button type="button" style="margin-left:auto" data-case-unlink="${esc(x.id)}" aria-label="Unlink ${esc(x.title)}">Unlink</button></div>`).join("")+"</div>");
+ $("iocs-elsewhere").onclick=event=>{const button=event.target.closest("[data-case-unlink]");if(!button)return;unlinkCase(button.dataset.caseUnlink);button.closest(".row").remove();if(!$("iocs-elsewhere").querySelector(".row"))$("iocs-elsewhere").remove()}}
 let iocSearch="",iocKindFilter="all",observedEntitiesExpanded=false;
 function renderCaseEntities(){
  const entities=C.entities||[];
@@ -2373,12 +2384,12 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  $("gfocus").onchange=e=>{gFocusId=e.target.value;rGraph()};
  $("gall").onchange=e=>{gAll=e.target.checked;rGraph()};$("ggrp").onchange=e=>{gGroup=e.target.checked;rGraph()};
  // Checking every other case's logs can take a while, so the graph is drawn first and shared cases join it afterwards.
- const sharedCases=api(`/cases/${CID}/related`).then(r=>r.json()).then(found=>found.related||[]).catch(()=>[]);
+ const sharedCases=api(`/cases/${CID}/related`).then(r=>r.json()).then(found=>caseLinks(C?.links||[],found).related).catch(()=>[]);
  const g=await fetch(base()+"/graph?group="+gGroup+"&repo="+encodeURIComponent(activeLogRepoId)+(gAll?"&all=true":"")).then(r=>r.json());
  const early=gView=="focus"&&gFocusId.startsWith("case:")?await sharedCases:[];
  if(TAB!="graph"||currentRender!=graphRender)return;
  let N=g.nodes.map(n=>({...n,x:0,y:0,vx:0,vy:0,fx:null,fy:null}));const byId=Object.fromEntries(N.map(n=>[n.id,n]));let E=g.edges.map(e=>({...e}));
- const cases=new Map();early.forEach(r=>cases.set(r.id,{title:r.title,shared:r.shared}));C.links.forEach(l=>{if(!cases.has(l.id))cases.set(l.id,{title:l.id,shared:[]})});
+ const cases=new Map();early.forEach(r=>cases.set(r.id,{title:r.title,shared:r.shared}));caseLinks(C.links).linked.forEach(l=>{if(!cases.has(l.id))cases.set(l.id,{title:l.id,shared:[]})});
  api("/cases").then(r=>r.json()).then(all=>{cases.forEach((v,id)=>{const c=all.find(x=>x.id==id),nd=byId["case:"+id];if(c&&nd)nd.value=c.title})});
  cases.forEach((v,id)=>{const nd={id:"case:"+id,kind:"case",value:v.title,ioc:true,n:0,x:0,y:0,vx:0,vy:0,fx:null,fy:null,caseId:id};N.push(nd);byId[nd.id]=nd;
   v.shared.forEach(sv=>{const t=N.find(n=>n.value==sv&&n.kind!="case");if(t)E.push({a:t.id,b:nd.id,w:1})})});
@@ -2417,7 +2428,7 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  $("gleg").classList.remove("hide");
  if(gView=="focus"&&gFocusId){const near=new Set([gFocusId]);E.forEach(e=>{if(e.a==gFocusId)near.add(e.b);if(e.b==gFocusId)near.add(e.a)});N=N.filter(n=>near.has(n.id));E=E.filter(e=>near.has(e.a)&&near.has(e.b));Object.keys(byId).forEach(id=>{if(!near.has(id))delete byId[id]})}
  if(!N.length){$("gwrap").innerHTML='<div class="empty">Nothing to graph yet. Track an attribute from a log event, add an IOC, or tick "show all". Edges connect values that occur together in log events.</div>';return}
- const deg={};E.forEach(e=>{deg[e.a]=(deg[e.a]||0)+1;deg[e.b]=(deg[e.b]||0)+1});
+ const deg={},countLinks=()=>{N.forEach(n=>deg[n.id]=0);E.forEach(e=>{deg[e.a]++;deg[e.b]++})};countLinks();
  N.forEach((n,i)=>{const saved=gPositions.get(`${CID}|${n.id}`);if(saved){n.x=saved.x;n.y=saved.y;n.fx=saved.fx;n.fy=saved.fy}else{const r=26*Math.sqrt(i+1),t=i*2.399;n.x=Math.cos(t)*r;n.y=Math.sin(t)*r}}); // spiral start: no overlaps, no explosion
  const cv=$("gc"),ctx=cv.getContext("2d");let W,H,dpr;const fit=()=>{const r=cv.parentNode.getBoundingClientRect();dpr=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+"px";cv.style.height=H+"px"};fit();
  let tx=W/2,ty=H/2,k=1,alpha=1,target=0,sel=null,hov=null,drag=null,pan=null,linking=null,moved=false;
@@ -2448,7 +2459,7 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  function side(){const p=$("gside");if(!sel){p.classList.add("hide");return}p.classList.remove("hide");const ns=nb(sel.id),me=C.edges.map((e,i)=>({e,i})).filter(x=>x.e.a==sel.id||x.e.b==sel.id);
   p.innerHTML=`<div style="display:flex;gap:6px;align-items:center"><span class="tag" style="background:${KC[sel.kind]||KC.other}">${sel.kind=="net"?"network":esc(sel.kind)}</span><span class="x" style="margin-left:auto" data-a="close">×</span></div><div class="mono" style="word-break:break-all;margin:8px 0">${esc(lab(sel))}</div>
   <div class="sub">${sel.n?sel.n+" log events":""}${sel.ioc?"":" · seen in logs, not an IOC"}</div>${(sel.fields||[]).length?`<div class="sub">Observed as: ${esc(sel.fields.join(", "))}</div>`:""}<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap">`+
-  (sel.kind=="case"?`<button data-a="opencase">Open case</button>`:`${sel.ioc||sel.kind=="net"||sel.kind=="entity"?"":`<button class="pri" data-a="ioc">Add to IOCs</button>`}<button data-a="logs">Open in logs</button>${sel.kind=="net"?"":`<button data-a="link">${linking?"Pick target…":"Link to…"}</button>`}<button data-a="pin">${sel.fx!=null?"Unpin":"Pin"}</button>`)+`</div><div id="gnext"></div>`+
+  (sel.kind=="case"?`<button data-a="opencase">Open case</button><button data-a="unlinkcase">Unlink case</button>`:`${sel.ioc||sel.kind=="net"||sel.kind=="entity"?"":`<button class="pri" data-a="ioc">Add to IOCs</button>`}<button data-a="logs">Open in logs</button>${sel.kind=="net"?"":`<button data-a="link">${linking?"Pick target…":"Link to…"}</button>`}<button data-a="pin">${sel.fx!=null?"Unpin":"Pin"}</button>`)+`</div><div id="gnext"></div>`+
   (sel.kind=="net"?`<h2>Addresses in this network</h2><div class="mono" style="font-size:11px;word-break:break-all">${(sel.members||[]).map(esc).join("<br>")}</div>`:"")+
   (ns.length?`<h2>Connected to</h2>`+ns.map(n=>`<div class="lnk" data-a="go" data-id="${esc(n.id)}"><span>${esc(lab(n))}</span><span class="n">${esc(n.kind)}</span></div>`).join(""):"")+
   (me.length?`<h2>Your links</h2>`+me.map(x=>`<div class="row"><span>${esc(byId[x.e.a==sel.id?x.e.b:x.e.a]?.value||"")} <span class="sub">${esc(x.e.label)}</span></span><span class="x" data-a="unlink" data-i="${x.i}">×</span></div>`).join(""):"");askNext()}
@@ -2465,6 +2476,7 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  window._drawGraphNext=()=>{const focus=selected();nextLogsExtra=focus?[focus]:[];drawNext()};
  const qval=n=>n.kind=="net"?(n.value.includes(":")?n.value.replace("::/48",":"):n.value.replace(/0\/24$/,"")):n.value;
  $("gside").onclick=ev=>{const t=ev.target.closest("[data-a]");if(!t)return;const a=t.dataset.a;
+  if(a=="unlinkcase"){const gone=sel;unlinkCase(gone.caseId);N=N.filter(n=>n!=gone);E=E.filter(e=>e.a!=gone.id&&e.b!=gone.id);delete byId[gone.id];countLinks();sel=hov=linking=null;side();renderGraph();return}
   if(a=="close"){sel=null;linking=null;side();renderGraph()}else if(a=="go"){sel=byId[t.dataset.id];side();renderGraph()}else if(a=="logs"){window._pq=qval(sel);location.hash=`#/case/${CID}/logs`}
   else if(a=="opencase")location.hash="#/case/"+sel.caseId;else if(a=="ioc"){if(addIoc(sel.kind,sel.value,"","",newOrigin("graph",{kind:sel.kind,value:sel.value}))){sel.ioc=true;side();renderGraph()}}else if(a=="link"){linking=sel;side();renderGraph();toast("Click the node to link to")}
   else if(a=="pin"){if(sel.fx!=null){sel.fx=sel.fy=null;alpha=Math.max(alpha,.3)}else{sel.fx=sel.x;sel.fy=sel.y}side();renderGraph()}else if(a=="unlink"){C.edges.splice(+t.dataset.i,1);dirty();rGraph()}};
@@ -2482,7 +2494,8 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  side();renderGraph();
  if(!early.length){$("gmsg").textContent="Checking other cases for shared indicators…";sharedCases.then(found=>{
   if(TAB!="graph"||currentRender!=graphRender||!cv.isConnected)return;$("gmsg").textContent="";
-  if(joinSharedCases(found,N,E,byId,gView=="focus"?gFocusId:"")){N.forEach(n=>deg[n.id]=0);E.forEach(e=>{deg[e.a]++;deg[e.b]++});alpha=Math.max(alpha,.3);side();renderGraph()}
+  const unlinked=new Set(caseLinks(C.links).unlinked.map(l=>l.id));
+  if(joinSharedCases(found.filter(c=>!unlinked.has(c.id)),N,E,byId,gView=="focus"?gFocusId:"")){countLinks();alpha=Math.max(alpha,.3);side();renderGraph()}
  })}}
 /* Adds cases that share indicators to a graph that is already drawn, each beside the first indicator it shares. */
 function joinSharedCases(found,N,E,byId,focusId){let added=0;

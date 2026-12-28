@@ -670,7 +670,7 @@ mod case_package_tests {
         package.case.evidence.clear();
         package.case.links = vec![Link {
             id: "\"><img src=x onerror=alert(1)>".into(),
-            note: String::new(),
+            ..Link::default()
         }];
 
         assert!(matches!(
