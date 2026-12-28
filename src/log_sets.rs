@@ -109,6 +109,8 @@ pub(crate) async fn create_log_repository(
     }
     data.repositories = repositories;
     data.repository_next_event_id = next_event_id;
+    let change = audit::Change::new("added", "log_sets", &repository.id, name);
+    audit::record(&data.folder, vec![change]);
     Json(repository).into_response()
 }
 
@@ -196,6 +198,13 @@ pub(crate) fn save_current_log_repository(
             }
         }
     }
+    for origin in case.log_origins() {
+        if (origin.repo.is_empty() || origin.repo == "default")
+            && origin.ev.is_some_and(|id| event_ids.contains(&id))
+        {
+            origin.repo = repository.id.clone();
+        }
+    }
 
     let result = (|| {
         save_repository_events(&data.folder, &repository.id, &events)?;
@@ -242,6 +251,8 @@ pub(crate) fn save_current_log_repository(
     data.folder = folder;
     data.repositories = repositories;
     data.repository_next_event_id = next_event_id;
+    let change = audit::Change::new("added", "log_sets", &repository.id, name);
+    audit::record(&data.folder, vec![change.count(events.len())]);
     if data.loaded_repo_id.as_deref() == Some("default") {
         data.events.clear();
     }
@@ -344,8 +355,20 @@ pub(crate) fn update_log_repository(
     repository.name = name.to_string();
     repository.description = description.to_string();
     let updated = repository.clone();
+    let change = |field, before: &str, after: &str| {
+        audit::Change::new("changed", "log_sets", repo_id, name).field(field, before, after)
+    };
+    let old = data.repositories.iter().find(|set| set.id == repo_id);
+    let old = old.cloned().unwrap_or_else(|| updated.clone());
+    let changes = [
+        change("name", &old.name, name),
+        change("description", &old.description, description),
+    ];
+    let changes = changes.into_iter().filter(|one| one.before != one.after);
+    let changes = changes.collect();
     save_log_repositories(&data.folder, &repositories, data.repository_next_event_id)?;
     data.repositories = repositories;
+    audit::record(&data.folder, changes);
     Ok(updated)
 }
 
@@ -392,6 +415,10 @@ pub(crate) fn delete_log_repository(
             unlinked_pins += 1;
         }
     }
+    for origin in case.log_origins().filter(|origin| origin.repo == repo_id) {
+        origin.ev = None;
+        origin.repo.clear();
+    }
     case.updated = now();
     let persist = (|| {
         save_log_repositories(&data.folder, &repositories, data.repository_next_event_id)?;
@@ -427,6 +454,9 @@ pub(crate) fn delete_log_repository(
     data.case = case;
     data.folder = folder;
     data.repositories = repositories;
+    let mut change = audit::Change::new("removed", "log_sets", repo_id, &removed.name);
+    change.count = removed.event_count;
+    audit::record(&data.folder, vec![change]);
     if data.loaded_repo_id.as_deref() == Some(repo_id) {
         data.events.clear();
         data.events_loaded = false;
@@ -576,6 +606,21 @@ mod log_repository_tests {
         }
     }
 
+    fn ioc_from_log(ev: u64, repo: &str) -> Ioc {
+        Ioc {
+            kind: "ip".into(),
+            value: format!("203.0.113.{ev}"),
+            origin: Some(Origin {
+                from: "logs".into(),
+                name: "signins.csv".into(),
+                ev: Some(ev),
+                repo: repo.into(),
+                ..Origin::default()
+            }),
+            ..Ioc::default()
+        }
+    }
+
     fn working_case(label: &str) -> (PathBuf, CaseData) {
         let root = test_dir(label);
         let mut case = Case {
@@ -613,6 +658,7 @@ mod log_repository_tests {
                 ..Tl::default()
             },
         ];
+        case.iocs = vec![ioc_from_log(11, "default"), ioc_from_log(99, "default")];
         data.case = case;
         (root, data)
     }
@@ -646,6 +692,9 @@ mod log_repository_tests {
         assert_eq!(data.repositories[0].event_count, Some(0));
         assert_eq!(data.case.timeline[0].repo, repository.id);
         assert_eq!(data.case.timeline[1].repo, "default");
+        let origin = |index: usize| data.case.iocs[index].origin.as_ref().unwrap();
+        assert_eq!(origin(0).repo, repository.id);
+        assert_eq!(origin(1).repo, "default");
         assert!(data.events.is_empty());
         assert_eq!(data.event_count, Some(2));
         fs::remove_dir_all(root).unwrap();
@@ -735,6 +784,7 @@ mod log_repository_tests {
             repo: "r-delete".into(),
             ..Tl::default()
         });
+        data.case.iocs.push(ioc_from_log(13, "r-delete"));
         save_log_repositories(&data.folder, &data.repositories, 13).unwrap();
         let event_path = repository_event_path(&data.folder, "r-delete").unwrap();
         fs::create_dir_all(event_path.parent().unwrap()).unwrap();
@@ -750,6 +800,9 @@ mod log_repository_tests {
         assert_eq!(data.case.timeline.last().unwrap().id, "pin-delete");
         assert_eq!(data.case.timeline.last().unwrap().ev, None);
         assert!(data.case.timeline.last().unwrap().repo.is_empty());
+        let origin = data.case.iocs.last().unwrap().origin.as_ref().unwrap();
+        assert_eq!((origin.ev, origin.repo.as_str()), (None, ""));
+        assert_eq!(origin.name, "signins.csv");
         assert!(!event_path.parent().unwrap().exists());
         assert!(delete_log_repository(&mut data, "default").is_err());
         fs::remove_dir_all(root).unwrap();

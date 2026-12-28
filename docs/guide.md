@@ -5,6 +5,7 @@ The [README](../README.md) shows how to get started. This guide covers the detai
 - [Take the guided tour](#take-the-guided-tour)
 - [Cases, tasks and playbooks](#cases-tasks-and-playbooks)
 - [Import notes with an AI assistant](#import-notes-with-an-ai-assistant)
+- [See where something came from](#see-where-something-came-from)
 - [Possible duplicates](#possible-duplicates)
 - [Know which logs to pull](#know-which-logs-to-pull)
 - [Work with logs](#work-with-logs)
@@ -20,13 +21,13 @@ The [README](../README.md) shows how to get started. This guide covers the detai
 
 ## Take the guided tour
 
-Choose **Workspace → Guided tour**. It walks through every tab with a made-up phishing case, highlights a part of the screen at each step and says how to use it.
+Choose **Workspace → Personalization**, then **Start the tour**. It walks through every tab with a made-up phishing case, highlights a part of the screen at each step and says how to use it.
 
 - **Next** and **Back** move between steps. The list at the top of the box jumps to a part, such as **Logs**.
 - You can click and type at any time. To look around without the box, close it, then choose **Continue the tour** at the top of the page.
 - **End tour** removes the sample and takes you back to where you were.
 
-The tour never opens or changes your own cases. Its sample is kept in a temporary folder, so don't put real work in it. Lookups, API keys and folder choices are off during the tour. The theme and page width you pick stay.
+The tour never opens or changes your own cases. Its sample is kept in a temporary folder, so don't put real work in it. Lookups, API keys and folder choices are off during the tour. What you choose under Personalization stays.
 
 ## Cases, tasks and playbooks
 
@@ -39,7 +40,7 @@ On the **Overview** tab, **Fill in from case details** drafts the response write
 - **Assisted** offers suggestions for that type of incident. Replace the parts in `[brackets]`.
 - **Manual** gives you plain text boxes.
 
-The notes icon at the end of the tabs opens a journal that you can use from any tab.
+**Notes**, the page icon at the end of the tabs, opens a journal that you can use from any tab. Your notes are listed along a line, the newest first. You can format them with headings, lists and quotes. They are not in the report, but **Add to timeline** copies one to the timeline.
 
 ## Import notes with an AI assistant
 
@@ -59,9 +60,19 @@ The notes icon at the end of the tabs opens a journal that you can use from any 
 
 **Undo** removes everything that was added, until you change something else in the case.
 
+## See where something came from
+
+Anything added from another part of LogLens has a small mark that says where it came from, such as **Findings**, **Trace back**, **Logs**, **Graph**, **Investigator notes** or **AI import**. Marks are on the **Overview**, **Tasks**, **Timeline**, **IOCs**, **Evidence** and **Report** tabs. On **Overview**, a closed section of the write-up shows the places its lines came from.
+
+Click a mark to open that finding, trace, log event, graph or note. Use your browser's Back button to return. Marks without a link, such as **AI import** and **Playbook**, have no page to open. Marks are not in the exported report.
+
+What someone typed is marked **Investigator**. Hold the pointer over a mark to see when it was added. Each kind of source has its own color. **New case** means it was filled in when the case was created. **Source not recorded** means it was added before LogLens kept track.
+
+Older cases show a mark where it can be worked out, such as for events pinned from logs. Under a text box, the mark names the line. In a box with several lines, the lines are numbered, and each has the color of its mark. A mark stays with the line while you edit it, and goes away when you replace most of the text.
+
 ## Possible duplicates
 
-When two entries look alike, a **Possible duplicate** banner shows them side by side. It appears on the **Timeline** and **IOCs** tabs, and below the matching field on the **Overview** tab.
+When two entries look alike, a **Possible duplicate** banner shows them side by side. It appears on the **Timeline** and **IOCs** tabs, and below the matching field on the **Overview** and **Report** tabs. Text boxes are checked when you stop typing.
 
 - **Merge** makes one entry out of the two. On the timeline and for indicators, it keeps the details and notes of both.
 - **Delete this one** removes only that entry.
@@ -79,6 +90,8 @@ On the **Logs** tab, choose **Log guide**. A window opens over the logs and list
 2. Read the suggested logs. They follow the incident type, so payment fraud doesn't suggest endpoint logs. The others are still there, under **Not usually needed**.
 3. Choose **Add request** on a log you want. LogLens fills in the affected accounts or computers from the case, and dates around the reported date. Change them as needed.
 4. Set the request to **Requested** or **Received** as you go. If you need more people or a longer period later, choose **Ask for more**.
+
+**LogLens suggests** marks a log that fits the incident type or what is in the case, and that nobody has requested yet. **Investigator requested** marks everything that you or a coworker asked for with **Add request** or **Ask for more**, here or from the graph, with the date.
 
 Missing a tool? Choose **Add another tool** and enter its logs, one per line. Your browser remembers it for other cases.
 
@@ -110,12 +123,16 @@ The guide sends nothing. The steps come from each vendor's public documentation,
 - **Filters** has two modes. **Assisted** builds rules such as "contains" or "does not equal". **Manual** takes one pattern per line to include or exclude. Put `=` before a value to match it exactly.
 - **The panel on the left** lists users, IP addresses and event names with counts. You can add any other field from your logs. Values you pick within one field are combined with OR, and different fields with AND.
 - **The chart** zooms in when you click a bar or drag across it.
+- **−** and **+**, next to the time range, zoom out and in one step at a time and keep your other filters. The steps suit the time you are looking at, from seconds to years. Point at a button to see its next step.
+- **A link to an event**, such as **Logs** on the timeline, goes to that event and highlights it in orange, among the other events of the same kind around that time. The kind and the time are ordinary filters. Use **−** to bring in more of them, or remove the kind to see everything that happened then. If you had other filters, **Bring back earlier filters** returns to them.
 - **Only this** and **Hide**, in the event details, filter by that value.
 - **Pinned only** lists the events that are on the timeline.
 - **Export CSV** saves the events that match your filters.
 - **Columns** can be reordered by dragging their headers, and saved as a layout.
 
-Use the arrow keys to move between events. In the event details you can also tag MITRE ATT&CK techniques. LogLens never adds these tags by itself. Windows events link to a Microsoft Learn search for their event ID.
+Use the arrow keys to move between events. Windows events link to a Microsoft Learn search for their event ID.
+
+Open **MITRE ATT&CK** in the event details to see which techniques fit the event. The line shows them without opening it. **Matched by detection rules** lists the techniques of the rules that this event matches, with the name of each rule. It follows the Findings tab: rules you turned off and events you excluded are left out. It looks at one event at a time, so a pattern over several events, such as password guessing, is only on the Findings tab. **Tagged by hand** holds the techniques you add yourself. Only these are saved with the event.
 
 ### Keep separate sets of logs
 
@@ -128,18 +145,19 @@ The **Findings** tab checks every log in the case, in all log sets, and lists wh
 - Findings start closed, with the number of accounts or addresses in each. Click one to see them, why it matters and when it can be normal.
 - **Keep** marks one that matters. **Dismiss** hides one that is normal, and it returns if more events arrive. Both are saved with the case. **Dismiss all** does this for an entire finding, except for what you kept.
 - **Exclude** leaves out a source you trust, as described below.
-- **Pin to timeline** adds an event to the timeline. Nothing is added by itself, and the report doesn't list findings.
+- **Pin to timeline** adds an event to the timeline. Nothing is added by itself, and the report doesn't list findings. **Pinned to Timeline** then opens that entry and marks it.
 
 ### Leave out what you know is fine
 
-Failed sign-ins from your own office can fill a finding. Choose **Exclude**, and enter the office's public IP address, a range such as `203.0.113.0/24`, or an account. LogLens suggests the address that most accounts in the finding share.
+Failed sign-ins from your own office can fill the list. Choose **Exclude**, above the findings, and enter what to leave out: an IP address, an account, an app, a computer or any other value in the logs. LogLens suggests the values that appear the most.
 
-- It applies to **this finding only**, unless you choose **All findings**. Be careful with that: a stolen account that is used from the office would then not show either.
+- It counts for **every finding**. An event is left out when one of its values is the same as yours.
+- Use `*` for any text, such as `*@example.com`, or a range, such as `203.0.113.0/24`.
+- **Look in** limits it to the IP address, the account or the event name. With **Any attribute**, excluding an account also hides what others did to it.
 - It applies to **this case**, unless you choose **Every case on this computer**. Those are kept in the settings folder and aren't part of a case handoff.
-- The same finding still lists other addresses, so an attack from elsewhere shows.
 - The events stay in the logs. You can trace them, but Trace back no longer counts them as a sign of an attack.
 
-**Exclusions**, below the findings, shows how many events each one leaves out, and removes it.
+Be careful with your office's address: a stolen account that is used from the office won't show either. The same panel shows how many events each exclusion matches, and removes it.
 
 ### Trace back to the start
 
@@ -147,6 +165,7 @@ Enter something you know is bad: an account, IP address, link, domain, file hash
 
 - the **likely start**, such as a message that arrived shortly before a stranger signed in
 - each step in order, with how it is connected
+- the rules that the value itself hit, with a link to each finding
 - the other accounts, and whether they were probably used, opened the link, or only received the message
 - what your logs can't show, such as a missing email log
 
@@ -168,9 +187,19 @@ This list shows how LogLens read each file and how many rules fit it:
 
 If accounts or addresses are missing, [match the columns](#import-other-kinds-of-logs) of that file. If its time zone is unknown, [set it](#time-zones), so that its events can be compared with other files.
 
+### Detection rules
+
+Choose **Workspace → Detection rules**, or the link at the bottom of the Findings tab, to see every rule. Open one to read what it checks, when a match is normal, and its exact text.
+
+- **Turn a rule off** with the switch beside it. This applies to every case on your computer. All rules are on at first.
+- **Clues** are rules that never make a finding. Trace back uses them to tell the steps of an attack apart.
+- A few checks compare several events, such as repeated failed sign-ins. Sigma can't do that, so they are written in Rust and the page shows that code.
+
 ### Your own rules
 
-Under **Rules**, add Sigma rules as `.yml` files. They are kept in the settings folder on your computer and used in every case. Rules for logs that LogLens can't import, and rules that count events over time, are listed as not in use.
+On the same page, choose **Write a rule**. The window has a guide, links, and a prompt for the AI assistant you already use. LogLens sends nothing itself. **Make my own version** on a rule starts from a copy of it. Turn the original off if you don't want both.
+
+**Add rule files** takes Sigma rules as `.yml` files. Your rules are kept in the settings folder on your computer and used in every case. Rules for logs that LogLens can't import, and rules that count events over time, are listed as not in use.
 
 A rule can apply to every log:
 
@@ -246,6 +275,8 @@ All original fields are kept. If the log type is wrong, choose it yourself durin
 
 Add indicators on the **IOCs** tab, or from an event's details. A panel beside the list sums up every indicator by type, ready to copy. The note you write on an indicator also appears in the Word report. **Seen in other cases** shows where else they turned up.
 
+LogLens shows another case in this one when both have the same indicator. That is on the **Overview**, **IOCs** and **Graph** tabs. If the two don't belong together, choose **Unlink** there. They then stay out of each other, even if they share more later. Nothing in the other case is changed or removed. To link them again, open **Unlinked cases** on the **Overview** tab.
+
 You can also save any value in an event as an **entity**. It appears in the graph, and you can turn it into an indicator later.
 
 To look indicators up, add your API keys under **Workspace → API keys**. LogLens supports VirusTotal, AbuseIPDB and AlienVault OTX.
@@ -260,7 +291,7 @@ The **IOC Registry** (the fingerprint icon at the top) keeps indicators across c
 
 ## The graph and the IP map
 
-The **Graph** tab has six views: the entity network, one entity and its neighbors, a timeline, a table of what appears together, traffic from source to destination, and IP locations. **Capture graph for report** saves the current view as evidence for the Word report.
+The **Graph** tab has five views: the entity network, one entity and its neighbors, **How it spread** (how the attacker probably got in, and which accounts were affected), traffic from source to destination, and IP locations. **Capture graph for report** saves the current view as evidence for the Word report.
 
 The **IP locations** view has a built-in map that needs no key or internet connection. It outlines every country, and the states or provinces of the United States, Canada, Brazil, Australia, China, India, Indonesia, Russia and South Africa. Dashed lines are disputed borders.
 
@@ -274,7 +305,7 @@ Locations are estimates. They often show an internet provider, a hosting company
 
 ## Reports
 
-The **Report** tab puts each section next to a live preview. You can mark sections as reviewed and finalize the report. If something changes afterwards, LogLens tells you to review it again. Page breaks in Word can differ from the preview.
+The **Report** tab lists the sections, with an index to jump between them. In the index, green is reviewed and orange has changed since. **Live preview**, with the eye, shows the finished report beside what you edit. You can mark sections as reviewed and finalize the report. If something changes afterwards, LogLens tells you to review it again. Page breaks in Word can differ from the preview.
 
 Evidence images can have a title for the report. The original file name is kept.
 
@@ -317,13 +348,32 @@ Update everyone together. An older version still opens the same cases, but savin
 
 The Knowledge Base and playbooks can be shared too, under **Workspace → Data folder**. When two people change playbooks, their changes are combined. The IOC Registry and API keys stay on each PC.
 
+## See what changed in a case
+
+**Audit**, the clock icon beside the case tabs, opens a list of every change to the case, the newest first: what was changed, its text before and after, when, and on which computer. **Go to change** opens the place, as long as it is still in the case. Filter the list by tab, by person or with the search box.
+
+**Undo** puts back what was there before, and **Redo** brings the change in again. Both are listed as changes too. If something was changed again later, undo the later change first, so that no work is lost. **Can't undo** has a **?** that says why. These can't be undone:
+
+- Changes to log files, log sets, time zones, columns and ATT&CK techniques. Change them on the Logs tab.
+- Adding or removing an evidence file. Its title, caption and **In report** can be undone.
+- Lookup results, and the category of a case.
+- Changes recorded by a version that had no Undo.
+
+Also good to know:
+
+- Text you type is saved as you go, and is listed as one change until you pause for 10 minutes. If more than 20 alike changes are made at once, such as adding a long list of indicators, they are one entry.
+- LogLens has no sign-in. An entry shows the account that was signed in to the computer and the computer's name, not who was at the keyboard.
+- The entries are files in the `history` folder of the case. Anyone who can open the case folder can edit them, so use the list to follow the work, not as proof.
+- The list goes along when you hand a case over, including account and computer names, and text that was changed or removed. It is not in the report.
+- Changes made before version 0.9.0, or by a coworker who still uses an older version, are not listed. Neither are exclusions that apply to every case, because they are not part of a case.
+
 ## Hand a case to someone else
 
 Choose **Case handoff** on the Overview tab to export a case as a `.zip` file with its tasks, timeline, indicators, notes, evidence and logs. The other person chooses **Import case** on their dashboard. Links to other cases and your playbooks are not included.
 
 ## Settings
 
-**Themes and layout.** The **Workspace** menu has three themes, two page widths and an animated background.
+**Themes and layout.** **Workspace → Personalization** has three themes, two page widths and an animated background. It can also replace the row of case tabs with a menu that slides out from the left, which leaves more room on a small screen.
 
 **Port and data folder.** Set these environment variables before you start LogLens:
 

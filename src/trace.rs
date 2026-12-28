@@ -1,9 +1,9 @@
 //! Trace back: from one account, address, link, file or app to how the attack probably began, and to who else it reached.
 //! It follows values that events share, and gives the reason for each step. It never claims more than the logs show.
 use crate::{
-    exclusions::Exclusions,
     findings::{
-        find_patterns, network, with_case_logs, CaseLogs, Pattern, Seen, GUESSED, GUESSING, SPRAYED,
+        find_patterns, network, with_case_logs, CaseLogs, Hit, Pattern, Seen, GUESSED, GUESSING,
+        PATTERNS, SPRAYED,
     },
     rules::Step,
     seen::{is_public, LinkKind, SignIn},
@@ -52,6 +52,7 @@ struct Trace<'a> {
     events: &'a [Seen],
     logs: &'a CaseLogs,
     signs: HashMap<usize, Vec<Sign>>,
+    hits: Vec<Hit>,
     by_value: HashMap<(LinkKind, &'a str), Vec<usize>>,
     by_person: HashMap<String, Vec<usize>>,
     /// Events of the attack, each with how it is connected.
@@ -95,7 +96,7 @@ fn kind_name(kind: LinkKind) -> &'static str {
 
 impl<'a> Trace<'a> {
     /// An excluded match is not a sign of an attack, but its event is still followed when it shares a value.
-    fn new(logs: &'a CaseLogs, exclusions: &Exclusions) -> Self {
+    fn new(logs: &'a CaseLogs) -> Self {
         let events = &logs.events[..];
         let mut signs: HashMap<usize, Vec<Sign>> = HashMap::new();
         for (place, event) in events.iter().enumerate() {
@@ -104,8 +105,7 @@ impl<'a> Trace<'a> {
                 .iter()
                 .map(|rule| &logs.rules.all[*rule as usize])
             {
-                if matches!(rule.level, "medium" | "high" | "critical")
-                    && !exclusions.hide(&rule.id, event)
+                if matches!(rule.level, "medium" | "high" | "critical") && event.excluded.is_empty()
                 {
                     signs.entry(place).or_default().push(Sign {
                         title: rule.title.clone(),
@@ -115,7 +115,8 @@ impl<'a> Trace<'a> {
                 }
             }
         }
-        for hit in find_patterns(events, exclusions) {
+        let hits = find_patterns(events, &logs.rules.off);
+        for hit in &hits {
             let step = |pattern: &Pattern, place: usize| {
                 if events[place].sign_in == Some(SignIn::Success) {
                     Some(Step::SignIn)
@@ -125,7 +126,7 @@ impl<'a> Trace<'a> {
                     None
                 }
             };
-            for place in hit.events {
+            for &place in &hit.events {
                 signs.entry(place).or_default().push(Sign {
                     title: hit.pattern.title.into(),
                     step: step(hit.pattern, place),
@@ -148,6 +149,7 @@ impl<'a> Trace<'a> {
             events,
             logs,
             signs,
+            hits,
             by_value,
             by_person,
             chosen: BTreeMap::new(),
@@ -495,6 +497,53 @@ impl<'a> Trace<'a> {
         }
     }
 
+    /// The rules that events of the asked value hit. Low ones are included, which are too weak to be a sign.
+    fn rules_hit(&self, places: &BTreeSet<usize>) -> Vec<serde_json::Value> {
+        let mut found: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+        for &place in places {
+            let event = &self.events[place];
+            if event.excluded.is_empty() {
+                for rule in &event.rules {
+                    found.entry(*rule).or_default().push(place);
+                }
+            }
+        }
+        let describe = |id: &str, title: &str, level: &str, about: &str, places: &[usize]| {
+            let times = || places.iter().filter_map(|place| self.events[*place].ts);
+            json!({"id": id, "title": title, "level": level, "description": about, "events": places.len(),
+                "first": times().min(), "last": times().max()})
+        };
+        let mut rules: Vec<_> = found
+            .iter()
+            .map(|(rule, places)| (&self.logs.rules.all[*rule as usize], places))
+            .filter(|(rule, _)| rule.level != "informational")
+            .map(|(rule, places)| {
+                describe(&rule.id, &rule.title, rule.level, &rule.description, places)
+            })
+            .collect();
+        for pattern in PATTERNS {
+            let hit: BTreeSet<usize> = self
+                .hits
+                .iter()
+                .filter(|hit| hit.pattern.id == pattern.id)
+                .flat_map(|hit| &hit.events)
+                .filter(|place| places.contains(place))
+                .copied()
+                .collect();
+            if !hit.is_empty() {
+                let hit: Vec<usize> = hit.into_iter().collect();
+                rules.push(describe(
+                    pattern.id,
+                    pattern.title,
+                    pattern.level,
+                    pattern.description,
+                    &hit,
+                ));
+            }
+        }
+        rules
+    }
+
     /* ---------- the answer ---------- */
 
     fn answer(self, asked: &str) -> serde_json::Value {
@@ -660,18 +709,18 @@ fn values_asked(kind: &str, value: &str) -> Vec<Value> {
         .collect()
 }
 
-fn trace(logs: &CaseLogs, exclusions: &Exclusions, kind: &str, value: &str) -> serde_json::Value {
+fn trace(logs: &CaseLogs, kind: &str, value: &str) -> serde_json::Value {
     let asked = value.trim().trim_matches(['<', '>']).to_lowercase();
-    let mut trace = Trace::new(logs, exclusions);
-    let mut present = false;
+    let mut trace = Trace::new(logs);
+    let mut places: BTreeSet<usize> = BTreeSet::new();
     if kind == "user" {
-        present = trace.by_person.contains_key(&asked);
+        places.extend(trace.by_person.get(&asked).into_iter().flatten());
         trace.begin_with_person(&asked);
     } else {
         for value in values_asked(kind, &asked) {
-            if let Some(places) = trace.by_value.get(&(value.0, value.1.as_str())) {
-                present = true;
-                let people = trace.people(places).len();
+            if let Some(found) = trace.by_value.get(&(value.0, value.1.as_str())) {
+                places.extend(found);
+                let people = trace.people(found).len();
                 // It was asked for by name, so more people may share it than when it is only found on the way.
                 if people <= 50 {
                     trace
@@ -685,8 +734,10 @@ fn trace(logs: &CaseLogs, exclusions: &Exclusions, kind: &str, value: &str) -> s
         }
     }
     trace.work();
+    let rules = trace.rules_hit(&places);
     let mut answer = trace.answer(&asked);
-    answer["present"] = present.into();
+    answer["present"] = (!places.is_empty()).into();
+    answer["rules"] = rules.into();
     answer
 }
 
@@ -702,8 +753,8 @@ pub(crate) async fn trace_case(
         )
             .into_response();
     }
-    with_case_logs(app, id, move |logs, exclusions| {
-        trace(logs, exclusions, &request.kind, &request.value)
+    with_case_logs(app, id, move |logs| {
+        trace(logs, &request.kind, &request.value)
     })
     .await
 }
@@ -711,7 +762,7 @@ pub(crate) async fn trace_case(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::findings::tests::{case_logs, vpn};
+    use crate::findings::tests::{case_logs, case_logs_without, vpn};
 
     const GMAIL: &str =
         "Date,Event,Message ID,Subject,Owner,From (Envelope),Target link URL,IP address\n";
@@ -767,7 +818,7 @@ mod tests {
             ("ip", "203.0.113.9"),
             ("app", "9.apps"),
         ] {
-            let answer = trace(&logs, &Exclusions::default(), kind, value);
+            let answer = trace(&logs, kind, value);
             assert_eq!(answer["start"]["kind"], "click", "{kind}: {answer:#}");
             assert_eq!(
                 times(&answer),
@@ -788,14 +839,44 @@ mod tests {
             );
             assert_eq!(part(&answer, "user4@example.org"), None);
         }
-        let from_site = trace(&logs, &Exclusions::default(), "domain", "login.example.net");
+        let from_site = trace(&logs, "domain", "login.example.net");
         assert_eq!(times(&from_site), ["09:02", "09:30"]);
+    }
+
+    #[test]
+    fn the_rules_that_the_asked_account_hit_are_listed() {
+        let logs = case_logs(&phished());
+        let titles = |kind: &str, value: &str| -> Vec<String> {
+            let answer = trace(&logs, kind, value);
+            let rules = answer["rules"].as_array().unwrap().iter();
+            rules
+                .map(|rule| rule["title"].as_str().unwrap().into())
+                .collect()
+        };
+        let user1 = titles("user", "user1@example.org");
+        for title in [
+            "Google marked a sign-in as suspicious",
+            "An app was given access to mail, files or the directory",
+            "The same new address signed in to several accounts",
+        ] {
+            assert!(
+                user1.iter().any(|found| found == title),
+                "{title}: {user1:?}"
+            );
+        }
+        // Only what the second account did itself, not what the first one did from the same address.
+        let user2 = titles("user", "user2@example.org");
+        assert!(
+            !user2.contains(&"Google marked a sign-in as suspicious".to_string()),
+            "{user2:?}"
+        );
+        assert!(titles("user", "user5@example.org").is_empty());
     }
 
     #[test]
     fn without_the_email_log_the_answer_says_what_is_missing() {
         let logs = case_logs(&phished()[1..]);
-        let answer = trace(&logs, &Exclusions::default(), "user", "user1@example.org");
+        let answer = trace(&logs, "user", "user1@example.org");
         assert_eq!(answer["start"]["kind"], "signin");
         assert!(
             answer["gaps"][0].as_str().unwrap().contains("No email log"),
@@ -806,7 +887,7 @@ mod tests {
     #[test]
     fn an_account_with_nothing_suspicious_has_no_story() {
         let logs = case_logs(&phished());
-        let answer = trace(&logs, &Exclusions::default(), "user", "user5@example.org");
+        let answer = trace(&logs, "user", "user5@example.org");
         assert_eq!(
             (
                 answer["present"].as_bool(),
@@ -815,10 +896,7 @@ mod tests {
             (Some(true), 0)
         );
         assert!(answer["start"].is_null());
-        assert_eq!(
-            trace(&logs, &Exclusions::default(), "user", "nobody@example.org")["present"],
-            false
-        );
+        assert_eq!(trace(&logs, "user", "nobody@example.org")["present"], false);
     }
 
     #[test]
@@ -826,12 +904,7 @@ mod tests {
         let mut files = phished();
         // The attacker's rule was made from the office's network, such as with a stolen laptop.
         files[1].1 += "2026-11-07T10:00:00Z,Successful login,user6@example.org,198.51.100.10,Google Password,true\n";
-        let answer = trace(
-            &case_logs(&files),
-            &Exclusions::default(),
-            "user",
-            "user6@example.org",
-        );
+        let answer = trace(&case_logs(&files), "user", "user6@example.org");
         assert_eq!(part(&answer, "user5@example.org"), None);
         assert_eq!(answer["steps"].as_array().unwrap().len(), 1);
     }
@@ -861,12 +934,7 @@ mod tests {
                 "203.0.113.9",
             ),
         ]);
-        let answer = trace(
-            &case_logs(&[("vpn.jsonl", lines)]),
-            &Exclusions::default(),
-            "user",
-            "a@example.org",
-        );
+        let answer = trace(&case_logs(&[("vpn.jsonl", lines)]), "user", "a@example.org");
         assert_eq!(answer["start"]["kind"], "guessing");
         assert_eq!(part(&answer, "a@example.org").as_deref(), Some("entered"));
         assert_eq!(part(&answer, "b@example.org").as_deref(), Some("tried"));
@@ -882,12 +950,7 @@ mod tests {
     fn events_without_a_known_zone_are_counted_and_not_ordered() {
         let mut files = phished();
         files.push(("badge.jsonl", "{\"timestamp\":\"2026-11-07T08:00:00\",\"user\":\"x@example.org\",\"event\":\"Door opened\",\"ip\":\"203.0.113.9\"}\n".into()));
-        let answer = trace(
-            &case_logs(&files),
-            &Exclusions::default(),
-            "ip",
-            "203.0.113.9",
-        );
+        let answer = trace(&case_logs(&files), "ip", "203.0.113.9");
         assert_eq!(answer["unplaced"][0]["file"], "badge.jsonl");
         assert_eq!(times(&answer)[0], "09:02");
     }
@@ -909,18 +972,14 @@ mod tests {
             "login_success",
             "198.51.100.7",
         ));
-        let logs = case_logs(&[("vpn.jsonl", vpn(&lines))]);
-        let office = crate::exclusions::Exclusion {
-            kind: "ip".into(),
-            value: "203.0.113.9".into(),
-            ..Default::default()
+        let files = [("vpn.jsonl", vpn(&lines))];
+        let start = |excluded: &[(&str, &str)], value: &str| {
+            let logs = case_logs_without(&files, excluded);
+            trace(&logs, "ip", value)["start"]["event"]["ip"].clone()
         };
-        let excluded = Exclusions::new(&[office], &[]);
-        let start = |exclusions: &Exclusions, value: &str| {
-            trace(&logs, exclusions, "ip", value)["start"]["event"]["ip"].clone()
-        };
-        assert_eq!(start(&Exclusions::default(), "198.51.100.7"), "203.0.113.9");
-        assert_eq!(start(&excluded, "198.51.100.7"), "198.51.100.7");
-        assert_eq!(start(&excluded, "203.0.113.9"), "203.0.113.9");
+        let office = [("ip", "203.0.113.9")];
+        assert_eq!(start(&[], "198.51.100.7"), "203.0.113.9");
+        assert_eq!(start(&office, "198.51.100.7"), "198.51.100.7");
+        assert_eq!(start(&office, "203.0.113.9"), "203.0.113.9");
     }
 }

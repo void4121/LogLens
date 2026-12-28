@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { reviewId, reviewOf, setReview, setWholeReview, newSince, commonAddresses, exclusionProblem, visibleFindings, fileCoverage, guessKind, startLine, traceAddress } = require("../static/findings.js");
+const { reviewId, reviewOf, setReview, setWholeReview, newSince, commonValues, exclusionProblem, visibleFindings, fileCoverage, guessKind, startLine, traceAddress } = require("../static/findings.js");
 const { mergeVersions } = require("../static/merge.js");
 
 const subject = (value, count = 1) => ({ kind: "user", value, count });
@@ -45,12 +45,13 @@ test("a whole finding can be dismissed, except what was kept", () => {
   assert.deepEqual(states(all, grown), ["kept", "open", "open", "open"]);
 });
 
-test("the address most accounts share is suggested, and a wrong one is refused", () => {
-  const rule = { subjects: [{ kind: "user", ips: ["198.51.100.7", "203.0.113.9"] }, { kind: "user", ips: ["203.0.113.9"] }] };
-  assert.deepEqual(commonAddresses(rule), ["203.0.113.9", "198.51.100.7"]);
-  for (const right of ["203.0.113.9", " 203.0.113.0/24 ", "2001:db8::/32"]) assert.equal(exclusionProblem("ip", right), "", right);
-  for (const wrong of ["", "office", "203.0.113", "203.0.113.999", "203.0.113.0/33", "203.0.113.0/0", "1.2.3.4/8/8"]) assert.notEqual(exclusionProblem("ip", wrong), "", wrong);
-  assert.equal(exclusionProblem("user", "a@example.com"), "");
+test("what fills the list is suggested to exclude, and a wrong value is refused", () => {
+  const findings = [{ subjects: [{ kind: "user", value: "a", ips: ["198.51.100.7", "203.0.113.9"] }, { kind: "user", value: "b", ips: ["203.0.113.9"] }] }, { subjects: [{ kind: "ip", value: "203.0.113.9", ips: ["203.0.113.9"] }, { kind: "user", value: "a", ips: [] }] }];
+  assert.deepEqual(commonValues(findings), ["203.0.113.9", "a", "198.51.100.7", "b"]);
+  for (const right of ["203.0.113.9", " 203.0.113.0/24 ", "2001:db8::/32", "203.0.113.*"]) for (const kind of ["", "ip"]) assert.equal(exclusionProblem(kind, right), "", right);
+  for (const wrong of ["office", "203.0.113", "203.0.113.999", "1.2.3.4/8/8"]) assert.notEqual(exclusionProblem("ip", wrong), "", wrong);
+  for (const wrong of ["", "*", "203.0.113.0/33", "0.0.0.0/0"]) assert.notEqual(exclusionProblem("", wrong), "", wrong);
+  for (const right of ["*@example.com", "PC-7", "Failed login", "a/b"]) assert.equal(exclusionProblem("", right), "", right);
 });
 
 test("decisions of two people are combined", () => {

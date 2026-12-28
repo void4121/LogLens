@@ -123,6 +123,9 @@ impl<'a> Filters<'a> {
     }
 
     fn judge(&self, event: &Event) -> Verdict {
+        if self.filter.event_id.is_some_and(|id| id != event.id) {
+            return Verdict::Hidden;
+        }
         let time_fits = |fits: &dyn Fn(i64) -> bool| event.ts.is_some_and(fits);
         if self
             .filter

@@ -199,6 +199,8 @@ fn people_in_logs(folder: &std::path::Path, repo_id: &str) -> Result<People, Str
 
 /// Finds cases that share indicators with this one. Every log set is checked, saved or not, so the answer never
 /// depends on what was opened earlier. Log sets that could not be checked are named in `unchecked`.
+/// `unlinked_by` has the cases that were unlinked from this one there. The page leaves out what is unlinked, so that
+/// linking again shows at once.
 pub(crate) fn related_cases(app: &App, id: &str) -> Option<serde_json::Value> {
     let mut g = app.cases.write().unwrap();
     sync::sync_all(&app.dir, &mut g);
@@ -216,10 +218,15 @@ pub(crate) fn related_cases(app: &App, id: &str) -> Option<serde_json::Value> {
         .map(|(_, value)| value.clone())
         .collect();
     let mut others = vec![];
-    let (mut rel, mut linked_by, mut unchecked) = (vec![], vec![], vec![]);
+    let (mut rel, mut linked_by, mut unlinked_by, mut unchecked) = (vec![], vec![], vec![], vec![]);
     for (oid, o) in g.iter().filter(|(case_id, _)| *case_id != id) {
-        if o.case.links.iter().any(|l| l.id == id) {
-            linked_by.push(json!({"id": oid, "title": o.case.title}));
+        if let Some(link) = o.case.links.iter().find(|link| link.id == id) {
+            let there = if link.unlinked {
+                &mut unlinked_by
+            } else {
+                &mut linked_by
+            };
+            there.push(json!({"id": oid, "title": o.case.title}));
         }
         if o.repository_load_error.is_some() {
             unchecked.push(o.case.title.clone());
@@ -261,7 +268,9 @@ pub(crate) fn related_cases(app: &App, id: &str) -> Option<serde_json::Value> {
             rel.push(json!({"id": oid, "title": title, "category": category, "shared": shared}));
         }
     }
-    Some(json!({"related": rel, "linked_by": linked_by, "unchecked": unchecked}))
+    Some(
+        json!({"related": rel, "linked_by": linked_by, "unlinked_by": unlinked_by, "unchecked": unchecked}),
+    )
 }
 
 #[cfg(test)]

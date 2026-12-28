@@ -7,6 +7,7 @@ pub(crate) async fn ev_upload(
     mut mp: Multipart,
 ) -> Response {
     let (mut by, mut note) = (String::new(), String::new());
+    let mut origin: Option<Origin> = None;
     let mut n = 0u64;
     while let Ok(Some(field)) = mp.next_field().await {
         let name = field.name().unwrap_or("").to_string();
@@ -44,6 +45,7 @@ pub(crate) async fn ev_upload(
                 by: by.clone(),
                 note: note.clone(),
                 skip: false,
+                origin: origin.clone(),
             });
             match save_case(&app.dir, Some(&d.folder), &d.case) {
                 Ok(folder) => d.folder = folder,
@@ -59,6 +61,7 @@ pub(crate) async fn ev_upload(
             match name.as_str() {
                 "by" => by = v,
                 "note" => note = v,
+                "origin" => origin = serde_json::from_str(&v).ok(),
                 _ => {}
             }
         }

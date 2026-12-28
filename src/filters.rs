@@ -5,6 +5,7 @@ use std::borrow::Cow;
 #[derive(Deserialize, Default, Clone)]
 pub(crate) struct Filter {
     pub(crate) repo: Option<String>,
+    /// Lists only this event.
     pub(crate) event_id: Option<u64>,
     pub(crate) types: Option<String>,
     pub(crate) sources: Option<String>,
@@ -40,6 +41,8 @@ pub(crate) struct Filter {
     pub(crate) to: Option<i64>,
     pub(crate) limit: Option<usize>,
     pub(crate) offset: Option<usize>,
+    /// Answers with the page that this event is on, instead of the page at `offset`.
+    pub(crate) around: Option<u64>,
     pub(crate) desc: Option<bool>,
     pub(crate) all_facets: Option<bool>,
     pub(crate) column_metadata: Option<bool>,
@@ -480,6 +483,15 @@ pub(crate) async fn update_event_attack_techniques(
             return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
         }
         mark_events_saved(case, repo_id);
+        let event = case.events.iter().find(|event| event.id == event_id);
+        let name = event.map_or("", |event| event.event.as_str());
+        let (before, after) = (previous.join("\n"), techniques.join("\n"));
+        let change =
+            audit::Change::new("changed", "events", &format!("{repo_id}:{event_id}"), name);
+        audit::record(
+            &case.folder,
+            vec![change.field("techniques", &before, &after)],
+        );
     }
     Json(techniques).into_response()
 }
@@ -601,6 +613,24 @@ mod log_facet_tests {
         hidden_ids(std::slice::from_ref(event), filter)
             .unwrap()
             .is_empty()
+    }
+
+    #[test]
+    fn one_event_is_a_filter_like_the_others() {
+        let mut events =
+            ["alice", "bob", "carol"].map(|actor| event("a.csv", "gmail", actor, "203.0.113.1"));
+        for (id, event) in (1..).zip(&mut events) {
+            event.id = id;
+        }
+        let mut filter = Filter {
+            event_id: Some(2),
+            ..Filter::default()
+        };
+        assert_eq!(hidden_ids(&events, &filter).unwrap(), HashSet::from([1, 3]));
+        let (actors, _) = values(&events, &filter, Column::Actor, usize::MAX);
+        assert_eq!(actors, [json!({"k": "bob", "n": 1})]);
+        filter.actor = Some("alice".into());
+        assert_eq!(hidden_ids(&events, &filter).unwrap().len(), 3);
     }
 
     #[test]
@@ -1106,21 +1136,21 @@ mod log_facet_tests {
                 field: "Sender".into(),
                 value: "Alice@example.com".into(),
                 event_ids: vec![7, 8],
-                note: String::new(),
+                ..CaseEntity::default()
             },
             CaseEntity {
                 id: "two".into(),
                 field: "Recipients".into(),
                 value: "alice@example.com".into(),
                 event_ids: vec![7],
-                note: String::new(),
+                ..CaseEntity::default()
             },
             CaseEntity {
                 id: "three".into(),
                 field: "Subject".into(),
                 value: "Invoice".into(),
                 event_ids: vec![9],
-                note: String::new(),
+                ..CaseEntity::default()
             },
         ];
 

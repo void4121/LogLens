@@ -1,6 +1,17 @@
 //! Log endpoints: query, upload, clear and CSV export.
 use crate::*;
 
+/// How far an event is from the nearest other event with the same name, in milliseconds.
+fn nearest_like(events: &[Event], id: u64) -> Option<u64> {
+    let event = events.iter().find(|event| event.id == id)?;
+    let (time, name) = (event.ts?, event.event.trim());
+    events
+        .iter()
+        .filter(|other| other.id != id && other.event.trim().eq_ignore_ascii_case(name))
+        .filter_map(|other| Some(other.ts?.abs_diff(time)))
+        .min()
+}
+
 pub(crate) async fn query(
     State(app): State<Shared>,
     Path(id): Path<String>,
@@ -66,14 +77,7 @@ pub(crate) async fn query(
         Ok(judged) => judged,
         Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
     };
-    let hits = match f.event_id {
-        Some(event_id) => d
-            .events
-            .iter()
-            .filter(|event| event.id == event_id)
-            .collect::<Vec<_>>(),
-        None => judged.shown(),
-    };
+    let hits = judged.shown();
     let common_limit = if f.all_facets.unwrap_or(false) {
         usize::MAX
     } else {
@@ -160,11 +164,14 @@ pub(crate) async fn query(
             .map(|(t, c)| json!({"t": t, "c": c}))
             .collect();
     }
-    let page: Vec<&&Event> = hits
-        .iter()
-        .skip(f.offset.unwrap_or(0))
-        .take(f.limit.unwrap_or(200).min(2000))
-        .collect();
+    let times = || d.events.iter().filter_map(|event| event.ts);
+    let limit = f.limit.unwrap_or(200).min(2000);
+    let around = f
+        .around
+        .and_then(|id| hits.iter().position(|event| event.id == id));
+    let offset = around.map_or(f.offset.unwrap_or(0), |place| place - place % limit.max(1));
+    let nearest_like = f.event_id.and_then(|id| nearest_like(&d.events, id));
+    let page: Vec<&&Event> = hits.iter().skip(offset).take(limit).collect();
     let (field_names, field_examples) = names_and_examples(&d.events);
     let facet_counts = json!({
         "types": type_count, "sources": source_count, "actors": actor_count,
@@ -175,8 +182,8 @@ pub(crate) async fn query(
         .unwrap_or(false)
         .then(|| column_samples(&d.events))
         .unwrap_or_else(|| json!({}));
-    Json(json!({"total": hits.len(), "all": d.events.len(), "no_ts": hits.len() - stamped.len(), "events": page,
-        "buckets": buckets, "bucket_ms": width, "facet_counts": facet_counts,
+    Json(json!({"total": hits.len(), "all": d.events.len(), "no_ts": hits.len() - stamped.len(), "events": page, "offset": offset, "nearest_like_ms": nearest_like,
+        "buckets": buckets, "bucket_ms": width, "first_ts": times().min(), "last_ts": times().max(), "facet_counts": facet_counts,
         "types": types, "sources": sources, "field_names": field_names, "field_examples": field_examples,
         "actors": actors, "ips": ips, "names": names,
         "field_values": field_values, "field_count": field_count, "field_facets": field_facets,
@@ -186,6 +193,14 @@ pub(crate) async fn query(
 #[derive(Deserialize, Default)]
 pub(crate) struct RepoSelection {
     pub(crate) repo: Option<String>,
+}
+
+/// The log set's name as the audit trail shows it. The set that new files go to has no name of its own.
+pub(crate) fn log_set_name(data: &CaseData, repo_id: &str) -> String {
+    let set = data.repositories.iter().find(|set| set.id == repo_id);
+    set.filter(|set| set.id != "default")
+        .map(|set| set.name.clone())
+        .unwrap_or_default()
 }
 
 pub(crate) async fn upload(
@@ -287,6 +302,9 @@ pub(crate) async fn upload(
                         results.push(json!({"file": fname, "error": error}));
                         continue;
                     }
+                    let set = log_set_name(d, repo_id);
+                    let imported = audit::Change::new("added", "logs", repo_id, &fname);
+                    audit::record(&d.folder, vec![imported.field("", "", &set).count(n)]);
                     results.push(
                         json!({"file": fname, "events": n, "log_type": kind, "undated": undated, "warnings": warnings,
                         "source": src, "unknown_zone": unknown_zone}),
@@ -339,7 +357,9 @@ pub(crate) async fn clear(
     let Some(d) = g.get_mut(&id) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let set = log_set_name(d, repo_id);
     if c.source.is_none() {
+        let cleared = d.events.len();
         if let Err(error) = save_repository_events(&d.folder, repo_id, &[]) {
             return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
         }
@@ -365,13 +385,14 @@ pub(crate) async fn clear(
         {
             return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
         }
+        let removed = audit::Change::new("removed", "logs", repo_id, "");
+        audit::record(&d.folder, vec![removed.field("", &set, "").count(cleared)]);
         return StatusCode::NO_CONTENT.into_response();
     }
     let old_events = d.events.clone();
-    match c.source {
-        Some(s) => d.events.retain(|e| e.source.as_ref() != s),
-        None => d.events.clear(),
-    }
+    let source = c.source.unwrap_or_default();
+    d.events.retain(|e| *e.source != *source);
+    let removed = old_events.len() - d.events.len();
     if let Err(error) = save_repository_events(&d.folder, repo_id, &d.events) {
         d.events = old_events;
         return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
@@ -398,6 +419,10 @@ pub(crate) async fn clear(
         save_log_repositories(&d.folder, &d.repositories, d.repository_next_event_id)
     {
         return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
+    }
+    if removed > 0 {
+        let change = audit::Change::new("removed", "logs", repo_id, &source);
+        audit::record(&d.folder, vec![change.field("", &set, "").count(removed)]);
     }
     StatusCode::NO_CONTENT.into_response()
 }
@@ -496,5 +521,26 @@ mod csv_cell_tests {
         for plain in ["alice", "-", "-5", "+1.5", "a=b", "2026-03-08", ""] {
             assert_eq!(csv_cell(plain), plain);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_nearest_event_of_the_same_kind_is_found() {
+        let lines = "Date,Event,Actor,IP address\n\
+            2026-11-05T09:00:00Z,Sign in,a@example.org,203.0.113.9\n\
+            2026-11-05T09:01:00Z,Sign out,a@example.org,203.0.113.9\n\
+            2026-11-05T09:30:00Z,Sign in,b@example.org,203.0.113.9\n\
+            2026-11-05T11:00:00Z,Sign in,c@example.org,203.0.113.9";
+        let mut events = crate::seen::tests::import("g.csv", lines);
+        for (id, event) in (1..).zip(&mut events) {
+            event.id = id;
+        }
+        assert_eq!(nearest_like(&events, 3), Some(30 * 60_000));
+        assert_eq!(nearest_like(&events, 2), None);
+        assert_eq!(nearest_like(&events, 9), None);
     }
 }

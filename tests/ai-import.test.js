@@ -111,7 +111,7 @@ test("a finished playbook task is ticked instead of added again", () => {
   const items = plan({ tasks: [{ task: "Reset the password", done: true, note: "Done by Sam" }, { task: "Blocked the sender", done: true }, { task: "Call the customer", done: "no", due: "Friday" }] }, kase);
   assert.deepEqual(items.map(({ state }) => state), ["new", "same", "new"]);
   apply(kase, items.filter(item => item.state === "new"));
-  assert.deepEqual(kase.checklist, [{ text: "Reset the password.", done: true, note: "Ask Sam Done by Sam" }, { text: "Blocked the sender.", done: true }, { text: "Call the customer", done: false, level: 0, bold: false, due: "", note: "Due: Friday" }]);
+  assert.deepEqual(kase.checklist, [{ text: "Reset the password.", done: true, note: "Ask Sam Done by Sam" }, { text: "Blocked the sender.", done: true }, { text: "Call the customer", done: false, level: 0, bold: false, due: "", note: "Due: Friday", origin: { from: "ai", at: 5 } }]);
 });
 
 test("importing the same answer twice adds nothing", () => {
