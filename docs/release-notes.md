@@ -30,6 +30,7 @@ New in 0.9.0:
 - **Detection rules:** a page under **Workspace** shows every rule with its exact text. Turn rules on or off, add Sigma rules, or write your own with the guide or your AI assistant.
 - **Audit:** a window you can open from any case tab lists what changed in a case, when, and on which computer. Go to a change, undo it, or redo it. Changes to logs and evidence files can't be undone. It starts with changes made in this version.
 - **Timeline:** arrows on the line show which way time runs, also with the newest first.
+- Logs: the MITRE ATT&CK section of an event is closed until you open it, and names the techniques that the detection rules match.
 - **Personalization:** a page under **Workspace** for the theme, page width, background and guided tour. It can also put the case tabs in a menu that slides out from the left.
 - **Report:** the sections use the full width, with an index that shows what is reviewed or has changed. The eye button turns on the live preview.
 - **Notes:** a larger window lists your notes along a line, with search, headings, lists and quotes.
