@@ -46,7 +46,7 @@ Search every field, filter by user or IP address, or click a bar in the chart to
 
 The **Findings** tab checks every imported log with rules and lists what is worth a look. **Trace back** starts from something you know is bad, such as an IP address, and follows it across all logs to the likely start and to the other accounts it reached. You can add your own [Sigma](https://sigmahq.io) rules.
 
-![Trace back, from one IP address to the phishing message that came first](./docs/images/trace-back.png)
+![Trace back, from one IP address to the failed sign-ins that came first](./docs/images/trace-back.png)
 
 ### Build the timeline
 
