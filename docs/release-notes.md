@@ -21,6 +21,10 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 **If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups, reviewed findings, exclusions and the duplicates you chose to keep. Its changes are also missing from Audit.
 
+New in 0.9.2:
+
+- **Logs:** the × that removes the orange border is now a round button on the corner of the border.
+
 New in 0.9.1:
 
 - **Where it came from:** when you change text that came from elsewhere, only what you changed is marked **Investigator**, down to a single letter. When you replace most of a line, all of it is yours. The line numbers are gone.

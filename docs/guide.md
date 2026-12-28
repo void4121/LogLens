@@ -124,7 +124,7 @@ The guide sends nothing. The steps come from each vendor's public documentation,
 - **The panel on the left** lists users, IP addresses and event names with counts. You can add any other field from your logs. Values you pick within one field are combined with OR, and different fields with AND.
 - **The chart** zooms in when you click a bar or drag across it.
 - **−** and **+**, next to the time range, zoom out and in one step at a time and keep your other filters. The steps suit the time you are looking at, from seconds to years. Point at a button to see its next step.
-- **A link to an event**, such as **Logs** on the timeline, goes to that event and puts an orange border around it, among the other events of the same kind around that time. The kind and the time are ordinary filters. Use **−** to bring in more of them, or remove the kind to see everything that happened then. If you had other filters, **Bring back earlier filters** returns to them. Choose the **×** in that row to remove the border. It also goes away when you open another tab.
+- **A link to an event**, such as **Logs** on the timeline, goes to that event and puts an orange border around it, among the other events of the same kind around that time. The kind and the time are ordinary filters. Use **−** to bring in more of them, or remove the kind to see everything that happened then. If you had other filters, **Bring back earlier filters** returns to them. Choose the **×** on its corner to remove the border. It also goes away when you open another tab.
 - **Only this** and **Hide**, in the event details, filter by that value.
 - **Pinned only** lists the events that are on the timeline.
 - **Export CSV** saves the events that match your filters.
