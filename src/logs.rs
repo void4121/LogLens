@@ -66,14 +66,7 @@ pub(crate) async fn query(
         Ok(judged) => judged,
         Err(error) => return (StatusCode::BAD_REQUEST, error).into_response(),
     };
-    let hits = match f.event_id {
-        Some(event_id) => d
-            .events
-            .iter()
-            .filter(|event| event.id == event_id)
-            .collect::<Vec<_>>(),
-        None => judged.shown(),
-    };
+    let hits = judged.shown();
     let common_limit = if f.all_facets.unwrap_or(false) {
         usize::MAX
     } else {

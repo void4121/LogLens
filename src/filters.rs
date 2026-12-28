@@ -5,6 +5,7 @@ use std::borrow::Cow;
 #[derive(Deserialize, Default, Clone)]
 pub(crate) struct Filter {
     pub(crate) repo: Option<String>,
+    /// Lists only this event.
     pub(crate) event_id: Option<u64>,
     pub(crate) types: Option<String>,
     pub(crate) sources: Option<String>,
@@ -610,6 +611,24 @@ mod log_facet_tests {
         hidden_ids(std::slice::from_ref(event), filter)
             .unwrap()
             .is_empty()
+    }
+
+    #[test]
+    fn one_event_is_a_filter_like_the_others() {
+        let mut events =
+            ["alice", "bob", "carol"].map(|actor| event("a.csv", "gmail", actor, "203.0.113.1"));
+        for (id, event) in (1..).zip(&mut events) {
+            event.id = id;
+        }
+        let mut filter = Filter {
+            event_id: Some(2),
+            ..Filter::default()
+        };
+        assert_eq!(hidden_ids(&events, &filter).unwrap(), HashSet::from([1, 3]));
+        let (actors, _) = values(&events, &filter, Column::Actor, usize::MAX);
+        assert_eq!(actors, [json!({"k": "bob", "n": 1})]);
+        filter.actor = Some("alice".into());
+        assert_eq!(hidden_ids(&events, &filter).unwrap().len(), 3);
     }
 
     #[test]

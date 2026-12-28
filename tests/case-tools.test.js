@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { moveItem, playbookDraft, playbookFromDraft, draftResponse, wallClock, wallText, momentOf, zoomIn, zoomOut, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, mapLines, providerNames, lookupsToSave, savedLookups, indicatorText } = require("../static/case-tools.js");
+const { moveItem, playbookDraft, playbookFromDraft, draftResponse, wallClock, wallText, momentOf, rangeNear, zoomIn, zoomOut, geoProject, geoUnproject, geoMinZoom, geoConstrain, geoWorldSize, mapLines, providerNames, lookupsToSave, savedLookups, indicatorText } = require("../static/case-tools.js");
 
 test("a write-up is drafted from case details and findings", () => {
   const draft = draftResponse({ category: "phishing", fields: {
@@ -160,4 +160,15 @@ test("zooming out keeps what was shown, near the ends of the logs and outside th
   // A range with only a start runs to the end of the logs.
   assert.deepEqual(zoomOut({ from: last - hour, to: null, first, last }), { from: last - 2 * hour, to: last, text: "2 hours" });
   assert.deepEqual(zoomOut({ from: first, to: first + hour, first: null, last: null }), { from: null, to: null, text: "all time" });
+});
+
+test("one event opens with the minutes around it, and the time can be narrowed to it", () => {
+  const minute = 60000, time = Date.UTC(2026, 10, 5, 9, 30, 15, 400), range = rangeNear(time);
+  assert.deepEqual(range, { from: Date.UTC(2026, 10, 5, 9, 25, 15), to: Date.UTC(2026, 10, 5, 9, 35, 15) });
+  const chart = { bars: [time], barLength: 1000 }, five = zoomIn({ ...range, ...chart });
+  assert.equal(five.text, "5 minutes");
+  assert.ok(five.from <= time && time <= five.to);
+  let last = range;
+  for (let next = five; next; next = zoomIn({ ...next, ...chart })) { assert.ok(next.from <= time && time <= next.to); last = next }
+  assert.equal(last.text, "2 seconds");
 });

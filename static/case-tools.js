@@ -67,17 +67,24 @@ function rangeAround(middle,{length,text},first,last){
  const start=Math.max(first,Math.min(last-length,middle-length/2)),from=length<MINUTE?Math.round(start):Math.floor(start/SECOND)*SECOND;
  return{from,to:from+length,text}
 }
+/* The minutes around one event. */
+const rangeNear=time=>{const{from,to}=rangeAround(time,{length:10*MINUTE},-Infinity,Infinity);return{from,to}};
 /* The next narrower range within what the chart shows, or null when there is none. "bars" are the starts of the bars, which all hold events.
    It keeps the middle of the chart, unless nothing happened there. Then it goes to the nearest bar. */
 function zoomIn({from,to,bars,barLength}){
  if(!bars.length)return null;
  const first=Math.max(bars[0],from??-Infinity),last=Math.min(bars.at(-1)+barLength,to??Infinity);
- const next=ZOOM_LENGTHS.findLast(({length})=>length<=(last-first)*.8);if(!next)return null;
+ const next=ZOOM_LENGTHS.findLast(({length})=>length<=(last-first)*.8);
+ // A single bar can't be narrowed, but the time around it can.
+ if(!next)return bars.length==1&&from!=null&&to!=null&&bars[0]>=from&&bars[0]<=to&&to-from>2*barLength?zoomAround(bars[0]+barLength/2,from,to):null;
  const middle=(first+last)/2,range=rangeAround(middle,next,first,last);
  if(bars.some(bar=>bar>=range.from&&bar+barLength<=range.to))return range;
  const centers=bars.map(bar=>bar+barLength/2).filter(center=>center>=first&&center<=last);
  const nearest=centers.reduce((best,center)=>Math.abs(center-middle)<Math.abs(best-middle)?center:best,centers[0]??middle);
  return rangeAround(nearest,next,first,last)
+}
+function zoomAround(middle,from,to){
+ const next=ZOOM_LENGTHS.findLast(({length})=>length<=(to-from)*.8);return next?rangeAround(middle,next,from,to):null
 }
 /* The next wider range, or null when all time is shown already. "first" and "last" are the first and last times in the log set.
    Once a range would cover the whole log set it becomes all time, which has no start or end. */
@@ -186,6 +193,6 @@ function indicatorText({kind,value},results){
  lines.push(`Sources: ${[...new Set(results.map(result=>result.provider))].join(", ")}`);
  return lines.join("\n")
 }
-const exported={guessKind,moveItem,playbookDraft,playbookFromDraft,draftResponse,wallClock,wallText,momentOf,zoomIn,zoomOut,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,mapLines,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
+const exported={guessKind,moveItem,playbookDraft,playbookFromDraft,draftResponse,wallClock,wallText,momentOf,rangeNear,zoomIn,zoomOut,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,mapLines,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);
