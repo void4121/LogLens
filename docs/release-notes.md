@@ -21,6 +21,12 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 **If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups, reviewed findings, exclusions and the duplicates you chose to keep. Its changes are also missing from Audit.
 
+New in 0.9.1:
+
+- **Where it came from:** when you change text that came from elsewhere, only what you changed is marked **Investigator**, down to a single letter. When you replace most of a line, all of it is yours. The line numbers are gone.
+- **Logs:** an event you open from a link has an orange border instead of an orange background. It goes away when you click somewhere else.
+- **Graph:** a linked case always shows its name instead of its ID.
+
 New in 0.9.0:
 
 - **Findings:** a new tab checks every log in the case with rules, and lists what is worth a look, the worst first. Keep what matters, dismiss what is normal, exclude addresses you trust, and pin events to the timeline. It also says how well each file could be checked.
