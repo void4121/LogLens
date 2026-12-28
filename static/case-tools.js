@@ -67,8 +67,11 @@ function rangeAround(middle,{length,text},first,last){
  const start=Math.max(first,Math.min(last-length,middle-length/2)),from=length<MINUTE?Math.round(start):Math.floor(start/SECOND)*SECOND;
  return{from,to:from+length,text}
 }
-/* The minutes around one event. */
-const rangeNear=time=>{const{from,to}=rangeAround(time,{length:10*MINUTE},-Infinity,Infinity);return{from,to}};
+/* The time around one event: 10 minutes, or more when the nearest event like it is further away, up to a day. */
+function rangeNear(time,nearest){
+ const length=ZOOM_LENGTHS.find(({length})=>length>=10*MINUTE&&(length>=(nearest??0)*2.2||length>=DAY)).length;
+ const{from,to}=rangeAround(time,{length},-Infinity,Infinity);return{from,to}
+}
 /* The next narrower range within what the chart shows, or null when there is none. "bars" are the starts of the bars, which all hold events.
    It keeps the middle of the chart, unless nothing happened there. Then it goes to the nearest bar. */
 function zoomIn({from,to,bars,barLength}){

@@ -168,6 +168,9 @@ test("one event opens with the minutes around it, and the time can be narrowed t
   const chart = { bars: [time], barLength: 1000 }, five = zoomIn({ ...range, ...chart });
   assert.equal(five.text, "5 minutes");
   assert.ok(five.from <= time && time <= five.to);
+  // The nearest event like it is 40 minutes away, or weeks away.
+  assert.equal((r => r.to - r.from)(rangeNear(time, 40 * minute)), 120 * minute);
+  assert.equal((r => r.to - r.from)(rangeNear(time, 40 * 1440 * minute)), 1440 * minute);
   let last = range;
   for (let next = five; next; next = zoomIn({ ...next, ...chart })) { assert.ok(next.from <= time && time <= next.to); last = next }
   assert.equal(last.text, "2 seconds");

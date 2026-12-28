@@ -1,6 +1,17 @@
 //! Log endpoints: query, upload, clear and CSV export.
 use crate::*;
 
+/// How far an event is from the nearest other event with the same name, in milliseconds.
+fn nearest_like(events: &[Event], id: u64) -> Option<u64> {
+    let event = events.iter().find(|event| event.id == id)?;
+    let (time, name) = (event.ts?, event.event.trim());
+    events
+        .iter()
+        .filter(|other| other.id != id && other.event.trim().eq_ignore_ascii_case(name))
+        .filter_map(|other| Some(other.ts?.abs_diff(time)))
+        .min()
+}
+
 pub(crate) async fn query(
     State(app): State<Shared>,
     Path(id): Path<String>,
@@ -154,11 +165,13 @@ pub(crate) async fn query(
             .collect();
     }
     let times = || d.events.iter().filter_map(|event| event.ts);
-    let page: Vec<&&Event> = hits
-        .iter()
-        .skip(f.offset.unwrap_or(0))
-        .take(f.limit.unwrap_or(200).min(2000))
-        .collect();
+    let limit = f.limit.unwrap_or(200).min(2000);
+    let around = f
+        .around
+        .and_then(|id| hits.iter().position(|event| event.id == id));
+    let offset = around.map_or(f.offset.unwrap_or(0), |place| place - place % limit.max(1));
+    let nearest_like = f.event_id.and_then(|id| nearest_like(&d.events, id));
+    let page: Vec<&&Event> = hits.iter().skip(offset).take(limit).collect();
     let (field_names, field_examples) = names_and_examples(&d.events);
     let facet_counts = json!({
         "types": type_count, "sources": source_count, "actors": actor_count,
@@ -169,7 +182,7 @@ pub(crate) async fn query(
         .unwrap_or(false)
         .then(|| column_samples(&d.events))
         .unwrap_or_else(|| json!({}));
-    Json(json!({"total": hits.len(), "all": d.events.len(), "no_ts": hits.len() - stamped.len(), "events": page,
+    Json(json!({"total": hits.len(), "all": d.events.len(), "no_ts": hits.len() - stamped.len(), "events": page, "offset": offset, "nearest_like_ms": nearest_like,
         "buckets": buckets, "bucket_ms": width, "first_ts": times().min(), "last_ts": times().max(), "facet_counts": facet_counts,
         "types": types, "sources": sources, "field_names": field_names, "field_examples": field_examples,
         "actors": actors, "ips": ips, "names": names,
@@ -508,5 +521,26 @@ mod csv_cell_tests {
         for plain in ["alice", "-", "-5", "+1.5", "a=b", "2026-03-08", ""] {
             assert_eq!(csv_cell(plain), plain);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_nearest_event_of_the_same_kind_is_found() {
+        let lines = "Date,Event,Actor,IP address\n\
+            2026-11-05T09:00:00Z,Sign in,a@example.org,203.0.113.9\n\
+            2026-11-05T09:01:00Z,Sign out,a@example.org,203.0.113.9\n\
+            2026-11-05T09:30:00Z,Sign in,b@example.org,203.0.113.9\n\
+            2026-11-05T11:00:00Z,Sign in,c@example.org,203.0.113.9";
+        let mut events = crate::seen::tests::import("g.csv", lines);
+        for (id, event) in (1..).zip(&mut events) {
+            event.id = id;
+        }
+        assert_eq!(nearest_like(&events, 3), Some(30 * 60_000));
+        assert_eq!(nearest_like(&events, 2), None);
+        assert_eq!(nearest_like(&events, 9), None);
     }
 }
