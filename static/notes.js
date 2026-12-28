@@ -21,6 +21,7 @@ function drawList(){
   const stamp=fmtInDisplayZone(note.ts),today=stamp.slice(0,10),heading=today===day?"":`<li class="notes-day">${esc(today)}</li>`;day=today;
   return`${heading}<li class="notes-item"><button type="button" data-note-id="${esc(note.id)}" aria-current="${note.id===picked}"><time>${esc(stamp.slice(11,16))}</time><span>${rowHtml(note)}</span></button></li>`
  }).join("")||`<li class="sub">${notes().length?"No note fits this search.":"No notes yet."}</li>`;
+ get("notes-order").hidden=list.length<2;
  get("notes-list").querySelectorAll("[data-note-id]").forEach(button=>button.onclick=()=>pick(button.dataset.noteId))
 }
 function drawEditor(){
@@ -59,7 +60,7 @@ function rNotes(again=false){
  if(draft.caseId!==C.id){draft={caseId:C.id,html:""};picked="";query="";again=true}
  if(!get("notes-list")||!get("note-text"))again=true;
  if(!get("notes-list")){
-  get("notes-content").innerHTML=`<div class="notes-layout"><div class="notes-side"><div class="notes-find"><button type="button" class="pri" id="note-new">＋ New note</button><input type="search" id="notes-search" placeholder="Search notes" aria-label="Search notes"></div><ol id="notes-list"></ol></div><div id="notes-editor"></div></div>`;
+  get("notes-content").innerHTML=`<div class="notes-layout"><div class="notes-side"><div class="notes-find"><button type="button" class="pri" id="note-new">＋ New note</button><input type="search" id="notes-search" placeholder="Search notes" aria-label="Search notes"></div><p class="notes-order" id="notes-order">Newest first</p><ol id="notes-list"></ol></div><div id="notes-editor"></div></div>`;
   get("note-new").onclick=()=>pick("");get("notes-search").oninput=event=>{query=event.target.value;drawList()}
  }
  get("notes-search").value=query;
