@@ -177,7 +177,7 @@ aside h2{padding-top:4px}
 .tbl{padding:0 16px 18px}
 .tbl th{background:var(--pan2);z-index:8}
 .tbl td{padding:9px 10px}
-tr.e:hover td{background:var(--surface-hover)}tr.e.marked td{background:color-mix(in srgb,#f59e0b 32%,var(--pan))}tr.e.marked td:first-child{box-shadow:inset 4px 0 #f59e0b}
+tr.e:hover td{background:var(--surface-hover)}tr.e.marked td{--mark:#f59e0b;box-shadow:inset 0 2px var(--mark),inset 0 -2px var(--mark)}tr.e.marked td:first-child{box-shadow:inset 0 2px var(--mark),inset 0 -2px var(--mark),inset 2px 0 var(--mark)}tr.e.marked td:last-child{box-shadow:inset 0 2px var(--mark),inset 0 -2px var(--mark),inset -2px 0 var(--mark)}tr.e.marked td:only-child{box-shadow:inset 0 0 0 2px var(--mark)}
 #detail{padding:20px;background:var(--pan);box-shadow:var(--shadow-md)}
 .task{gap:10px;padding:9px 6px;border-color:var(--line-soft)}
 .task:hover{background:color-mix(in srgb,var(--pan2) 50%,transparent)}
@@ -1063,7 +1063,7 @@ async function route(){const hash=location.hash||"#/";$("guide-dialog").close();
  showCase();syncLogPanelResizeHandles();if(m[2]=="notes")openCaseNotes();if(m[2]=="audit")openAudit(); /* both were tabs once */if(timelinePicked)showPickedEntry()}
 function showPickedEntry(){const card=document.querySelector("#timeline-list .picked");if(card)showPlace(card);else toast("This event is no longer on the timeline.")}
 function defaultLogTimeWindow(){return{from:null,to:null,timeRange:"all"}}
-function newS(){return{types:new Set(),sources:new Set(),actors:new Set(),ip:new Set(),event:new Set(),fieldFilters:{},hiddenValues:[],pinnedOnly:false,marked:null,earlierView:"",fieldSearch:{},includePatterns:"",excludePatterns:"",filterMode:"assisted",filterLogic:"all",filterRules:[],findActor:"",findIp:"",findEvent:"",...defaultLogTimeWindow(),desc:false,limit:200,offset:0,expandedFacets:new Set()}}
+function newS(){return{types:new Set(),sources:new Set(),actors:new Set(),ip:new Set(),event:new Set(),fieldFilters:{},hiddenValues:[],pinnedOnly:false,marked:null,linkedKind:"",earlierView:"",fieldSearch:{},includePatterns:"",excludePatterns:"",filterMode:"assisted",filterLogic:"all",filterRules:[],findActor:"",findIp:"",findEvent:"",...defaultLogTimeWindow(),desc:false,limit:200,offset:0,expandedFacets:new Set()}}
 window.onhashchange=()=>route().catch(error=>toast("Could not open this page: "+error.message));
 let caseFilter="open",dashboardView="cards",caseRows=[];
 function caseModeLabel(mode){return mode=="investigation"?"Investigation":"Incident"}
@@ -3122,7 +3122,7 @@ function restoreRepoLogState(caseId,repoId){
   if(saved.filterMode=="manual"||saved.filterMode=="assisted")S.filterMode=saved.filterMode;
   if(saved.filterLogic=="all"||saved.filterLogic=="any")S.filterLogic=saved.filterLogic;
   for(const key of ["from","to"])if(saved[key]==null||Number.isFinite(saved[key]))S[key]=saved[key];
-  if(Number.isInteger(saved.marked?.id)&&typeof saved.marked.name=="string")S.marked=saved.marked;
+  if(typeof saved.linkedKind=="string")S.linkedKind=saved.linkedKind;
   if(typeof saved.pinnedOnly=="boolean")S.pinnedOnly=saved.pinnedOnly;
   if(typeof saved.earlierView=="string")S.earlierView=saved.earlierView;
   if(typeof saved.timeRange=="string")S.timeRange=saved.timeRange;
@@ -3313,9 +3313,9 @@ async function openLinkedEvent(eventId){
  const response=await fetch(base()+"/query?"+new URLSearchParams({repo:activeLogRepoId,event_id:eventId,limit:1}));if(!response.ok)throw Error(await response.text());
  const answer=await response.json(),event=answer.events[0];if(!event)return false;
  // The filter of the last link is not worth keeping.
- const own=activeLogFilterCount()-Number(Boolean(S.marked&&S.event.has(S.marked.name)));
- const earlier=own||$("q").value.trim()?JSON.stringify({...repoLogState(),marked:null,earlierView:""}):S.earlierView,name=event.event.trim();
- resetLogFilters();S.earlierView=earlier;S.marked={id:event.id,name};if(name)S.event.add(name);
+ const own=activeLogFilterCount()-Number(S.event.has(S.linkedKind));
+ const earlier=own||$("q").value.trim()?JSON.stringify({...repoLogState(),linkedKind:"",earlierView:""}):S.earlierView,name=event.event.trim();
+ resetLogFilters();S.earlierView=earlier;S.marked=event.id;S.linkedKind=name;if(name)S.event.add(name);
  if(event.ts!=null)Object.assign(S,{...rangeNear(event.ts,answer.nearest_like_ms),timeRange:"custom"});
  syncLogTimeRange();resetLogPage();return true
 }
@@ -3332,7 +3332,7 @@ async function load(){if(TAB!="logs")return;
   shownHash=`#/case/${CID}/logs?repo=${encodeURIComponent(repo)}`;history.replaceState(null,"",shownHash);
   if(!found)toast("This event is no longer in this log set.")
  }
- const version=++logLoadVersion,params=qs({limit:S.limit}),toMarked=followMarked&&S.marked;if(toMarked)params.set("around",S.marked.id);if(S.expandedFacets.size)params.set("all_facets","true");
+ const version=++logLoadVersion,params=qs({limit:S.limit}),toMarked=followMarked&&S.marked!=null;if(toMarked)params.set("around",S.marked);if(S.expandedFacets.size)params.set("all_facets","true");
  const customFacets=activeCustomFacetKeys();if(customFacets.length){params.set("facet_fields",JSON.stringify(customFacets));const searches=Object.fromEntries(customFacets.filter(key=>S.fieldSearch[key]).map(key=>[key,S.fieldSearch[key]]));if(Object.keys(searches).length)params.set("facet_searches",JSON.stringify(searches))}
  let signature=params.toString();if(D&&logLoadSignature===signature){renderLogs();return}
  if(logQueryController)logQueryController.abort();const controller=new AbortController();logQueryController=controller;
@@ -3350,6 +3350,14 @@ async function load(){if(TAB!="logs")return;
  }catch(error){if(error.name!="AbortError")throw error}}
 // Whether the next load goes to the page of the marked event, if the filters still show it.
 let followMarked=false;
+/* The border around the event that a link opened. It goes away with a click anywhere else. */
+function clearMarked(){
+ S.marked=null;const row=$("tbl").querySelector("tr.marked");
+ if(row){row.classList.remove("marked");row.removeAttribute("aria-current");row.removeAttribute("title")}
+}
+// What changes which events are around it keeps the border, and so does opening the event itself.
+const KEEPS_MARKED="tr.marked,#detail,#chart,#chart-toggle,#chips,#filter-chips,#sort,#time-range,#custom-time-range,.log-time-zoom";
+document.addEventListener("click",event=>{if(TAB=="logs"&&S?.marked!=null&&!event.target.closest?.(KEEPS_MARKED))clearMarked()},true);
 function resetLogPage(){S.offset=0;followMarked=true;closeDetail()}
 function renderLogPagination(){
  const pages=Math.max(1,Math.ceil(D.total/S.limit)),page=Math.min(pages,Math.floor(S.offset/S.limit)+1);
@@ -3491,7 +3499,7 @@ function activeLogFilterCount(){
 function hasActiveLogFilters(){return activeLogFilterCount()>0||Boolean($("q").value.trim())||S.from!=null||S.to!=null}
 function resetLogFilters(){
  S.types.clear();S.sources.clear();S.actors.clear();S.ip.clear();S.event.clear();
- S.fieldFilters={};S.hiddenValues=[];S.pinnedOnly=false;S.marked=null;S.earlierView="";S.fieldSearch={};S.findActor=S.findIp=S.findEvent="";
+ S.fieldFilters={};S.hiddenValues=[];S.pinnedOnly=false;S.marked=null;S.linkedKind=S.earlierView="";S.fieldSearch={};S.findActor=S.findIp=S.findEvent="";
  S.includePatterns=S.excludePatterns="";S.filterRules=[];S.filterLogic="all";
  Object.assign(S,defaultLogTimeWindow());$("q").value="";$("time-range").value=S.timeRange;$("custom-time-range").hidden=true;$("from").value="";$("to").value="";
  $("include-patterns").value="";$("exclude-patterns").value=""
@@ -3511,7 +3519,7 @@ function setLogTimeRange(range){
  }
  syncLogTimeRange();resetLogPage();load()
 }
-function showTimeRange(from,to){S.from=from;S.to=to;S.timeRange=from==null&&to==null?"all":"custom";syncLogTimeRange();resetLogPage();load()}
+function showTimeRange(from,to){S.from=from;S.to=to;S.timeRange=from==null&&to==null?"all":"custom";if(!hasActiveLogFilters())clearMarked();syncLogTimeRange();resetLogPage();load()}
 /* What the − and + next to the time range would show. Either is null when it has nowhere to go. */
 function timeZooms(){
  const{from,to}=S;
@@ -3673,7 +3681,7 @@ function renderLogTable(){
   return `<td${key=="ip"?" class=\"mono\"":""}>${esc(value)}</td>`;
  };
  $("tbl").innerHTML=`<table style="min-width:${columnsWidth}px;table-layout:fixed">${colgroup}<thead><tr>${headers}</tr></thead><tbody>`+
-  D.events.map(event=>`<tr class="e${S.marked?.id===event.id?" marked":""}" tabindex="0" data-id="${event.id}"${S.marked?.id===event.id?' aria-current="true" title="The event you opened"':""}>${logColumns.map(key=>cell(event,key)).join("")}</tr>`).join("")+
+  D.events.map(event=>`<tr class="e${S.marked===event.id?" marked":""}" tabindex="0" data-id="${event.id}"${S.marked===event.id?' aria-current="true" title="The event you opened"':""}>${logColumns.map(key=>cell(event,key)).join("")}</tr>`).join("")+
   `</tbody></table>`;
 }
 function renderLogs(){facet("types",D.types,"types",1,50);facet("sources",D.sources,"sources",1,50);
@@ -3788,7 +3796,7 @@ async function showAttackMatches(event,tagged){
   box.innerHTML=heading+(matches.length?matches.map(({id,rules})=>`<div class="attack-match"><a class="badge" href="${attackTechniqueUrl(id)}" target="_blank" rel="noopener">${esc(id)}</a><span>${rules.map(esc).join("<br>")}</span>${tagged.includes(id)?"":`<button type="button" data-attack-use="${esc(id)}" title="Tag this event with ${esc(id)} by hand">Tag</button>`}</div>`).join("")+'<p class="sub">A match is a reason to look, not proof.</p>':'<p class="sub">No rule with a technique matches this event.</p>')
  }catch(error){if(box.isConnected)box.innerHTML=`${heading}<p class="sub">Could not check the rules: ${esc(error.message)}</p>`}
 }
-function show(id){const index=D.events.findIndex(x=>x.id==id);if(index<0)return;selectedEventIndex=index;const e=D.events[index],attributes=eventAttributes(e);window._e=e;const pinned=C.timeline.some(t=>t.ev===e.id),
+function show(id){const index=D.events.findIndex(x=>x.id==id);if(index<0)return;if(S.marked!=null&&S.marked!==Number(id))clearMarked();selectedEventIndex=index;const e=D.events[index],attributes=eventAttributes(e);window._e=e;const pinned=C.timeline.some(t=>t.ev===e.id),
  hasIp=e.ip&&C.iocs.some(i=>i.kind=="ip"&&i.value.trim().toLowerCase()==e.ip.trim().toLowerCase()),
  hasActor=e.actor&&C.iocs.some(i=>i.kind=="user"&&i.value.trim().toLowerCase()==e.actor.trim().toLowerCase());
  const windowsId=eventWindowsId(e),techniques=(e.attack_techniques||[]).filter(validAttackTechnique);
@@ -3837,6 +3845,7 @@ document.addEventListener("click",e=>{const t=e.target;if(TAB!="logs")return;
   else if(["types","sources"].includes(key))S[key].delete(c.dataset.value)
   else if(["actor","ip","event"].includes(key))facetSelectionSet(key).delete(c.dataset.value)
   else S[key]="";
+  if(!hasActiveLogFilters())clearMarked();
   resetLogPage();load();return}
  const r=t.closest("tr.e");if(r){show(r.dataset.id);return}});
 document.addEventListener("keydown",e=>{if(e.key=="Enter"&&e.target.matches("tr.e"))show(e.target.dataset.id);if(e.key=="Escape"){closeDetail();closeLogExclusionDrawer();closeLogSidebar()}if($("detail").classList.contains("open")&&!e.target.matches("input,textarea,select")&&(e.key=="ArrowLeft"||e.key=="ArrowRight")){e.preventDefault();navigateEvent(e.key=="ArrowRight"?1:-1)}});
