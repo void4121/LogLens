@@ -309,7 +309,8 @@ dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 @media(max-width:850px){.report-preview-panel{position:static;max-height:none;overflow:visible}}
 body{isolation:isolate}
 body::before{content:"";position:fixed;inset:-28%;z-index:0;pointer-events:none;opacity:0;will-change:transform;background:radial-gradient(ellipse at 18% 22%,color-mix(in srgb,var(--acc) 44%,transparent),transparent 58%),radial-gradient(ellipse at 82% 34%,color-mix(in srgb,#9a5de2 31%,transparent),transparent 58%),radial-gradient(ellipse at 56% 84%,color-mix(in srgb,#35c99a 23%,transparent),transparent 55%)}
-body[data-background="aurora"]::before{opacity:.48;animation:aurora-drift 34s ease-in-out infinite alternate}
+/* Ten small steps a second look the same as a smooth move, and the browser rests in between. */
+body[data-background="aurora"]::before{opacity:.48;animation:aurora-drift 34s steps(340) infinite alternate}
 @keyframes aurora-drift{from{transform:translate3d(-2%,1%,0) scale(1)}to{transform:translate3d(2%,-1%,0) scale(1.08)}}
 header,#v-cases,#v-play,#v-config,#v-case{position:relative;z-index:1}
 .case-status,.severity-badge{display:inline-flex;align-items:center;min-height:22px;padding:2px 9px;border:1px solid transparent;border-radius:999px;font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap}
@@ -896,42 +897,36 @@ let logRepos=[],logReposCaseId="",activeLogRepoId="default",pendingTimelineEvent
 let logExclusionsPinned=false,logExclusionsOpen=false,logSidebarPinned=true,logSidebarOpen=false,logChartCollapsed=false;
 try{logExclusionsPinned=localStorage.getItem("ll-log-exclusions-pinned")==="true"}catch(error){}
 try{const savedSidebarPin=localStorage.getItem("ll-log-sidebar-pinned");if(savedSidebarPin!==null)logSidebarPinned=savedSidebarPin==="true"}catch(error){}
-const TEXTAREA_HEIGHTS_KEY="ll-textarea-heights-v1";
-let TEXTAREA_HEIGHTS={};
-try{TEXTAREA_HEIGHTS=JSON.parse(localStorage.getItem(TEXTAREA_HEIGHTS_KEY)||"{}")}catch(e){}
-const observedTextareas=new WeakSet();
-function textareaHeightKey(el){
- const itemIdentity=el.dataset.responseItem?`response-${el.dataset.responseItem}-${el.dataset.index||0}`:"";
- const identity=el.id||el.dataset.k||itemIdentity||(el.dataset.noteId?`note-${el.dataset.noteId}`:"")||el.getAttribute("aria-label")||`textarea-${Array.from(document.querySelectorAll("textarea")).indexOf(el)}`;
- return `${location.hash||"global"}|${CID||"none"}|${identity}`
-}
-function attachTextareaHeight(el){
- if(observedTextareas.has(el))return;observedTextareas.add(el);
- const key=textareaHeightKey(el);el.dataset.textareaHeightKey=key;
+/* ---------- text boxes grow with their text ---------- */
+/* Older versions kept the height of every text box ever shown, and never used it. */
+try{localStorage.removeItem("ll-textarea-heights-v1")}catch(error){}
+const fittedTextareas=new WeakSet(),textareasToFit=new Set();
+function attachTextarea(el){
+ if(fittedTextareas.has(el))return;fittedTextareas.add(el);
  el.style.overflow="hidden";el.style.resize="vertical";
- el.addEventListener("input",()=>autoExpandNoteTextarea(el));
- if(textareaResizeObserver)textareaResizeObserver.observe(el);
- requestAnimationFrame(()=>autoExpandNoteTextarea(el))
+ el.addEventListener("input",()=>fitTextareas([el]));
+ if(!textareasToFit.size)requestAnimationFrame(()=>{const boxes=[...textareasToFit];textareasToFit.clear();fitTextareas(boxes)});
+ textareasToFit.add(el)
 }
-function saveTextareaHeight(el){
- const key=el.dataset.textareaHeightKey,height=Math.round(el.getBoundingClientRect().height);
- if(key&&height>0&&TEXTAREA_HEIGHTS[key]!=height){TEXTAREA_HEIGHTS[key]=height;try{localStorage.setItem(TEXTAREA_HEIGHTS_KEY,JSON.stringify(TEXTAREA_HEIGHTS))}catch(e){}}
+/* A box in a closed section is measured when the section is opened, because measuring what isn't shown is slow. */
+document.addEventListener("toggle",({target})=>{if(target.open&&target.tagName=="DETAILS")fitTextareas([...target.querySelectorAll("textarea")].filter(el=>fittedTextareas.has(el)&&!el.style.height))},true);
+/* All boxes are measured before any is changed. One at a time, the browser would lay out the whole page again for each. */
+function fitTextareas(boxes){
+ boxes=boxes.filter(el=>!el.closest("details:not([open])>:not(summary)"));
+ boxes.forEach(el=>{el.style.height="auto"});
+ const setHeights=list=>list.forEach(([el,height])=>{el.style.height=`${height}px`});
+ setHeights(boxes.map(el=>[el,Math.max(Number(el.dataset.minHeight)||48,el.scrollHeight+2)]));
+ for(let i=0;i<3&&boxes.length;i++){
+  boxes=boxes.filter(el=>el.scrollHeight>el.clientHeight);
+  setHeights(boxes.map(el=>[el,el.getBoundingClientRect().height+el.scrollHeight-el.clientHeight]))
+ }
 }
-function autoExpandNoteTextarea(el){
- el.style.height="auto";
- const min=Number(el.dataset.minHeight)||48;
- el.style.height=`${Math.max(min,el.scrollHeight+2)}px`;
- for(let i=0;i<3&&el.scrollHeight>el.clientHeight;i++)el.style.height=`${el.getBoundingClientRect().height+el.scrollHeight-el.clientHeight}px`;
- saveTextareaHeight(el)
+function fitTextareasIn(root){
+ if(root.matches("textarea"))attachTextarea(root);
+ root.querySelectorAll("textarea").forEach(attachTextarea)
 }
-function trackTextareaHeights(root){
- if(root.matches&&root.matches("textarea"))attachTextareaHeight(root);
- if(root.querySelectorAll)root.querySelectorAll("textarea").forEach(attachTextareaHeight)
-}
-const textareaResizeObserver=typeof ResizeObserver=="undefined"?null:new ResizeObserver(entries=>entries.forEach(({target})=>saveTextareaHeight(target)));
-if(!textareaResizeObserver){const saveResizedTextarea=e=>{const target=e.target.closest&&e.target.closest("textarea");if(target)saveTextareaHeight(target)};document.addEventListener("pointerup",saveResizedTextarea);document.addEventListener("mouseup",saveResizedTextarea)}
-trackTextareaHeights(document.body);
-new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{if(node.nodeType==1)trackTextareaHeights(node)}))).observe(document.body,{childList:true,subtree:true});
+fitTextareasIn(document.body);
+new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{if(node.nodeType==1)fitTextareasIn(node)}))).observe(document.body,{childList:true,subtree:true});
 let IOC_LOOKUPS={},IOC_LOOKUP_STATUS={},IOC_LOOKUP_ERRORS={},iocBulkEnrichmentComplete=false,selectedEventIndex=-1;
 const col=t=>colors[t]||(colors[t]=PAL[Object.keys(colors).length%PAL.length]);
 const TYPES=["purview","drive","login","admin","token","gmail","saml","groups","calendar","chat","meet","rules","devices","user-accounts","windows-evtx","checkpoint-harmony","cloudtrail","crowdstrike","defender","duo","entra-id","proofpoint","unknown"];

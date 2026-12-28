@@ -77,8 +77,74 @@ fn list_zones(events: &[Event]) -> Vec<FileZones> {
 /// Why the time of a timeline entry cannot be called UTC, by entry ID.
 pub(crate) type TimeMarks = HashMap<String, &'static str>;
 
+/// The time of an event, and why it cannot be called UTC, if so.
+type TimeCheck = (Option<i64>, Option<&'static str>);
+
+fn check_time(event: &Event) -> TimeCheck {
+    let mark = match timing(event) {
+        Some(timed) if timed.label == times::UNKNOWN_LABEL => Some("time zone unknown"),
+        Some(_) => None,
+        None => Some("time zone not checked"),
+    };
+    (event.ts, mark)
+}
+
+/// What was found for the timeline of the last case, by log file. An event that is not there is `None`.
+/// Without this, opening the Timeline would read every log set again.
+struct CheckedTimes {
+    folder: PathBuf,
+    files: HashMap<PathBuf, (sync::FileStamp, HashMap<u64, Option<TimeCheck>>)>,
+}
+static LAST_CHECK: Mutex<Option<CheckedTimes>> = Mutex::new(None);
+
+/// Checks the times of some events of a log set. The file is read only for events that were not checked
+/// since it last changed.
+fn check_times<'a>(
+    folder: &std::path::Path,
+    repo_id: &str,
+    ids: impl Iterator<Item = &'a u64>,
+) -> HashMap<u64, Option<TimeCheck>> {
+    let ids: HashSet<u64> = ids.copied().collect();
+    // Taken before the file is read, so that a change made meanwhile is noticed the next time.
+    let file = repository_event_path(folder, repo_id)
+        .ok()
+        .and_then(|path| sync::file_stamp(&path).map(|stamp| (path, stamp)));
+    if let (Some((path, stamp)), Some(last)) = (&file, LAST_CHECK.lock().unwrap().as_ref()) {
+        if let Some((seen, checked)) = last.files.get(path) {
+            if last.folder == folder
+                && seen == stamp
+                && ids.iter().all(|id| checked.contains_key(id))
+            {
+                return checked.clone();
+            }
+        }
+    }
+    let mut checked: HashMap<_, _> = ids.iter().map(|id| (*id, None)).collect();
+    let Ok(events) = read_repository_events(folder, repo_id) else {
+        return checked;
+    };
+    for event in events.iter().filter(|event| ids.contains(&event.id)) {
+        checked
+            .entry(event.id)
+            .and_modify(|check| *check = check.or_else(|| Some(check_time(event))));
+    }
+    if let Some((path, stamp)) = file {
+        let mut last = LAST_CHECK.lock().unwrap();
+        if last.as_ref().is_none_or(|last| last.folder != folder) {
+            *last = Some(CheckedTimes {
+                folder: folder.into(),
+                files: HashMap::new(),
+            });
+        }
+        if let Some(last) = last.as_mut() {
+            last.files.insert(path, (stamp, checked.clone()));
+        }
+    }
+    checked
+}
+
 /// Finds the timeline entries whose event has no confirmed time zone. Entries typed in by an analyst, or
-/// whose time an analyst corrected, are not marked. This reads every log set that the timeline uses.
+/// whose time an analyst corrected, are not marked.
 pub(crate) fn timeline_marks(case: &Case, folder: &std::path::Path) -> TimeMarks {
     let mut pins: BTreeMap<&str, HashMap<u64, Vec<&Tl>>> = BTreeMap::new();
     for pin in case.timeline.iter().filter(|pin| pin.ts.is_some()) {
@@ -95,23 +161,23 @@ pub(crate) fn timeline_marks(case: &Case, folder: &std::path::Path) -> TimeMarks
             .push(pin);
     }
     let mut marks = TimeMarks::new();
-    for (repo, mut pins) in pins {
-        for event in read_repository_events(folder, repo).unwrap_or_default() {
-            let Some(pins) = pins.remove(&event.id) else {
-                continue;
-            };
-            let mark = match timing(&event) {
-                Some(timed) if timed.label == times::UNKNOWN_LABEL => "time zone unknown",
-                Some(_) => continue,
-                None => "time zone not checked",
-            };
-            for pin in pins.into_iter().filter(|pin| pin.ts == event.ts) {
-                marks.insert(pin.id.clone(), mark);
+    for (repo, pins) in pins {
+        let checked = check_times(folder, repo, pins.keys());
+        for (id, pins) in pins {
+            match checked.get(&id).copied().flatten() {
+                Some((ts, Some(mark))) => {
+                    for pin in pins.into_iter().filter(|pin| pin.ts == ts) {
+                        marks.insert(pin.id.clone(), mark);
+                    }
+                }
+                Some((_, None)) => {}
+                // The logs were removed or cannot be read, so nothing backs these times up.
+                None => {
+                    for pin in pins {
+                        marks.insert(pin.id.clone(), "time zone not checked");
+                    }
+                }
             }
-        }
-        // The logs were removed or cannot be read, so nothing backs these times up.
-        for pin in pins.into_values().flatten() {
-            marks.insert(pin.id.clone(), "time zone not checked");
         }
     }
     marks
@@ -362,6 +428,18 @@ mod tests {
             marked(&data.events, &data.case, &folder),
             ["follows", "other file"]
         );
+        // An entry added after the first check is looked up too, though the logs are the same.
+        let mut more = data.case.clone();
+        more.timeline.push(Tl {
+            id: "added".into(),
+            ts: Some(NOON),
+            ev: Some(99),
+            ..Default::default()
+        });
+        for _ in 0..2 {
+            let marks = timeline_marks(&more, &folder);
+            assert_eq!((marks.len(), marks["added"]), (3, "time zone not checked"));
+        }
         assert_eq!(marked(&[], &data.case, &folder).len(), 3);
         let mut set = |zone: &str| {
             let zone_value = times::chosen_zone(zone).unwrap();
