@@ -1,7 +1,7 @@
 // Run with: node --test tests/origins.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { timelineOrigins, iocOrigin, lineOrigin, markLines, followEdit, lineSources, withGuesses, writtenBy, addedBy, paintPieces, originHref } = require("../static/origins.js");
+const { timelineOrigins, iocOrigin, lineOrigin, markLines, followEdit, rememberLines, bringBack, lineSources, withGuesses, writtenBy, addedBy, paintPieces, originHref } = require("../static/origins.js");
 const { mergeTimeline, mergeIoc } = require("../static/duplicates.js");
 const { mergeVersions, mergeLookups } = require("../static/merge.js");
 const { applyPlan } = require("../static/ai-import.js");
@@ -71,6 +71,26 @@ test("lines keep their origin when they are split, joined, moved or pushed down"
   const edit = from("One", "Two");
   edit(["Two"]);
   assert.deepEqual(edit(["Two", "One"]), [[["Two", "ai"]], [["One", "ai"]]]);
+});
+
+test("undoing a change brings back the earlier marks", () => {
+  const earlier = new Map();
+  let lines = ["Opened it in edge", "Second", "Older"], list = markLines([], "f", ["Opened it in edge", "Second"], ai, lines);
+  const first = list, edit = (after) => {
+    rememberLines(earlier, list, "f", lines);
+    list = bringBack(earlier, followEdit(list, "f", lines, after, me), list);
+    lines = after;
+  };
+  const start = lines;
+  for (const changed of [["Opened it in Edge", "Second", "Older"], ["Opened it in edgeSecond", "Older"], ["Opened it in edge", "Second", "Older."]]) {
+    edit(changed);
+    const marks = list;
+    edit(start);
+    assert.deepEqual(new Set(list), new Set(first));
+    edit(changed);
+    for (const line of changed) assert.deepEqual(list.find(({ text }) => text === line), marks.find(({ text }) => text === line));
+    edit(start);
+  }
 });
 
 test("a line that was replaced is the analyst's own", () => {
@@ -149,4 +169,22 @@ test("the pieces behind a box are its whole text", () => {
     assert.equal(pieces.map(({ text }) => text).join(""), text);
     assert.deepEqual(pieces.filter(({ origin }) => origin).slice(0, 2).map(({ text, origin, part }) => [text, origin.from, part]), [[" b", "ai", false], [".", "person", true]]);
   }
+});
+
+test("a line that gets its old text back gets its old mark back", () => {
+  const ai = { from: "ai", at: 1 }, me = { from: "person", at: 2 }, memory = new Map();
+  let list = [{ field: "f", text: "Over the edge", origin: ai }], lines = ["Over the edge", "Nobody knows"];
+  const edit = (after) => {
+    rememberLines(memory, list, "f", lines);
+    list = bringBack(memory, followEdit(list, "f", lines, after, me), list);
+    lines = after;
+  };
+  edit(["Over the Edge", "Nobody knows"]);
+  assert.deepEqual(list[0].parts, [{ start: 9, end: 10, origin: me }]);
+  edit(["Over the edge", "Nobody knows"]);
+  assert.deepEqual(list, [{ field: "f", text: "Over the edge", origin: ai }]);
+  edit(["Over the edge", "Nobody knows."]);
+  assert.equal(list.length, 2);
+  edit(["Over the edge", "Nobody knows"]);
+  assert.deepEqual(list, [{ field: "f", text: "Over the edge", origin: ai }]);
 });

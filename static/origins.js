@@ -88,6 +88,21 @@ function followEdit(list,field,before,after,typed){
  const texts=new Set(after.map(trimmed)),edited=now.trim()?new Set(oldLines.map(trimmed)):new Set();
  return[...(list||[]).filter(item=>item.field!==field||texts.has(item.text)||!edited.has(item.text)&&item.origin.from!=="person"),...added]
 }
+/* A line that gets its old text back, such as with Ctrl+Z, gets its old mark back too. `memory` has the lines as they
+   were before each edit, with null for those that nothing was stored about. */
+const lineKey=(field,text)=>`${field}\n${trimmed(text)}`;
+function rememberLines(memory,list,field,before){
+ for(const line of before){
+  const item=lineItem(list,field,line);
+  if(trimmed(line)&&(item?.origin.from!=="person"||item.parts))memory.set(lineKey(field,line),item)
+ }
+}
+function bringBack(memory,followed,known){
+ return followed.flatMap(item=>{
+  const key=lineKey(item.field,item.text);if(known.includes(item)||!memory.has(key))return[item];
+  const old=memory.get(key);return old?[old]:[]
+ })
+}
 /* When someone wrote a line, from the audit trail. `entries` are its entries, the newest first. */
 function writtenBy(entries,field,text){
  const lines=value=>String(value||"").split(/\r?\n/).map(trimmed),says=value=>trimmed(value)===text||lines(value).includes(text);
@@ -140,7 +155,7 @@ function originHref(origin,caseId){
  if(origin.from==="graph"&&origin.value)return at("graph",{focus:`${origin.kind}:${origin.value}`});
  return""
 }
-const tested={timelineOrigins,entityOrigin,iocOrigin,lineOrigin,markLines,followEdit,lineSources,withGuesses,writtenBy,addedBy,paintPieces,originHref};
+const tested={timelineOrigins,entityOrigin,iocOrigin,lineOrigin,markLines,followEdit,rememberLines,bringBack,lineSources,withGuesses,writtenBy,addedBy,paintPieces,originHref};
 if(inNode){module.exports=tested;return}
 
 /* ---------- the page ---------- */
@@ -226,11 +241,14 @@ function drawLineMarks(field=""){
 }
 /* Call after adding lines to a field. */
 function markAdded(field,added,origin){C.line_origins=markLines(C.line_origins,field,added,origin,duplicateLines(field).lines)}
+let earlierLines={caseId:"",memory:new Map()};
 /* Changes a text box that the analyst types in. `change` stores the new text. What was only a guess is kept once the
    line changes, because its text no longer gives it away. */
 function editLines(field,change){
- const before=[...fieldLines(field)],stored=new Set(C.line_origins||[]),known=withGuesses(C.line_origins,field,before,lineGuesser()(field));change();
- const followed=followEdit(known,field,before,fieldLines(field),typedOrigin()),guessed=new Set(known.filter(item=>!stored.has(item)));
+ if(earlierLines.caseId!==C.id)earlierLines={caseId:C.id,memory:new Map()};
+ const before=[...fieldLines(field)],stored=new Set(C.line_origins||[]),known=withGuesses(C.line_origins,field,before,lineGuesser()(field));
+ rememberLines(earlierLines.memory,C.line_origins,field,before);change();
+ const followed=bringBack(earlierLines.memory,followEdit(known,field,before,fieldLines(field),typedOrigin()),known),guessed=new Set(known.filter(item=>!stored.has(item)));
  C.line_origins=followed.filter(item=>!guessed.has(item));drawLineMarks(field)
 }
 /* A choice or a date has no text to follow: who changed it chose all of it. */
