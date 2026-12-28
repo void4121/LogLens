@@ -41,6 +41,8 @@ pub(crate) struct Filter {
     pub(crate) to: Option<i64>,
     pub(crate) limit: Option<usize>,
     pub(crate) offset: Option<usize>,
+    /// Answers with the page that this event is on, instead of the page at `offset`.
+    pub(crate) around: Option<u64>,
     pub(crate) desc: Option<bool>,
     pub(crate) all_facets: Option<bool>,
     pub(crate) column_metadata: Option<bool>,
