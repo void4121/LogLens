@@ -2,7 +2,8 @@
 /* Where something in a case was added from: a finding, Trace back, a log event, the graph, a note and so on.
    What someone typed has an origin too, "person". It doesn't say who, because LogLens has no accounts.
    Each entry keeps its own `origin`. Lines of the text boxes on Overview have no entry of their own, so theirs are in
-   `C.line_origins`, found by the text of the line. The mark that shows an origin opens the place it names. */
+   `C.line_origins`, found by the text of the line. When someone changes such a line, `parts` says which of its text is
+   theirs. The mark that shows an origin opens the place it names. */
 (root=>{
 const inNode=typeof module!=="undefined"&&module.exports;
 const NAMES={finding:"Findings",trace:"Trace back",logs:"Logs",graph:"Graph",note:"Investigator notes",ai:"AI import",details:"Case details",playbook:"Playbook",person:"Investigator",created:"New case",unknown:"Not recorded"};
@@ -30,35 +31,62 @@ function iocOrigin(ioc,entities=[]){
 }
 
 /* ---------- lines ---------- */
-const lineOrigin=(list,field,text)=>(list||[]).find(item=>item.field===field&&item.text===trimmed(text))?.origin||null;
+const lineItem=(list,field,text)=>(list||[]).find(item=>item.field===field&&item.text===trimmed(text))||null;
+const lineOrigin=(list,field,text)=>lineItem(list,field,text)?.origin||null;
 /* Remembers where new lines came from. `lines` is the whole field as it is now: what is no longer in it is forgotten. */
 function markLines(list,field,added,origin,lines){
- const now=new Set(lines.map(trimmed)),fresh=new Set(added.map(trimmed).filter(text=>text&&now.has(text)));
+ const now=new Set(lines.flatMap(text=>String(text??"").split(/\r?\n/)).map(trimmed)),fresh=new Set(added.flatMap(text=>String(text??"").split(/\r?\n/)).map(trimmed).filter(text=>text&&now.has(text)));
  return[...(list||[]).filter(item=>item.field!==field||now.has(item.text)&&!fresh.has(item.text)),...[...fresh].map(text=>({field,text,origin}))]
 }
-/* Still the same line after an edit. One that was mostly replaced is the analyst's own. */
-function stillThere(before,after){
- const shorter=Math.min(before.length,after.length);let start=0,end=0;
- while(start<shorter&&before[start]===after[start])start++;
- while(end<shorter-start&&before.at(-1-end)===after.at(-1-end))end++;
- return after.length>0&&(start+end)*3>=before.length
+/* The origin of each character of a line. */
+function owners(line,item){
+ const all=new Array(line.length).fill(item?.origin||null),offset=line.length-line.trimStart().length;
+ for(const {start,end,origin} of item?.parts||[])all.fill(origin,offset+start,offset+end);
+ return all
 }
-/* Keeps the origins of lines while they are edited. `before` and `after` are all lines of the field. */
-function followLines(list,field,before,after){
- if(!(list||[]).some(item=>item.field===field))return list||[];
- const old=before.map(trimmed),now=after.map(trimmed);let start=0,end=0;
- while(start<Math.min(old.length,now.length)&&old[start]===now[start])start++;
- while(end<Math.min(old.length,now.length)-start&&old.at(-1-end)===now.at(-1-end))end++;
- const changed=new Map();
- for(let i=start;i<Math.min(old.length,now.length)-end;i++)if(old[i]&&!now.includes(old[i])&&stillThere(old[i],now[i]))changed.set(old[i],now[i]);
- return changed.size?list.map(item=>item.field===field&&changed.has(item.text)?{...item,text:changed.get(item.text)}:item):list
+const placeOf=origin=>{if(!origin)return"";const {at,...place}=noNames(origin);return JSON.stringify(place)};
+/* What to keep for a line, from the origin of each of its characters: the origin of most of the text that nobody typed,
+   and the parts that are from elsewhere. A line without such text is the analyst's own. */
+function itemOf(field,line,all,typed){
+ const offset=line.length-line.trimStart().length,text=trimmed(line),runs=[];
+ for(let index=0;index<text.length;index++){
+  const origin=all[offset+index]||{from:"unknown"},last=runs.at(-1),blank=/\s/.test(text[index]);
+  if(last&&(blank||placeOf(last.origin)===placeOf(origin))){last.end=index+1;last.size+=blank?0:1}else runs.push({start:index,end:index+1,size:1,origin})
+ }
+ const sizes=new Map();for(const {origin,size} of runs)if(origin.from!=="person")sizes.set(placeOf(origin),(sizes.get(placeOf(origin))||0)+size);
+ const most=[...sizes].sort((a,b)=>b[1]-a[1])[0]?.[0],origin=runs.find(run=>placeOf(run.origin)===most)?.origin;
+ if(!origin)return{field,text,origin:runs[0]?.origin||typed};
+ const parts=runs.filter(run=>placeOf(run.origin)!==most).map(({start,end,origin})=>({start,end,origin}));
+ return{field,text,origin,...(parts.length?{parts}:{})}
 }
-/* Lines that someone typed: what is in `after`, wasn't in `before`, and doesn't come from anywhere else. */
-function markTyped(list,field,before,after,origin){
- const old=new Set(before.map(trimmed)),now=new Set(after.map(trimmed));
- const kept=(list||[]).filter(item=>item.field!==field||item.origin.from!=="person"||now.has(item.text));
- const fresh=[...now].filter(text=>text&&!old.has(text)&&!lineOrigin(kept,field,text));
- return[...kept,...fresh.map(text=>({field,text,origin}))]
+/* Follows the lines of a field through an edit. Only what was added or changed is `typed`. `before` and `after` are all
+   lines of the field. */
+function followEdit(list,field,before,after,typed){
+ let first=0,last=0;const shorter=Math.min(before.length,after.length);
+ while(first<shorter&&before[first]===after[first])first++;
+ while(last<shorter-first&&before.at(-1-last)===after.at(-1-last))last++;
+ const oldLines=before.slice(first,before.length-last),newLines=after.slice(first,after.length-last);
+ const old=oldLines.join("\n"),now=newLines.join("\n"),all=oldLines.flatMap((line,index)=>[...(index?[null]:[]),...owners(line,lineItem(list,field,line))]);
+ const room=Math.min(old.length,now.length),half=code=>code>=0xd800&&code<0xdc00;let start=0,end=0;
+ while(start<room&&old[start]===now[start])start++;
+ if(start&&half(old.charCodeAt(start-1)))start--;
+ while(end<room-start&&old.at(-1-end)===now.at(-1-end))end++;
+ if(end&&half(old.charCodeAt(old.length-end-1)))end--;
+ // Text typed over a line may begin or end with the same letters by chance. Little of the line is left then.
+ const head=start-(old.lastIndexOf("\n",start-1)+1),until=old.indexOf("\n",old.length-end),tail=(until<0?old.length:until)-(old.length-end),gone=old.length-end-start;
+ const kept=head+tail,own=gone>3&&(kept<3||now.length-end>start&&kept*3<kept+gone);
+ const next=[...all.slice(0,start),...new Array(now.length-end-start).fill(typed),...all.slice(old.length-end)];
+ if(own)next.fill(typed,start-head,now.length-end+tail);
+ const added=[];let at=0;
+ for(const line of newLines){
+  const text=trimmed(line);
+  // A line that is known already was moved or put back.
+  if(text&&![...(list||[]),...added].some(item=>item.field===field&&item.text===text))added.push(itemOf(field,line,next.slice(at,at+line.length),typed));
+  at+=line.length+1
+ }
+ // Lines that were cut are remembered, because they may be pasted elsewhere.
+ const texts=new Set(after.map(trimmed)),edited=now.trim()?new Set(oldLines.map(trimmed)):new Set();
+ return[...(list||[]).filter(item=>item.field!==field||texts.has(item.text)||!edited.has(item.text)&&item.origin.from!=="person"),...added]
 }
 /* When someone wrote a line, from the audit trail. `entries` are its entries, the newest first. */
 function writtenBy(entries,field,text){
@@ -75,33 +103,30 @@ function addedBy(entries,area,id){
 }
 /* Test builds kept the account and the computer of whoever typed something. They are not shown. */
 const noNames=origin=>["person","created"].includes(origin.from)?{from:origin.from,at:origin.at}:origin;
-/* The marks of one text box: which lines came from where. Lines from the same place are listed together. */
-function lineGroups(list,field,lines){
- const groups=new Map();
- lines.forEach((line,index)=>{
-  const origin=lineOrigin(list,field,line);if(!origin)return;
-  const {at,...place}=noNames(origin),key=JSON.stringify(place);
-  if(groups.has(key))groups.get(key).lines.push(index+1);else groups.set(key,{origin,lines:[index+1]})
- });
- return[...groups.values()]
+/* The places that some lines came from, each once. */
+function lineSources(list,field,lines){
+ const places=new Map();
+ for(const line of lines)for(const {text,origin} of linePieces(line,lineItem(list,field,line)))if(origin&&trimmed(text)&&!places.has(placeOf(origin)))places.set(placeOf(origin),origin);
+ return[...places.values()]
 }
 /* Lines from before origins were kept: `guess` works out where a line is from by its text. */
 function withGuesses(list,field,lines,guess){
  const known=list||[],texts=[...new Set(lines.map(trimmed))].filter(text=>text&&!lineOrigin(known,field,text));
  return[...known,...texts.map(text=>({field,text,origin:guess(text)})).filter(({origin})=>origin)]
 }
-/* What to paint behind a text box: its rows, each made of the pieces that have an origin of their own. Several entries
-   can share a row, such as "a@example.org, b@example.org". `lines` are the entries. */
-function paintRows(text,lines,originOf){
- const rows=text.split(/\r?\n/),from=line=>originOf(line)?.from||"";
- if(rows.length>1||lines.length<2)return rows.map(row=>[{text:row,from:from(row)}]);
- return[text.split(/([,;])/).map((piece,index)=>({text:piece,from:index%2?"":from(piece)}))]
+/* A line as pieces from one place each. `part` is set for what was added to a line that is from elsewhere. */
+function linePieces(line,item){
+ const offset=line.length-line.trimStart().length,pieces=[];let at=0;
+ const add=(end,origin,part)=>{if(end>at)pieces.push({text:line.slice(at,end),origin,part});at=Math.max(at,end)};
+ for(const {start,end,origin} of item?.parts||[]){add(offset+start,item.origin,false);add(offset+end,origin,true)}
+ add(line.length,item?.origin||null,false);
+ return pieces
 }
-/* "Line 2" or "Lines 2-4, 7". Entries that share a row are items. */
-function lineNumbers(numbers,word="Line"){
- const runs=[];
- for(const number of numbers){const last=runs.at(-1);if(last&&last[1]===number-1)last[1]=number;else runs.push([number,number])}
- return`${word}${numbers.length===1?"":"s"} ${runs.map(([from,to])=>from===to?from:`${from}-${to}`).join(", ")}`
+/* What to paint behind a text box, as pieces that together are its text. Several entries can share a row, such as
+   "a@example.org, b@example.org". `lines` are the entries. */
+function paintPieces(text,lines,itemFor){
+ const between=!text.includes("\n")&&lines.length>1?/([,;])/:/(\r?\n)/;
+ return text.split(between).flatMap((piece,index)=>index%2?[{text:piece,origin:null,part:false}]:linePieces(piece,itemFor(piece)))
 }
 
 /* ---------- going back ---------- */
@@ -115,7 +140,7 @@ function originHref(origin,caseId){
  if(origin.from==="graph"&&origin.value)return at("graph",{focus:`${origin.kind}:${origin.value}`});
  return""
 }
-const tested={timelineOrigins,entityOrigin,iocOrigin,lineOrigin,markLines,followLines,lineGroups,withGuesses,markTyped,writtenBy,addedBy,paintRows,lineNumbers,originHref};
+const tested={timelineOrigins,entityOrigin,iocOrigin,lineOrigin,markLines,followEdit,lineSources,withGuesses,writtenBy,addedBy,paintPieces,originHref};
 if(inNode){module.exports=tested;return}
 
 /* ---------- the page ---------- */
@@ -147,17 +172,16 @@ function entryOrigins(area,item){
 function drawEntryMarks(){root.document.querySelectorAll("#p-report [data-report-sources]").forEach(list=>{list.outerHTML=reportSources(list.dataset.reportSources)})}
 const newOrigin=(from,more={})=>({from,...more,at:Date.now()});
 const eventOrigin=event=>newOrigin("logs",{name:event.file||event.source,ev:event.id,repo:activeLogRepoId});
-/* `prefix` says what the mark is about, when it isn't the whole entry. */
-function originMark(origin,prefix=""){
+function originMark(origin){
  if(!origin||!NAMES[origin.from])return"";
- if(origin.from==="unknown")return`<span class="origin-mark unknown" title="LogLens didn't keep track of this when it was added">${prefix?`<span>${esc(prefix)}</span>`:""}Source not recorded</span>`;
+ if(origin.from==="unknown")return`<span class="origin-mark unknown" title="LogLens didn't keep track of this when it was added">Source not recorded</span>`;
  if(["person","created"].includes(origin.from)){
   const how=origin.from==="person"?"Entered by an investigator":"Filled in when the case was created";
-  return`<span class="origin-mark" data-from="${origin.from}" title="${esc(`${how}${origin.at?`, ${fmtInDisplayZone(origin.at)}`:""}`)}">${prefix?`<span>${esc(prefix)}</span>`:""}<b>${NAMES[origin.from]}</b></span>`
+  return`<span class="origin-mark" data-from="${origin.from}" title="${esc(`${how}${origin.at?`, ${fmtInDisplayZone(origin.at)}`:""}`)}"><b>${NAMES[origin.from]}</b></span>`
  }
  const name=NAMES[origin.from],href=originHref(origin,CID),note=origin.from==="note"&&origin.target&&C.notes_log?.some(({id})=>id===origin.target);
  const added=origin.at?`Added from ${name} on ${fmtInDisplayZone(origin.at)}`:`From ${name}`,detail=origin.name?`: ${origin.name}`:"";
- const inside=`${prefix?`<span>${esc(prefix)}</span>`:""}<b>${esc(name)}</b>${origin.name?`<span class="origin-name">${esc(origin.name)}</span>`:""}`;
+ const inside=`<b>${esc(name)}</b>${origin.name?`<span class="origin-name">${esc(origin.name)}</span>`:""}`;
  if(href)return`<a class="origin-mark" data-from="${origin.from}" href="${esc(href)}" title="${esc(`${added}${detail}. Click to open it.`)}">${inside}</a>`;
  if(note)return`<button type="button" class="origin-mark" data-from="note" data-origin-note="${esc(origin.target)}" title="${esc(`${added}. Click to open the note.`)}">${inside}</button>`;
  return`<span class="origin-mark" data-from="${origin.from}" title="${esc(added+detail)}">${inside}</span>`
@@ -167,14 +191,12 @@ const originMarks=origins=>{const marks=origins.map(origin=>originMark(origin)).
 const lineMarkBox=(field,index="")=>`<div class="origin-marks" data-line-marks="${esc(field)}" data-line-index="${index}"></div>`;
 const CASE_TITLE="case_title";
 const fieldLines=field=>field===CASE_TITLE?[C.title||""]:duplicateLines(field).lines;
-/* Numbers the lines of a text box and colors each like its mark, so that "Lines 2-4" can be found. This is a copy of the
-   text behind the box, laid out in the same way. Nothing is measured, because that is slow. */
-function paintLines(area,lines,originOf){
+/* Colors the text of a box like its marks. This is a copy of the text behind the box, laid out in the same way. Nothing is
+   measured, because that is slow. */
+function paintText(area,pieces){
  let box=area.closest(".line-box");
  if(!box){box=root.document.createElement("span");box.className="line-box";area.replaceWith(box);box.innerHTML='<span class="line-paint" aria-hidden="true"></span>';box.append(area);area.addEventListener("scroll",()=>{box.firstChild.scrollTop=area.scrollTop})}
- const rows=lines.filter(trimmed).length>1?paintRows(area.value,lines,originOf):[];
- box.classList.toggle("numbered",rows.length>1);
- box.firstChild.innerHTML=rows.map(row=>rows.length>1?`<span class="line-row" data-from="${row[0].from}">${esc(row[0].text)||"&#8203;"}</span>`:row.map(({text,from})=>`<span data-from="${from}">${esc(text)}</span>`).join("")).join("")
+ box.firstChild.innerHTML=pieces.map(({text,origin,part})=>origin?`<span data-from="${origin.from}"${part?" data-part":""}>${esc(text)}</span>`:esc(text)).join("")
 }
 /* Guesses only from the exact text that LogLens writes, or from the audit trail. */
 function lineGuesser(){
@@ -191,16 +213,15 @@ function drawLineMarks(field=""){
  const guess=lineGuesser(),known=(name,lines)=>withGuesses(C.line_origins,name,lines,text=>guess(name)(text)||unknownOrigin());
  root.document.querySelectorAll("#p-overview [data-line-sources]").forEach(box=>{
   const name=box.dataset.lineSources;if(field&&name!==field)return;
-  const lines=fieldLines(name),places=new Set(lineGroups(known(name,lines),name,lines).filter(({origin})=>origin.from!=="unknown").map(({origin})=>origin.from).filter(from=>NAMES[from]));
+  const lines=fieldLines(name),places=new Set(lineSources(known(name,lines),name,lines).map(({from})=>from).filter(from=>from!=="unknown").filter(from=>NAMES[from]));
   box.innerHTML=[...places].map(from=>`<span class="origin-mark" data-from="${from}" title="Open the section to see which lines are from here."><b>${NAMES[from]}</b></span>`).join("")
  });
  root.document.querySelectorAll(":is(#p-overview,#p-report) [data-line-marks]").forEach(box=>{
   const name=box.dataset.lineMarks,index=box.dataset.lineIndex;if(field&&name!==field)return;
-  const lines=fieldLines(name),origins=known(name,lines);
-  if(index!==""){box.innerHTML=originMark(lineOrigin(origins,name,lines[index]));return}
-  const area=box.parentElement.querySelector("textarea"),word=area&&!area.value.includes("\n")?"Item":"Line";
-  box.innerHTML=lineGroups(origins,name,lines).map(group=>originMark(group.origin,lines.filter(trimmed).length>1?lineNumbers(group.lines,word):"")).join("");
-  if(area)paintLines(area,lines,line=>lineOrigin(origins,name,line))
+  const lines=index===""?fieldLines(name):[fieldLines(name)[index]||""],items=known(name,lines),sources=lineSources(items,name,lines),area=box.parentElement.querySelector("textarea");
+  box.innerHTML=sources.map(origin=>originMark(origin)).join("");
+  // One line from one place needs no color, because its mark is right below it.
+  if(area)paintText(area,sources.length>1||lines.filter(trimmed).length>1?paintPieces(area.value,lines,line=>lineItem(items,name,line)):[])
  })
 }
 /* Call after adding lines to a field. */
@@ -208,10 +229,9 @@ function markAdded(field,added,origin){C.line_origins=markLines(C.line_origins,f
 /* Changes a text box that the analyst types in. `change` stores the new text. What was only a guess is kept once the
    line changes, because its text no longer gives it away. */
 function editLines(field,change){
- const before=[...fieldLines(field)],old=new Set(before.map(trimmed)),stored=new Set(C.line_origins||[]);
- const known=withGuesses(C.line_origins,field,before,text=>{const origin=lineGuesser()(field)(text);return origin?.from==="created"?null:origin});change();
- const after=fieldLines(field),followed=followLines(known,field,before,after).filter(item=>stored.has(item)||!old.has(item.text));
- C.line_origins=markTyped(followed,field,before,after,typedOrigin());drawLineMarks(field)
+ const before=[...fieldLines(field)],stored=new Set(C.line_origins||[]),known=withGuesses(C.line_origins,field,before,lineGuesser()(field));change();
+ const followed=followEdit(known,field,before,fieldLines(field),typedOrigin()),guessed=new Set(known.filter(item=>!stored.has(item)));
+ C.line_origins=followed.filter(item=>!guessed.has(item));drawLineMarks(field)
 }
 /* A choice or a date has no text to follow: who changed it chose all of it. */
 function editChoice(field,change){change();markAdded(field,fieldLines(field),typedOrigin());drawLineMarks(field)}

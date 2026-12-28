@@ -236,9 +236,8 @@ dialog#evidence-preview-dialog::backdrop{background:#050a12a8;backdrop-filter:bl
 .origin-mark{display:inline-flex;align-items:center;gap:6px;max-width:min(420px,100%);padding:2px 9px;border:1px solid color-mix(in srgb,var(--from) 55%,var(--pan));border-radius:999px;background:color-mix(in srgb,var(--from) 15%,var(--pan));color:color-mix(in srgb,var(--from) 15%,var(--tx));font-size:13px;font-weight:400;line-height:1.5;text-align:left;white-space:nowrap;--from:#7c8799}
 [data-from="person"]{--from:#e0ae00}[data-from="playbook"]{--from:#8b5cf6}[data-from="ai"]{--from:#e0479e}[data-from="details"]{--from:#0d9488}[data-from="finding"]{--from:#e5484d}[data-from="trace"]{--from:#f07318}[data-from="logs"]{--from:#2b7de9}[data-from="graph"]{--from:#06a3c9}[data-from="note"]{--from:#3a9d4b}
 .line-box{position:relative;display:block}.line-box>textarea{position:relative;display:block;margin:0;background:transparent}
-.line-paint{position:absolute;inset:0;overflow:hidden;padding:9px 11px;border:1px solid transparent;border-radius:var(--radius-sm);background:color-mix(in srgb,var(--pan2) 76%,var(--bg));color:transparent;line-height:1.45;white-space:pre-wrap;overflow-wrap:break-word;pointer-events:none;user-select:none}.report-field .line-paint{font-size:13px}
-.line-paint [data-from]:not([data-from=""],[data-from="unknown"]){background:color-mix(in srgb,var(--from,#7c8799) 17%,transparent)}
-.line-box.numbered>textarea{padding-left:46px}.numbered>.line-paint{padding-inline:0;counter-reset:line}.line-row{position:relative;display:block;box-shadow:inset 4px 0 var(--from,transparent);padding:0 11px 0 46px;counter-increment:line}.line-row::before{content:counter(line);position:absolute;left:0;width:36px;box-sizing:border-box;padding-right:8px;color:var(--mut);text-align:right;font-variant-numeric:tabular-nums}
+.line-paint{position:absolute;inset:0;overflow:hidden;padding:9px 11px;border:1px solid transparent;border-radius:var(--radius-sm);background:color-mix(in srgb,var(--pan2) 76%,var(--bg));color:transparent;line-height:1.45;letter-spacing:normal;white-space:pre-wrap;overflow-wrap:break-word;pointer-events:none;user-select:none}.report-field .line-paint{font-size:13px}
+.line-paint [data-from]{border-radius:3px}.line-paint [data-from]:not([data-from="unknown"]){background:color-mix(in srgb,var(--from,#7c8799) 20%,transparent)}.line-paint [data-part][data-from]{background:color-mix(in srgb,var(--from,#7c8799) 55%,transparent)}
 .origin-mark b{color:color-mix(in srgb,var(--from) 45%,var(--tx))}a.origin-mark b,button.origin-mark b{text-decoration:underline;text-underline-offset:3px}a.origin-mark:hover,button.origin-mark:hover{border-color:var(--from)}.origin-name{overflow:hidden;text-overflow:ellipsis}
 .timeline-item.picked .timeline-card-body{border-color:#e39319;box-shadow:0 0 0 2px #e39319;background:color-mix(in srgb,#e39319 9%,var(--pan))}.origin-found{animation:origin-found 2.5s ease-out}@keyframes origin-found{0%,40%{outline:2px solid var(--acc);outline-offset:4px}100%{outline:2px solid transparent;outline-offset:4px}}
 #p-findings{max-width:none}.findings-page{max-width:1080px;margin:0 auto}
@@ -2391,11 +2390,11 @@ async function rGraph(){const currentRender=++graphRender;C.edges=C.edges||[];C.
  const sharedCases=api(`/cases/${CID}/related`).then(r=>r.json()).then(found=>caseLinks(C?.links||[],found).related).catch(()=>[]);
  const g=await fetch(base()+"/graph?group="+gGroup+"&repo="+encodeURIComponent(activeLogRepoId)+(gAll?"&all=true":"")).then(r=>r.json());
  const early=gView=="focus"&&gFocusId.startsWith("case:")?await sharedCases:[];
+ const linkedCases=caseLinks(C?.links||[]).linked,names=new Map(linkedCases.length?(await api("/cases").then(r=>r.json()).catch(()=>[])).map(({id,title})=>[id,title]):[]);
  if(TAB!="graph"||currentRender!=graphRender)return;
  let N=g.nodes.map(n=>({...n,x:0,y:0,vx:0,vy:0,fx:null,fy:null}));const byId=Object.fromEntries(N.map(n=>[n.id,n]));let E=g.edges.map(e=>({...e}));
- const cases=new Map();early.forEach(r=>cases.set(r.id,{title:r.title,shared:r.shared}));caseLinks(C.links).linked.forEach(l=>{if(!cases.has(l.id))cases.set(l.id,{title:l.id,shared:[]})});
- api("/cases").then(r=>r.json()).then(all=>{cases.forEach((v,id)=>{const c=all.find(x=>x.id==id),nd=byId["case:"+id];if(c&&nd)nd.value=c.title})});
- cases.forEach((v,id)=>{const nd={id:"case:"+id,kind:"case",value:v.title,ioc:true,n:0,x:0,y:0,vx:0,vy:0,fx:null,fy:null,caseId:id};N.push(nd);byId[nd.id]=nd;
+ const cases=new Map();early.forEach(r=>cases.set(r.id,{title:r.title,shared:r.shared}));linkedCases.forEach(l=>{if(!cases.has(l.id))cases.set(l.id,{title:names.get(l.id)||l.id,shared:[]})});
+  cases.forEach((v,id)=>{const nd={id:"case:"+id,kind:"case",value:v.title,ioc:true,n:0,x:0,y:0,vx:0,vy:0,fx:null,fy:null,caseId:id};N.push(nd);byId[nd.id]=nd;
   v.shared.forEach(sv=>{const t=N.find(n=>n.value==sv&&n.kind!="case");if(t)E.push({a:t.id,b:nd.id,w:1})})});
  C.edges.forEach(e=>{if(byId[e.a]&&byId[e.b])E.push({a:e.a,b:e.b,w:1,label:e.label,manual:true})});
  const focusNodes=N.filter(n=>n.kind!="net");if(!focusNodes.some(n=>n.id==gFocusId))gFocusId=(focusNodes.find(n=>n.ioc)||focusNodes[0])?.id||"";

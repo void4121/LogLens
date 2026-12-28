@@ -68,7 +68,7 @@ Click a mark to open that finding, trace, log event, graph or note. Use your bro
 
 What someone typed is marked **Investigator**. Hold the pointer over a mark to see when it was added. Each kind of source has its own color. **New case** means it was filled in when the case was created. **Source not recorded** means it was added before LogLens kept track.
 
-Older cases show a mark where it can be worked out, such as for events pinned from logs. Under a text box, the mark names the line. In a box with several lines, the lines are numbered, and each has the color of its mark. A mark stays with the line while you edit it, and goes away when you replace most of the text.
+Older cases show a mark where it can be worked out, such as for events pinned from logs. In a text box, the text has the color of its mark. When you change a line that came from elsewhere, only what you added is marked **Investigator**. When you replace most of a line, all of it is yours.
 
 ## Possible duplicates
 

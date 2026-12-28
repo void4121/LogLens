@@ -36,6 +36,17 @@ pub struct LineOrigin {
     /// The line as it is now. Lines have no ID, so this is how it is found.
     pub text: String,
     pub origin: Origin,
+    /// Text in the line that is from elsewhere, such as what someone added to it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<LinePart>,
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct LinePart {
+    /// Positions in the line, as JavaScript counts them.
+    pub start: usize,
+    pub end: usize,
+    pub origin: Origin,
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Check {
