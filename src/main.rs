@@ -179,7 +179,7 @@ fn api_routes() -> Router<Shared> {
         .route("/api/cases/:id/query", get(query))
         .route(
             "/api/cases/:id/events/:event_id/attack-techniques",
-            axum::routing::patch(update_event_attack_techniques),
+            get(event_techniques).patch(update_event_attack_techniques),
         )
         .route("/api/cases/:id/export", get(export))
         .route("/api/cases/:id/upload", post(upload))

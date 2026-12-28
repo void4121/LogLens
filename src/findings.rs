@@ -885,6 +885,71 @@ pub(crate) async fn case_findings(State(app): State<Shared>, Path(id): Path<Stri
     with_case_logs(app, id, describe).await
 }
 
+/// The ATT&CK techniques that the rules find in one event, each with the titles of its rules. Rules that are only clues don't
+/// count, and neither does anything in an excluded event, as on the Findings tab.
+fn techniques_in(
+    event: &Event,
+    rules: &Rules,
+    exclusions: &Exclusions,
+) -> BTreeMap<String, Vec<String>> {
+    let mut names = Names::default();
+    let view = View::new(event, &mut names);
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    if !exclusions.matching(&view).is_empty() {
+        return found;
+    }
+    for place in rules.matching(&view) {
+        let rule = &rules.all[place as usize];
+        if rule.level != "informational" {
+            for technique in &rule.techniques {
+                let titles = found.entry(technique.clone()).or_default();
+                if !titles.contains(&rule.title) {
+                    titles.push(rule.title.clone());
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Checks only the event that is open, so the size of the log makes no difference.
+pub(crate) async fn event_techniques(
+    State(app): State<Shared>,
+    Path((id, event_id)): Path<(String, u64)>,
+    Query(selection): Query<RepoSelection>,
+) -> Response {
+    let repo_id = selection.repo.as_deref().unwrap_or("default");
+    let (event, of_case) = {
+        let mut cases = app.cases.write().unwrap();
+        let case = match ensure_repository_events_loaded(&mut cases, &id, repo_id) {
+            Ok(case) => case,
+            Err(error) if error == "Case not found" || error == "Log repository not found" => {
+                return StatusCode::NOT_FOUND.into_response()
+            }
+            Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+        };
+        let Some(event) = case.events.iter().find(|event| event.id == event_id) else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        (event.clone(), case.case.finding_exclusions.clone())
+    };
+    let found = load_rules(&app.settings_dir).and_then(|rules| {
+        let everywhere = exclusions::saved(&app.settings_dir)?;
+        let exclusions = Exclusions::new(&of_case, &everywhere);
+        Ok(techniques_in(&event, &rules, &exclusions))
+    });
+    match found {
+        Ok(found) => {
+            let found: Vec<_> = found
+                .into_iter()
+                .map(|(id, rules)| json!({"id": id, "rules": rules}))
+                .collect();
+            Json(found).into_response()
+        }
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -1104,6 +1169,26 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!(answer["findings"][1]["subjects"][0]["count"], 10);
+    }
+
+    #[test]
+    fn one_event_gets_the_techniques_of_the_rules_it_matches() {
+        let lines = |command: &str| {
+            format!("@timestamp,#event_simpleName,ComputerName,UserName,CommandLine,aid\n1793888100000,ProcessRollup2,HOST1,a,{command},x")
+        };
+        let techniques = |command: &str, excluded: &[Exclusion]| {
+            let event = import("cs.csv", &lines(command)).remove(0);
+            techniques_in(&event, &built_in(), &Exclusions::new(excluded, &[]))
+        };
+        let hidden = "powershell.exe -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQA";
+        let found = techniques(hidden, &[]);
+        assert_eq!(found["T1059.001"], ["PowerShell ran a hidden command"]);
+        assert!(techniques("powershell.exe -File backup.ps1", &[]).is_empty());
+        let trusted = Exclusion {
+            value: "HOST1".into(),
+            ..Default::default()
+        };
+        assert!(techniques(hidden, &[trusted]).is_empty());
     }
 
     #[test]

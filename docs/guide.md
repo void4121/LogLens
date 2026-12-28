@@ -130,7 +130,9 @@ The guide sends nothing. The steps come from each vendor's public documentation,
 - **Export CSV** saves the events that match your filters.
 - **Columns** can be reordered by dragging their headers, and saved as a layout.
 
-Use the arrow keys to move between events. In the event details you can also tag MITRE ATT&CK techniques. LogLens never adds these tags by itself. Windows events link to a Microsoft Learn search for their event ID.
+Use the arrow keys to move between events. Windows events link to a Microsoft Learn search for their event ID.
+
+Open **MITRE ATT&CK** in the event details to see which techniques fit the event. The line shows them without opening it. **Matched by detection rules** lists the techniques of the rules that this event matches, with the name of each rule. It follows the Findings tab: rules you turned off and events you excluded are left out. It looks at one event at a time, so a pattern over several events, such as password guessing, is only on the Findings tab. **Tagged by hand** holds the techniques you add yourself. Only these are saved with the event.
 
 ### Keep separate sets of logs
 
