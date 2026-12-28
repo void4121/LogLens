@@ -1,6 +1,6 @@
 [package]
 name = "loglens"
-version = "0.8.1"
+version = "0.9.0"
 edition = "2021"
 description = "Local multi-source log parser and timeline viewer for incident response"
 
@@ -23,6 +23,8 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 rfd = "0.15"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 calamine = { version = "0.40.0", default-features = false }
+rsigma-eval = "0.31"
+rsigma-parser = "0.31"
 
 [profile.release]
 opt-level = 3

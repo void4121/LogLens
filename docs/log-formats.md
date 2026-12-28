@@ -52,6 +52,8 @@ time, user, event and IP address, and [match the columns](#match-the-columns) if
 - Splunk
 - Stellar Cyber
 
+The rules on the Findings tab cover these products too, but may miss events in them for the same reason. **What was checked** says so for each file.
+
 ## Match the columns
 For a log that LogLens doesn't know, choose **Match the columns of a file** on the Logs tab, under **Data**. Pick which column holds the
 time, user, event, IP address and detail. The original columns stay, the choice is saved on the events, and **Work it out** undoes it.

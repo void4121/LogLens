@@ -19,7 +19,26 @@ Then open http://127.0.0.1:8787. Saving threat intel API keys and opening `.evtx
 
 ## Included
 
-**If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups and the duplicates you chose to keep.
+**If you share a folder with other people, update everyone together.** An older version still opens the same cases, but saving one with it drops the newer details, such as saved lookups, reviewed findings, exclusions and the duplicates you chose to keep. Its changes are also missing from Audit.
+
+New in 0.9.0:
+
+- **Findings:** a new tab checks every log in the case with rules, and lists what is worth a look, the worst first. Keep what matters, dismiss what is normal, exclude addresses you trust, and pin events to the timeline. It also says how well each file could be checked.
+- **Trace back:** start from a bad IP address, account, link or file, and see the likely start of the attack, each step after it, and the other accounts it reached. You can also start it from an event or an indicator.
+- **Where it came from:** what was added from another tab has a small mark. Click it to go back to the finding, trace, log event, graph or note. What someone typed is marked **Investigator**. Each kind of source has its own color, also on the lines in a text box.
+- **Log guide:** what you or a coworker asked for is marked **Investigator requested**, with the date. **LogLens suggests** marks the logs nobody has requested yet.
+- **Detection rules:** a page under **Workspace** shows every rule with its exact text. Turn rules on or off, add Sigma rules, or write your own with the guide or your AI assistant.
+- **Audit:** a window you can open from any case tab lists what changed in a case, when, and on which computer. Go to a change, undo it, or redo it. Changes to logs and evidence files can't be undone. It starts with changes made in this version.
+- **Graph:** **How it spread** shows how the attacker probably got in and which accounts were affected. It replaces the timeline lanes and the co-occurrence matrix. The lines in the entity network are easier to see.
+- **Linked cases:** unlink a case that shares an indicator but doesn't belong. It stays out of the **Overview**, **IOCs** and **Graph** tabs until you link it again, and nothing in it is changed.
+- **Timeline:** arrows on the line show which way time runs, also with the newest first.
+- **Logs:** the MITRE ATT&CK section of an event is closed until you open it, and names the techniques that the detection rules match. A link to an event shows it in orange among similar events around that time.
+- **Speed:** the **Timeline** opens without a freeze in large cases, and the Aurora background uses less of the computer.
+- **Personalization:** a page under **Workspace** for the theme, page width, background and guided tour. It can also put the case tabs in a menu that slides out from the left.
+- **Report:** the sections use the full width, with an index that shows what is reviewed or has changed. The eye button turns on the live preview.
+- **Notes:** a larger window lists your notes along a line, with search, headings, lists and quotes.
+- **Less text, easier to read:** explanations moved behind a **?** button, text is larger with more contrast, and what matters stands out. Severity and status now show beside the case title on every tab.
+- **Okta logs:** the account is now recognized. Import the file again to see it on the Logs tab.
 
 New in 0.8.1:
 
@@ -27,7 +46,7 @@ New in 0.8.1:
 
 New in 0.8.0:
 
-- **Guided tour:** choose **Workspace → Guided tour** to be walked through every tab with a made-up case. Each step highlights a part of the screen and says what it is for. You can click and type as you go. It runs apart from your own cases, and ending it takes you back to where you were.
+- **Guided tour:** choose **Workspace → Personalization → Start the tour** to be walked through every tab with a made-up case. Each step highlights a part of the screen and says what it is for. You can click and type as you go. It runs apart from your own cases, and ending it takes you back to where you were.
 
 New in 0.7.1:
 

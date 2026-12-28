@@ -24,7 +24,7 @@ LogLens keeps the case, the logs, the timeline and the Word report in one place.
 
 Windows may warn you the first time, because the program isn't code-signed. Choose **More info**, then **Run anyway**. To stop LogLens, press **Ctrl+C** in its window.
 
-New to LogLens? Choose **Workspace → Guided tour** to see every part of it with a made-up case.
+New to LogLens? Choose **Workspace → Personalization → Start the tour** to see every part of it with a made-up case.
 
 No logs at hand? Try the small files in [`samples`](./samples).
 
@@ -41,6 +41,12 @@ See what is open, how serious it is and who leads it. The search box looks throu
 Search every field, filter by user or IP address, or click a bar in the chart to zoom in. Open an event to see all its details, then pin it to the timeline or save its IP address as an indicator.
 
 ![A search for one IP address, with an inbox rule event open beside the results](./docs/images/event.png)
+
+### See what stands out, and where it began
+
+The **Findings** tab checks every imported log with rules and lists what is worth a look. **Trace back** starts from something you know is bad, such as an IP address, and follows it across all logs to the likely start and to the other accounts it reached. You can add your own [Sigma](https://sigmahq.io) rules.
+
+![Trace back, from one IP address to the failed sign-ins that came first](./docs/images/trace-back.png)
 
 ### Build the timeline
 

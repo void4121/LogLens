@@ -1,7 +1,7 @@
 // Run with: node --test tests/log-guide.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { GUIDE_TOOLS, GUIDE_WHO, guideTools, guideSections, suggestedDates, suggestedTargets, guideLines } = require("../static/log-guide.js");
+const { GUIDE_TOOLS, GUIDE_WHO, guideTools, guideSections, stillSuggested, requestedAt, suggestedDates, suggestedTargets, guideLines } = require("../static/log-guide.js");
 
 const names = sections => sections.map(section => section.tool.name);
 
@@ -45,6 +45,24 @@ test("requests stay visible when a tool is unticked, edited or removed", () => {
   assert.equal(needed[0].suggested.find(log => log.id == "signins").requests[0].id, "a");
   assert.deepEqual(needed[1].loose.map(request => request.id), ["b"]);
   assert.deepEqual(lost.map(request => request.id), ["c"]);
+});
+
+test("a log is suggested until someone requests it", () => {
+  const signins = { id: "signins", for: ["account"], requests: [] }, okta = { id: "okta" };
+  assert.equal(stillSuggested(okta, signins, "account"), true);
+  assert.equal(stillSuggested(okta, signins, "malware"), false);
+  assert.equal(stillSuggested({ id: "custom-1", custom: true }, signins, "account"), false);
+  assert.equal(stillSuggested(okta, { ...signins, requests: [{ id: "r1" }] }, "account"), false);
+});
+
+test("a request says when it was made, from the audit trail when it is older", () => {
+  const entries = [
+    { area: "log_requests", action: "changed", id: "r1", by: "sam", computer: "PC-2", at: 9 },
+    { area: "log_requests", action: "added", id: "r1", by: "alex", computer: "PC-1", at: 5 },
+  ];
+  assert.deepEqual(requestedAt({ id: "r1" }, entries), 5);
+  assert.deepEqual(requestedAt({ id: "r1", origin: { from: "person", at: 7 } }, entries), 7);
+  assert.deepEqual(requestedAt({ id: "r2" }, entries), null);
 });
 
 test("dates start before the report and never reach into the future", () => {

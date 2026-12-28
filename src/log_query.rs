@@ -123,6 +123,9 @@ impl<'a> Filters<'a> {
     }
 
     fn judge(&self, event: &Event) -> Verdict {
+        if self.filter.event_id.is_some_and(|id| id != event.id) {
+            return Verdict::Hidden;
+        }
         let time_fits = |fits: &dyn Fn(i64) -> bool| event.ts.is_some_and(fits);
         if self
             .filter
@@ -191,7 +194,10 @@ impl<'a> Filters<'a> {
 }
 
 /// Splits the work over the processor cores and returns the results in order.
-fn in_parallel<'e, T: Send>(events: &'e [Event], work: impl Fn(&'e [Event]) -> T + Sync) -> Vec<T> {
+pub(crate) fn in_parallel<'e, T: Send>(
+    events: &'e [Event],
+    work: impl Fn(&'e [Event]) -> T + Sync,
+) -> Vec<T> {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let size = events.len().div_ceil(cores).max(2_000);
     std::thread::scope(|scope| {

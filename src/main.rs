@@ -1,9 +1,12 @@
+mod audit;
 mod case_store;
 mod cases;
 mod column_match;
 mod evidence;
 mod excel;
+mod exclusions;
 mod filters;
+mod findings;
 mod geolocation;
 mod graph;
 mod guard;
@@ -19,14 +22,19 @@ mod model;
 mod package;
 mod parse;
 mod report;
+mod rules;
 mod search;
+mod seen;
 mod settings;
 mod sources;
+mod spread;
 mod storage;
 mod sync;
 mod time_zones;
 mod times;
 mod tour;
+mod trace;
+mod undo;
 use axum::{
     extract::{DefaultBodyLimit, Multipart, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
@@ -39,6 +47,7 @@ use cases::*;
 use column_match::*;
 use evidence::*;
 use filters::*;
+use findings::*;
 use graph::*;
 use library::*;
 use log_coverage::*;
@@ -48,6 +57,7 @@ use logs::*;
 use model::*;
 use package::*;
 use parse::Event;
+use rules::*;
 use search::*;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -169,7 +179,7 @@ fn api_routes() -> Router<Shared> {
         .route("/api/cases/:id/query", get(query))
         .route(
             "/api/cases/:id/events/:event_id/attack-techniques",
-            axum::routing::patch(update_event_attack_techniques),
+            get(event_techniques).patch(update_event_attack_techniques),
         )
         .route("/api/cases/:id/export", get(export))
         .route("/api/cases/:id/upload", post(upload))
@@ -181,7 +191,20 @@ fn api_routes() -> Router<Shared> {
             "/api/cases/:id/time-zones",
             get(list_time_zones).post(set_time_zone),
         )
+        .route("/api/cases/:id/audit", get(audit::case_audit))
+        .route("/api/cases/:id/audit/:key/undo", post(undo::undo_change))
         .route("/api/cases/:id/log-coverage", post(log_coverage))
+        .route("/api/cases/:id/findings", get(case_findings))
+        .route("/api/cases/:id/trace", post(trace::trace_case))
+        .route("/api/cases/:id/spread", post(spread::case_spread))
+        .route("/api/finding-exclusions", post(exclusions::add_exclusion))
+        .route(
+            "/api/finding-exclusions/:id",
+            axum::routing::delete(exclusions::delete_exclusion),
+        )
+        .route("/api/rules", get(list_rules).post(add_rules))
+        .route("/api/rules/switch", axum::routing::post(switch_rules))
+        .route("/api/rules/:name", get(read_rules).delete(delete_rules))
         .route("/api/cases/:id/timeline-marks", get(list_timeline_marks))
         .route("/api/cases/:id/clear", axum::routing::delete(clear))
 }
@@ -286,6 +309,69 @@ async fn main() {
                 (
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
                     include_str!("../static/merge.js"),
+                )
+            }),
+        )
+        .route(
+            "/origins.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/origins.js"),
+                )
+            }),
+        )
+        .route(
+            "/audit.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/audit.js"),
+                )
+            }),
+        )
+        .route(
+            "/findings.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/findings.js"),
+                )
+            }),
+        )
+        .route(
+            "/rules-page.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/rules-page.js"),
+                )
+            }),
+        )
+        .route(
+            "/text-editor.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/text-editor.js"),
+                )
+            }),
+        )
+        .route(
+            "/notes.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/notes.js"),
+                )
+            }),
+        )
+        .route(
+            "/spread.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../static/spread.js"),
                 )
             }),
         )

@@ -1,0 +1,90 @@
+title: Someone clicked a dangerous link and wasn't stopped
+id: 5104bccd-b695-5ce3-a299-ee693888c7a0
+status: experimental
+description: The page opened, so the person may have entered a password there.
+author: LogLens
+logsource:
+  product: loglens
+  service: proofpoint, defender
+detection:
+  proofpoint:
+    LogLens.event: Click permitted
+  proofpoint_list:
+    LogLens.event: Click
+    classification|exists: true
+  defender:
+    ActionType: ClickAllowed
+    ThreatTypes|exists: true
+  condition: 1 of proofpoint* or defender
+falsepositives:
+  - Links are sometimes rated dangerous by mistake.
+level: high
+tags:
+  - attack.initial-access
+  - attack.t1566.002
+  - loglens.click
+---
+title: A dangerous message was delivered
+id: 0d787d35-496c-5d8b-9dfe-6e53dd1706ee
+status: experimental
+description: It reached the mailbox, so someone could open it.
+author: LogLens
+logsource:
+  product: loglens
+  service: proofpoint, defender
+detection:
+  proofpoint:
+    LogLens.event: Message delivered
+  defender:
+    DeliveryAction: Delivered
+    ThreatTypes|contains:
+      - Phish
+      - Malware
+  condition: proofpoint or defender
+falsepositives:
+  - Some are removed later. Check whether it is still there.
+level: medium
+tags:
+  - attack.initial-access
+  - attack.t1566
+  - loglens.deliver
+---
+title: A link was clicked
+id: 09d4eed3-afd0-5a72-8365-43468d0ce61c
+status: experimental
+description: Used to look for the start of an attack, not shown as a finding.
+author: LogLens
+logsource:
+  product: loglens
+  service: defender
+detection:
+  selection:
+    ActionType|startswith: Click
+  condition: selection
+falsepositives:
+  - Common.
+level: informational
+tags:
+  - attack.initial-access
+  - attack.t1566.002
+  - loglens.click
+---
+title: A message was delivered
+id: 4b0c726c-29b1-5a1a-b90d-98fb0ffa32c5
+status: experimental
+description: Used to look for the start of an attack, not shown as a finding.
+author: LogLens
+logsource:
+  product: loglens
+  service: defender
+detection:
+  selection:
+    DeliveryAction: Delivered
+  condition: selection
+falsepositives:
+  - Common.
+level: informational
+tags:
+  - attack.initial-access
+  - attack.t1566
+  - loglens.deliver

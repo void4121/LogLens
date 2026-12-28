@@ -259,7 +259,11 @@ pub(crate) async fn match_log_columns(
         Err(error) => return load_failed(error),
     };
     match match_columns(data, &change, &repo_id) {
-        Ok(done) => Json(done).into_response(),
+        Ok(done) => {
+            let recorded = audit::Change::new("changed", "logs", &repo_id, &change.file);
+            audit::record(&data.folder, vec![recorded.field("columns", "", "")]);
+            Json(done).into_response()
+        }
         Err(error) => (StatusCode::CONFLICT, error).into_response(),
     }
 }

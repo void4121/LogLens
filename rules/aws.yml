@@ -1,0 +1,162 @@
+title: The AWS root user signed in
+id: a3355dc2-9441-5b34-9750-b8373e8b335d
+status: experimental
+description: The root user can do anything, and daily work shouldn't need it.
+author: LogLens
+logsource:
+  product: loglens
+  service: cloudtrail
+detection:
+  root:
+    userIdentity.type: Root
+    LogLens.event: ConsoleLogin
+  condition: root
+falsepositives:
+  - Some billing and account changes require it.
+level: high
+tags:
+  - attack.privilege-escalation
+  - attack.t1078.004
+  - loglens.signin
+---
+title: AWS console sign-in without a second step
+id: 6ace665b-bc14-528b-985f-38ffc5339a0b
+status: experimental
+description: A stolen password is enough for this account.
+author: LogLens
+logsource:
+  product: loglens
+  service: cloudtrail
+detection:
+  selection:
+    LogLens.event: ConsoleLogin
+    LogLens.signin: success
+    additionalEventData.MFAUsed: 'No'
+  condition: selection
+falsepositives:
+  - Accounts that sign in through another provider show the same.
+level: low
+tags:
+  - attack.initial-access
+  - attack.t1078.004
+  - loglens.signin
+---
+title: AWS logging was stopped or changed
+id: 8abf221a-4d26-5127-8307-9172eedecaf1
+status: experimental
+description: Without logs, later steps leave no trace.
+author: LogLens
+logsource:
+  product: loglens
+  service: cloudtrail, cloudtrail-csv
+detection:
+  selection:
+    LogLens.event:
+      - StopLogging
+      - DeleteTrail
+      - UpdateTrail
+      - PutEventSelectors
+      - DeleteFlowLogs
+      - DeleteDetector
+      - StopConfigurationRecorder
+  condition: selection
+falsepositives:
+  - Planned changes to logging.
+level: high
+tags:
+  - attack.defense-evasion
+  - attack.t1562.008
+  - loglens.persist
+---
+title: New AWS credentials were created
+id: d51ad5b9-02ff-58c1-b1dd-cb365ef3ddda
+status: experimental
+description: A new key or user lets an attacker come back after the first one is closed.
+author: LogLens
+logsource:
+  product: loglens
+  service: cloudtrail, cloudtrail-csv
+detection:
+  selection:
+    LogLens.event:
+      - CreateUser
+      - CreateAccessKey
+      - CreateLoginProfile
+      - UpdateLoginProfile
+  condition: selection
+falsepositives:
+  - Expected when staff or tools are added.
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1098.001
+  - loglens.persist
+---
+title: AWS administrator rights were attached
+id: afe60b69-5103-5541-a8d3-2ea1595d4039
+status: experimental
+description: This gives a user, group or role full control of the account.
+author: LogLens
+logsource:
+  product: loglens
+  service: cloudtrail, cloudtrail-csv
+detection:
+  selection:
+    LogLens.event:
+      - AttachUserPolicy
+      - AttachGroupPolicy
+      - AttachRolePolicy
+    requestParameters.policyArn|contains: AdministratorAccess
+  condition: selection
+falsepositives:
+  - Expected when an account is first set up.
+level: high
+tags:
+  - attack.privilege-escalation
+  - attack.t1098.003
+  - loglens.persist
+---
+title: An AWS firewall was opened to everyone
+id: 1b91d232-8b16-50d5-8b17-9f6b61d0b540
+status: experimental
+description: Anything behind this rule can be reached from the whole internet.
+author: LogLens
+logsource:
+  product: loglens
+  service: cloudtrail, cloudtrail-csv
+detection:
+  event:
+    LogLens.event: AuthorizeSecurityGroupIngress
+  open:
+    - '0.0.0.0/0'
+    - '::/0'
+  condition: event and open
+falsepositives:
+  - Expected for public websites on ports 80 and 443.
+level: medium
+tags:
+  - attack.defense-evasion
+  - attack.t1562.007
+  - loglens.persist
+---
+title: AWS secrets were read
+id: f400bd3e-4121-54cf-9f6f-fbde5e5020b9
+status: experimental
+description: These calls return passwords and keys.
+author: LogLens
+logsource:
+  product: loglens
+  service: cloudtrail, cloudtrail-csv
+detection:
+  selection:
+    LogLens.event:
+      - GetSecretValue
+      - GetPasswordData
+  condition: selection
+falsepositives:
+  - Applications do this all day. Look for a person or a new address.
+level: low
+tags:
+  - attack.credential-access
+  - attack.t1555.006
+  - loglens.act

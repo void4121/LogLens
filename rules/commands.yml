@@ -1,0 +1,313 @@
+title: PowerShell ran a hidden command
+id: 41082499-af16-5804-bd02-14f5963de50a
+status: experimental
+description: The command is encoded, so that people and filters can't read it.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  program:
+    CommandLine|contains:
+      - powershell
+      - pwsh
+  encoded:
+    CommandLine|re: '(?i)[-/]e(nc|ncodedcommand|c|nco|ncod|ncode|ncoded)?\s+[A-Za-z0-9+/=]{16,}'
+  condition: program and encoded
+falsepositives:
+  - Some management tools encode their commands too.
+level: high
+tags:
+  - attack.execution
+  - attack.t1059.001
+  - attack.t1027.010
+  - loglens.run
+---
+title: A command downloaded and ran something
+id: 3069a869-0696-5b95-b4c4-62da6db573c2
+status: experimental
+description: The command fetches code from the internet and starts it at once.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  powershell:
+    CommandLine|contains:
+      - DownloadString
+      - DownloadFile
+      - Net.WebClient
+      - Invoke-WebRequest
+      - 'IEX('
+      - 'IEX ('
+      - Invoke-Expression
+  tools:
+    CommandLine|contains:
+      - certutil -urlcache
+      - certutil.exe -urlcache
+      - certutil -f -urlcache
+      - bitsadmin /transfer
+      - mshta http
+      - mshta.exe http
+      - regsvr32 /s /n /u /i:http
+  shell:
+    CommandLine|re: '(curl|wget)\s.*\|\s*(sudo\s+)?(ba|z)?sh'
+  condition: 1 of them
+falsepositives:
+  - Some installers work this way.
+level: high
+tags:
+  - attack.command-and-control
+  - attack.t1105
+  - loglens.run
+---
+title: An Office program or mail program started a command
+id: f45c415e-1cce-5a01-99ec-b686f18f0f56
+status: experimental
+description: Opening a document shouldn't start a command. A harmful attachment does.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  selection:
+    ParentImage|endswith:
+      - '\winword.exe'
+      - '\excel.exe'
+      - '\powerpnt.exe'
+      - '\outlook.exe'
+      - '\onenote.exe'
+      - '\acrord32.exe'
+    Image|endswith:
+      - '\cmd.exe'
+      - '\powershell.exe'
+      - '\pwsh.exe'
+      - '\wscript.exe'
+      - '\cscript.exe'
+      - '\mshta.exe'
+      - '\rundll32.exe'
+      - '\regsvr32.exe'
+  condition: selection
+falsepositives:
+  - Some add-ins do this.
+level: high
+tags:
+  - attack.execution
+  - attack.t1204.002
+  - loglens.run
+---
+title: Backups or recovery points were deleted
+id: cc926a71-07ec-582a-8898-8478ff322611
+status: experimental
+description: Ransomware does this just before it encrypts files.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  selection:
+    CommandLine|contains:
+      - delete shadows
+      - shadowcopy delete
+      - delete catalog
+      - delete systemstatebackup
+      - recoveryenabled no
+  condition: selection
+falsepositives:
+  - Rare in normal use.
+level: critical
+tags:
+  - attack.impact
+  - attack.t1490
+  - loglens.act
+---
+title: Stored passwords were read from Windows
+id: b322f534-6006-5826-b51a-c2b2668d96b3
+status: experimental
+description: These commands copy the passwords and keys of everyone who used the computer.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  selection:
+    CommandLine|contains:
+      - sekurlsa
+      - lsadump
+      - mimikatz
+      - comsvcs.dll, MiniDump
+      - comsvcs.dll MiniDump
+      - procdump -ma lsass
+      - procdump.exe -ma lsass
+      - save hklm\sam
+      - save hklm\security
+      - ntdsutil
+  condition: selection
+falsepositives:
+  - Rare in normal use.
+level: critical
+tags:
+  - attack.credential-access
+  - attack.t1003
+  - loglens.act
+---
+title: Security software was turned off by a command
+id: be06ce6a-643b-5e8e-a64b-4ac392027a2a
+status: experimental
+description: Attackers do this before they run their tools.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  defender:
+    CommandLine|contains: MpPreference
+    CommandLine|re|i: '(-Disable\w+\s+(\$?true|1)|-Exclusion)'
+  service:
+    CommandLine|contains:
+      - stop windefend
+      - delete windefend
+      - config windefend start= disabled
+      - set allprofiles state off
+  condition: defender or service
+falsepositives:
+  - Expected in some installation guides.
+level: high
+tags:
+  - attack.defense-evasion
+  - attack.t1562.001
+  - loglens.act
+---
+title: A command set something to start by itself, or added an account
+id: 2716c1a6-c418-5437-a42e-75a5fffcf168
+status: experimental
+description: This lets an attacker stay after a restart or a password change.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  task:
+    CommandLine|contains|all:
+      - schtasks
+      - /create
+  run_key:
+    CommandLine|contains|all:
+      - 'reg'
+      - 'add'
+      - '\CurrentVersion\Run'
+  account:
+    CommandLine|re: '(?i)net1?(\.exe)?"?\s+(user|localgroup|group)\s.*\s/add'
+  condition: 1 of them
+falsepositives:
+  - Installing software does this too.
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1547.001
+  - attack.t1053.005
+  - loglens.persist
+---
+title: Commands that explore the network
+id: 6c1f5d67-fe2d-58d2-9c52-35b8f3913007
+status: experimental
+description: Attackers run these soon after they get in, to learn who has power.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  selection:
+    CommandLine|contains:
+      - whoami /all
+      - whoami /priv
+      - whoami /groups
+      - nltest /domain_trusts
+      - nltest /dclist
+      - group "domain admins"
+      - group "enterprise admins"
+      - adfind
+      - sharphound
+      - bloodhound
+  condition: selection
+falsepositives:
+  - Administrators use them as well. Look for several in a short time.
+level: medium
+tags:
+  - attack.discovery
+  - attack.t1087.002
+  - loglens.act
+---
+title: A tool that copies files to the cloud was used
+id: 3cb5da0c-3986-538e-9005-6351edab5e3a
+status: experimental
+description: Rclone and similar tools are often used to take data out before ransomware runs.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  command:
+    CommandLine|re: '(?i)(rclone|megacmd|megasync)(\.exe)?"?\s+.*(copy|sync|put|move)'
+  image:
+    Image|endswith: '\rclone.exe'
+  condition: command or image
+falsepositives:
+  - Some backup jobs use them.
+level: high
+tags:
+  - attack.exfiltration
+  - attack.t1567.002
+  - loglens.act
+---
+title: A remote control program ran
+id: 450a5a28-0c3f-5abd-9e05-5f69523726d5
+status: experimental
+description: Attackers install these to come back, because they look like normal support tools.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  selection:
+    Image|endswith:
+      - '\anydesk.exe'
+      - '\screenconnect.clientservice.exe'
+      - '\atera_agent.exe'
+      - '\ateraagent.exe'
+      - '\rustdesk.exe'
+      - '\splashtopstreamer.exe'
+      - '\supremo.exe'
+      - '\netsupport.exe'
+      - '\client32.exe'
+  condition: selection
+falsepositives:
+  - Expected if your help desk uses this one.
+level: low
+tags:
+  - attack.command-and-control
+  - attack.t1219
+  - loglens.persist
+---
+title: A Linux command opened a remote shell
+id: b9a546de-3f87-5e74-bf7c-ffcb87b2fbfb
+status: experimental
+description: This gives someone else control of the server over the network.
+author: LogLens
+logsource:
+  product: loglens
+  service: any
+detection:
+  any_text:
+    - '/dev/tcp/'
+    - 'nc -e /bin/'
+    - 'bash -i >&'
+    - 'mkfifo /tmp/'
+  condition: any_text
+falsepositives:
+  - Rare in normal use.
+level: high
+tags:
+  - attack.execution
+  - attack.t1059.004
+  - loglens.run

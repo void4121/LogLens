@@ -1,0 +1,294 @@
+title: Google marked a sign-in as suspicious
+id: fd0aa8d9-2d74-51d0-97cf-33a9b94eb993
+status: experimental
+description: Google's own checks found this sign-in unusual for the account.
+author: LogLens
+logsource:
+  product: loglens
+  service: login
+detection:
+  suspicious_column:
+    Is suspicious: 'true'
+  suspicious_event:
+    LogLens.event|contains:
+      - suspicious login
+      - suspicious_login
+      - suspicious programmatic login
+      - suspicious_programmatic_login
+  condition: 1 of suspicious_*
+falsepositives:
+  - Travel, a new phone or a VPN can cause it.
+level: high
+tags:
+  - attack.initial-access
+  - attack.t1078.004
+  - loglens.signin
+---
+title: 2-Step Verification was turned off
+id: 8846dbf2-1947-55c9-a86d-68ddd60bb478
+status: experimental
+description: Without the second step, a stolen password is enough to sign in.
+author: LogLens
+logsource:
+  product: loglens
+  service: login, admin, user-accounts
+detection:
+  event:
+    LogLens.event|contains:
+      - 2-step verification
+      - 2sv
+      - two-step verification
+  off:
+    LogLens.event|contains:
+      - disable
+      - unenroll
+      - turned off
+  condition: event and off
+falsepositives:
+  - People turn it off for a moment when they change phones.
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1556.006
+  - loglens.persist
+---
+title: Mail is forwarded outside the organization
+id: 3c38ac8d-7f0b-53ea-8b73-c3ea26f21e2a
+status: experimental
+description: Forwarding keeps sending mail to someone else, even after the password is changed.
+author: LogLens
+logsource:
+  product: loglens
+  service: login, user-accounts, gmail
+detection:
+  column:
+    Email forwarding address|contains: '@'
+  event:
+    LogLens.event|contains:
+      - email_forwarding_out_of_domain
+      - email forwarding
+  condition: 1 of them
+falsepositives:
+  - Some people forward to their own mailbox. Ask them.
+level: high
+tags:
+  - attack.collection
+  - attack.t1114.003
+  - loglens.persist
+---
+title: Google found a leaked password or a hijacked account
+id: 660bcc72-4d4c-5f94-8cc1-4b27adee4a0b
+status: experimental
+description: Google disabled the account or warned that its password is known to others.
+author: LogLens
+logsource:
+  product: loglens
+  service: login, user-accounts
+detection:
+  selection:
+    LogLens.event|contains:
+      - leaked password
+      - password leak
+      - password_leak
+      - account_disabled_hijacked
+      - hijacked
+      - government
+      - gov_attack_warning
+  condition: selection
+falsepositives:
+  - This is rarely a false alarm.
+level: high
+tags:
+  - attack.initial-access
+  - attack.t1078.004
+  - loglens.alert
+---
+title: An app was given access to mail, files or the directory
+id: 3d0ff3d7-9c0b-5ab1-baa2-9af1b498475a
+status: experimental
+description: The app keeps this access after a password reset, until someone removes it.
+author: LogLens
+logsource:
+  product: loglens
+  service: token
+detection:
+  grant:
+    LogLens.event|contains:
+      - grant
+      - authorize
+  scope:
+    Scope|contains:
+      - mail.google.com
+      - gmail.
+      - auth/drive
+      - admin.directory
+      - auth/contacts
+      - mail.read
+  revoke:
+    LogLens.event|contains: revoke
+  condition: grant and scope and not revoke
+falsepositives:
+  - Mail programs and backup tools ask for the same access. Check whether others use the app.
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1528
+  - loglens.persist
+---
+title: Any app was given access to an account
+id: 223f786c-aefb-5196-b166-b621024ecb51
+status: experimental
+description: Used to follow an attacker, not shown as a finding.
+author: LogLens
+logsource:
+  product: loglens
+  service: token
+detection:
+  grant:
+    LogLens.event|contains:
+      - grant
+      - authorize
+  condition: grant
+falsepositives:
+  - Common.
+level: informational
+tags:
+  - attack.persistence
+  - loglens.persist
+---
+title: A message with malware was opened, clicked or downloaded
+id: dddf278e-ddf0-5300-a93e-d0a496d3793e
+status: experimental
+description: Someone interacted with a message that Gmail marked as dangerous.
+author: LogLens
+logsource:
+  product: loglens
+  service: gmail
+detection:
+  action:
+    LogLens.event|contains:
+      - click
+      - download
+      - view
+      - open
+  target:
+    Target attachment malware family|exists: true
+  family:
+    Attachment malware family|exists: true
+  class:
+    Spam classification|contains:
+      - phishing
+      - malware
+  condition: action and (target or family or class)
+falsepositives:
+  - Security staff may open samples on purpose.
+level: high
+tags:
+  - attack.initial-access
+  - attack.t1566
+  - loglens.click
+---
+title: A link in a message was clicked, or an attachment downloaded
+id: 4d7ba490-9233-5cf3-ba46-ff7bb6a43edb
+status: experimental
+description: Used to look for the start of an attack, not shown as a finding.
+author: LogLens
+logsource:
+  product: loglens
+  service: gmail
+detection:
+  selection:
+    LogLens.event|contains:
+      - link click
+      - attachment download
+      - attachment link
+  condition: selection
+falsepositives:
+  - Common.
+level: informational
+tags:
+  - attack.initial-access
+  - attack.t1566
+  - loglens.click
+---
+title: An administrator role was given
+id: c4dbcacf-c57d-5a0f-b9da-202393d49e51
+status: experimental
+description: An attacker with an administrator account can give another account the same power, to keep it.
+author: LogLens
+logsource:
+  product: loglens
+  service: admin
+detection:
+  selection:
+    LogLens.event|contains:
+      - assign_role
+      - assign role
+      - role assign
+      - grant_admin_privilege
+      - admin privileges grant
+  condition: selection
+falsepositives:
+  - New staff in the IT team.
+level: high
+tags:
+  - attack.privilege-escalation
+  - attack.t1098.003
+  - loglens.persist
+---
+title: An app was given access to every account
+id: 7226c7da-db3f-566c-bfe0-86b1e387a7a5
+status: experimental
+description: Domain-wide access lets one app read everyone's mail and files without asking them.
+author: LogLens
+logsource:
+  product: loglens
+  service: admin
+detection:
+  selection:
+    LogLens.event|contains:
+      - authorize_api_client_access
+      - authorize api client
+      - api client access
+      - domain-wide delegation
+      - domain wide delegation
+  condition: selection
+falsepositives:
+  - Set up on purpose for backup or migration tools.
+level: high
+tags:
+  - attack.persistence
+  - attack.t1098
+  - loglens.persist
+---
+title: A file was shared with anyone or outside the organization
+id: 2d732b56-204b-50ec-958a-fc46f4986f73
+status: experimental
+description: Sharing is a way to take files out without downloading them.
+author: LogLens
+logsource:
+  product: loglens
+  service: drive
+detection:
+  visibility:
+    Visibility|contains:
+      - public on the web
+      - anyone with the link
+      - shared externally
+      - shared_externally
+      - people_with_link
+      - public_on_the_web
+  change:
+    LogLens.event|contains:
+      - visibility
+      - access
+      - share
+      - sharing
+  condition: visibility and change
+falsepositives:
+  - Normal in teams that work with other companies.
+level: low
+tags:
+  - attack.exfiltration
+  - attack.t1567.002
+  - loglens.act

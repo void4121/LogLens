@@ -123,6 +123,7 @@ function mergeTimeline(a,b){
  const keep=timelineKeeper(a,b),other=keep===a?b:a,merged={...keep};
  merged.ts=keep.ts??other.ts;merged.ip=keep.ip||other.ip||"";
  merged.detail=joinText(keep.detail,other.detail);merged.note=joinText(keep.note,other.note);
+ const origin=keep.origin||other.origin;if(origin)merged.origin=origin;
  if(missingWords(words(other.title),words(`${merged.title} ${merged.detail}`)).length)merged.detail=joinText(other.title,merged.detail);
  return merged
 }
@@ -149,6 +150,7 @@ function iocKeeper(a,b){
 function mergeIoc(a,b,mergeLookups){
  const keep=iocKeeper(a,b),other=keep===a?b:a,merged={...keep,note:joinText(keep.note,other.note),source_entities:[...new Set([...(keep.source_entities||[]),...(other.source_entities||[])])]};
  const lookups=mergeLookups(keep.lookups||[],other.lookups||[]);if(lookups.length)merged.lookups=lookups;
+ const origin=keep.origin||other.origin;if(origin)merged.origin=origin;
  return merged
 }
 

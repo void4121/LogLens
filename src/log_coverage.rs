@@ -1,6 +1,6 @@
 //! Which logs a case has, and where its indicators appear in them. The log guide uses this to suggest what to pull
 //! next. The suggestions themselves are in `static/log-suggestions.js`.
-use crate::*;
+use crate::{seen::is_person, *};
 use memchr::memmem;
 
 const MAX_INDICATORS: usize = 500;
@@ -252,25 +252,6 @@ fn scan_log_set(
         scanned.files.insert(path, (stamp, found.clone()));
     }
     Ok(found)
-}
-
-/// Names that products write when no person did it.
-fn is_person(account: &str) -> bool {
-    let name = account.rsplit('\\').next().unwrap_or(account);
-    account.len() > 1
-        && !name.ends_with('$')
-        && !matches!(
-            name,
-            "system"
-                | "local service"
-                | "network service"
-                | "anonymous"
-                | "anonymous logon"
-                | "unknown"
-                | "n/a"
-                | "none"
-                | "null"
-        )
 }
 
 fn describe(found: &Found, indicators: &[Indicator], unchecked: Vec<String>) -> serde_json::Value {

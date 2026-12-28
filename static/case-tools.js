@@ -57,6 +57,47 @@ function momentOf(text,zone){
  return fits.length?fits[0]:asUtc-before
 }
 
+/* ---------- zooming in time ---------- */
+const SECOND=1000,MINUTE=60*SECOND,HOUR=60*MINUTE,DAY=24*HOUR,YEAR=365*DAY;
+// The lengths that a time range is zoomed to, so that each click lands on a length people use.
+const ZOOM_LENGTHS=[[SECOND,"second",[1,2,5,10,15,30]],[MINUTE,"minute",[1,2,5,10,15,30]],[HOUR,"hour",[1,2,3,6,12]],[DAY,"day",[1,2,4,7,14,30,60,90,180]],[YEAR,"year",[1,2,5,10,20,50]]]
+ .flatMap(([unit,name,counts])=>counts.map(count=>({length:unit*count,text:`${count} ${name}${count==1?"":"s"}`})));
+/* A range of one length around a moment, moved where needed to stay between two times. It starts on a whole second, except when it is short. */
+function rangeAround(middle,{length,text},first,last){
+ const start=Math.max(first,Math.min(last-length,middle-length/2)),from=length<MINUTE?Math.round(start):Math.floor(start/SECOND)*SECOND;
+ return{from,to:from+length,text}
+}
+/* The time around one event: 10 minutes, or more when the nearest event like it is further away, up to a day. */
+function rangeNear(time,nearest){
+ const length=ZOOM_LENGTHS.find(({length})=>length>=10*MINUTE&&(length>=(nearest??0)*2.2||length>=DAY)).length;
+ const{from,to}=rangeAround(time,{length},-Infinity,Infinity);return{from,to}
+}
+/* The next narrower range within what the chart shows, or null when there is none. "bars" are the starts of the bars, which all hold events.
+   It keeps the middle of the chart, unless nothing happened there. Then it goes to the nearest bar. */
+function zoomIn({from,to,bars,barLength}){
+ if(!bars.length)return null;
+ const first=Math.max(bars[0],from??-Infinity),last=Math.min(bars.at(-1)+barLength,to??Infinity);
+ const next=ZOOM_LENGTHS.findLast(({length})=>length<=(last-first)*.8);
+ // A single bar can't be narrowed, but the time around it can.
+ if(!next)return bars.length==1&&from!=null&&to!=null&&bars[0]>=from&&bars[0]<=to&&to-from>2*barLength?zoomAround(bars[0]+barLength/2,from,to):null;
+ const middle=(first+last)/2,range=rangeAround(middle,next,first,last);
+ if(bars.some(bar=>bar>=range.from&&bar+barLength<=range.to))return range;
+ const centers=bars.map(bar=>bar+barLength/2).filter(center=>center>=first&&center<=last);
+ const nearest=centers.reduce((best,center)=>Math.abs(center-middle)<Math.abs(best-middle)?center:best,centers[0]??middle);
+ return rangeAround(nearest,next,first,last)
+}
+function zoomAround(middle,from,to){
+ const next=ZOOM_LENGTHS.findLast(({length})=>length<=(to-from)*.8);return next?rangeAround(middle,next,from,to):null
+}
+/* The next wider range, or null when all time is shown already. "first" and "last" are the first and last times in the log set.
+   Once a range would cover the whole log set it becomes all time, which has no start or end. */
+function zoomOut({from,to,first,last}){
+ if(from==null&&to==null)return null;
+ const all={from:null,to:null,text:"all time"};if(first==null||last==null)return all;
+ const start=from??Math.min(first,to),end=to??Math.max(last,from),next=ZOOM_LENGTHS.find(({length})=>length>=Math.abs(end-start)*1.25);
+ return!next||next.length>=last-first?all:rangeAround((start+end)/2,next,first,last)
+}
+
 /* ---------- IP map ---------- */
 // Web Mercator, as used by the map tiles. The map stops short of the poles, where that projection stretches land beyond recognition.
 const GEO_TILE_SIZE=256,GEO_MIN_ZOOM=2,GEO_MAX_ZOOM=18,GEO_NORTH=84,GEO_SOUTH=-58,GEO_LIMIT=85.05112878;
@@ -155,6 +196,23 @@ function indicatorText({kind,value},results){
  lines.push(`Sources: ${[...new Set(results.map(result=>result.provider))].join(", ")}`);
  return lines.join("\n")
 }
-const exported={guessKind,moveItem,playbookDraft,playbookFromDraft,draftResponse,wallClock,wallText,momentOf,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,mapLines,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
+
+/* ---------- linked cases ---------- */
+/* Which other cases show in this one. `found` is what the server says about them: `related` share an indicator,
+   `linked_by` have a link to this case, and `unlinked_by` were unlinked from it. What this case says wins over what
+   the other one says. */
+function caseLinks(links,found={}){
+ const linked=links.filter(link=>!link.unlinked),unlinked=links.filter(link=>link.unlinked),ids=list=>new Set((list||[]).map(({id})=>id));
+ const here=ids(linked),apart=ids(unlinked),elsewhere=(found.unlinked_by||[]).filter(({id})=>!here.has(id)&&!apart.has(id));
+ elsewhere.forEach(({id})=>apart.add(id));
+ const shown=list=>(list||[]).filter(({id})=>!apart.has(id));
+ return{linked,unlinked,elsewhere,related:shown(found.related),linkedBy:shown(found.linked_by)}
+}
+/* Links or unlinks a case. The note stays, for when it is linked again. */
+function setCaseLink(links,id,unlinked,note=""){
+ const link=links.find(link=>link.id==id);
+ if(link)link.unlinked=unlinked;else links.push({id,note,unlinked})
+}
+const exported={caseLinks,setCaseLink,guessKind,moveItem,playbookDraft,playbookFromDraft,draftResponse,wallClock,wallText,momentOf,rangeNear,zoomIn,zoomOut,GEO_TILE_SIZE,GEO_MIN_ZOOM,GEO_MAX_ZOOM,geoWorldSize,geoProject,geoUnproject,geoMinZoom,geoConstrain,mapLines,providerNames,LOOKUP_FAILED,sameIndicator,lookupsToSave,savedLookups,indicatorText};
 if(typeof module!=="undefined"&&module.exports)module.exports=exported;else Object.assign(root,exported);
 })(globalThis);

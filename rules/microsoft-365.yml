@@ -1,0 +1,295 @@
+title: An inbox rule hides, deletes or forwards mail
+id: 835ecb99-48fc-5db7-8922-393ecfeb11c3
+status: experimental
+description: Attackers add such rules so that the owner doesn't see replies or warnings.
+author: LogLens
+logsource:
+  product: loglens
+  service: purview
+detection:
+  operation:
+    LogLens.event:
+      - New-InboxRule
+      - Set-InboxRule
+      - UpdateInboxRules
+  hides_delete:
+    DeleteMessage: 'true'
+  hides_soft:
+    SoftDeleteMessage: 'true'
+  hides_move:
+    MoveToFolder|contains:
+      - rss
+      - archive
+      - deleted
+      - junk
+      - conversation history
+      - notes
+  hides_forward:
+    ForwardTo|exists: true
+  hides_attachment:
+    ForwardAsAttachmentTo|exists: true
+  hides_redirect:
+    RedirectTo|exists: true
+  hides_action:
+    OperationProperties.RuleActions|contains:
+      - Delete
+      - Forward
+      - Redirect
+  condition: operation and 1 of hides_*
+falsepositives:
+  - People do sort mail into folders. Look at the words the rule searches for.
+level: high
+tags:
+  - attack.defense-evasion
+  - attack.t1564.008
+  - attack.t1114.003
+  - loglens.persist
+---
+title: An inbox rule was added or changed
+id: cef5687c-521e-5184-bed3-59171f2799aa
+status: experimental
+description: Attackers use rules to hide or forward mail. This one has no clear sign of that.
+author: LogLens
+logsource:
+  product: loglens
+  service: purview
+detection:
+  selection:
+    LogLens.event:
+      - New-InboxRule
+      - Set-InboxRule
+      - UpdateInboxRules
+  condition: selection
+falsepositives:
+  - Common. Compare with other signs for the same account.
+level: low
+tags:
+  - attack.defense-evasion
+  - attack.t1564.008
+  - loglens.persist
+---
+title: A mailbox forwards all its mail
+id: 7e1014c9-0110-51ab-978b-fff595cd4bff
+status: experimental
+description: Forwarding keeps sending mail to someone else, even after the password is changed.
+author: LogLens
+logsource:
+  product: loglens
+  service: purview
+detection:
+  operation:
+    LogLens.event: Set-Mailbox
+  forward_smtp:
+    ForwardingSmtpAddress|exists: true
+  forward_address:
+    ForwardingAddress|exists: true
+  condition: operation and 1 of forward_*
+falsepositives:
+  - Set up when someone leaves or is away.
+level: high
+tags:
+  - attack.collection
+  - attack.t1114.003
+  - loglens.persist
+---
+title: Someone was given access to another person's mailbox
+id: fe51af13-c4a9-569f-bebb-728166990fa2
+status: experimental
+description: Attackers give themselves access so that they can read mail from a second account.
+author: LogLens
+logsource:
+  product: loglens
+  service: purview
+detection:
+  selection:
+    LogLens.event:
+      - Add-MailboxPermission
+      - Add-RecipientPermission
+      - Add-MailboxFolderPermission
+  condition: selection
+falsepositives:
+  - Common for assistants and shared mailboxes.
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1098.002
+  - loglens.persist
+---
+title: An app was given permissions
+id: be195beb-c2bd-5aec-a43a-6e394b379efc
+status: experimental
+description: The app keeps this access after a password reset, until someone removes it.
+author: LogLens
+logsource:
+  product: loglens
+  service: purview, entra-id, entra-csv
+detection:
+  selection:
+    LogLens.event|startswith:
+      - Consent to application
+      - Add OAuth2PermissionGrant
+      - Add delegated permission grant
+      - Add app role assignment
+  condition: selection
+falsepositives:
+  - Expected when a new tool is set up.
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1528
+  - loglens.persist
+---
+title: A secret was added to an app
+id: ed754b3c-5834-5ddb-af10-d3cc99814169
+status: experimental
+description: With its own secret, an app can sign in without any user.
+author: LogLens
+logsource:
+  product: loglens
+  service: purview, entra-id, entra-csv
+detection:
+  selection:
+    LogLens.event|contains:
+      - Certificates and secrets management
+      - Add service principal credentials
+  condition: selection
+falsepositives:
+  - Secrets are renewed from time to time.
+level: high
+tags:
+  - attack.persistence
+  - attack.t1098.001
+  - loglens.persist
+---
+title: An administrator role was given in Microsoft 365
+id: ce2fd983-5daf-5a7d-866b-ddb13b62459a
+status: experimental
+description: An attacker with an administrator account can give another account the same power, to keep it.
+author: LogLens
+logsource:
+  product: loglens
+  service: purview, entra-id, entra-csv
+detection:
+  selection:
+    LogLens.event|startswith:
+      - Add member to role
+      - Add eligible member to role
+  condition: selection
+falsepositives:
+  - New staff in the IT team.
+level: high
+tags:
+  - attack.privilege-escalation
+  - attack.t1098.003
+  - loglens.persist
+---
+title: A sign-in method was added, removed or reset
+id: 98a425f7-4466-51c8-bd38-e0707d9047c3
+status: experimental
+description: An attacker who adds their own phone or app passes the second step from then on.
+author: LogLens
+logsource:
+  product: loglens
+  service: purview, entra-id, entra-csv
+detection:
+  selection:
+    LogLens.event|contains:
+      - registered security info
+      - deleted security info
+      - changed default security info
+      - registered all required security info
+      - Disable Strong Authentication
+      - Admin deleted security info
+  condition: selection
+falsepositives:
+  - Expected with a new phone or a help desk call.
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1098.005
+  - loglens.persist
+---
+title: Audit logging was turned off
+id: 66147f9f-2457-5c6d-8017-d6c17474c03e
+status: experimental
+description: Without the audit log, later steps leave no trace.
+author: LogLens
+logsource:
+  product: loglens
+  service: purview
+detection:
+  config:
+    LogLens.event: Set-AdminAuditLogConfig
+    UnifiedAuditLogIngestionEnabled: 'false'
+  bypass:
+    LogLens.event: Set-MailboxAuditBypassAssociation
+  condition: config or bypass
+falsepositives:
+  - This is rarely a false alarm.
+level: high
+tags:
+  - attack.defense-evasion
+  - attack.t1562.008
+  - loglens.persist
+---
+title: Microsoft rated the sign-in as risky
+id: 41b683fd-eba4-5c74-ab9f-788bc1200903
+status: experimental
+description: Microsoft's own checks found this sign-in or account at risk.
+author: LogLens
+logsource:
+  product: loglens
+  service: entra-id, entra-csv
+detection:
+  level_signin:
+    riskLevelDuringSignIn:
+      - medium
+      - high
+  level_total:
+    riskLevelAggregated:
+      - medium
+      - high
+  state:
+    riskState:
+      - atRisk
+      - confirmedCompromised
+  condition: 1 of level_* or state
+falsepositives:
+  - Travel, a new device or a VPN can cause it.
+level: high
+tags:
+  - attack.initial-access
+  - attack.t1078.004
+  - loglens.signin
+---
+title: Sign-in with an old mail protocol
+id: 7a2cc5e7-3b35-5ca9-b6c4-775f106109ad
+status: experimental
+description: These protocols can't ask for a second step, so attackers try stolen passwords there.
+author: LogLens
+logsource:
+  product: loglens
+  service: entra-id, entra-csv
+detection:
+  client:
+    clientAppUsed|contains:
+      - IMAP
+      - POP
+      - Authenticated SMTP
+      - Other clients
+    LogLens.signin: success
+  csv:
+    Client app|contains:
+      - IMAP
+      - POP
+      - Authenticated SMTP
+      - Other clients
+    LogLens.signin: success
+  condition: client or csv
+falsepositives:
+  - Old printers and mail programs still use them.
+level: medium
+tags:
+  - attack.initial-access
+  - attack.t1078.004
+  - loglens.signin
