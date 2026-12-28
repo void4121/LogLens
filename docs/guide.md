@@ -289,7 +289,7 @@ The **IOC Registry** (the fingerprint icon at the top) keeps indicators across c
 
 ## The graph and the IP map
 
-The **Graph** tab has six views: the entity network, one entity and its neighbors, a timeline, a table of what appears together, traffic from source to destination, and IP locations. **Capture graph for report** saves the current view as evidence for the Word report.
+The **Graph** tab has five views: the entity network, one entity and its neighbors, **How it spread** (how the attacker probably got in, and which accounts were affected), traffic from source to destination, and IP locations. **Capture graph for report** saves the current view as evidence for the Word report.
 
 The **IP locations** view has a built-in map that needs no key or internet connection. It outlines every country, and the states or provinces of the United States, Canada, Brazil, Australia, China, India, Indonesia, Russia and South Africa. Dashed lines are disputed borders.
 

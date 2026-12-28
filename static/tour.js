@@ -51,7 +51,7 @@ const STEPS=[
  {part:"IOCs",at:"iocs",on:"#observed-entities",title:"Observed entities",text:"Values you saved from an event that aren't indicators yet, such as a device name. You can turn one into an indicator later."},
  {part:"IOCs",at:"iocs",on:".ioc-summary",title:"All indicators in one place",text:"Every indicator by type, ready to copy into a block list, ticket or message."},
 
- {part:"Graph",at:"graph",on:"#gwrap",open:"network",title:"Graph",text:"Shows who and what appears together in the logs. Filled dots are indicators and hollow ones were only seen in the logs. Drag to move a dot, scroll to zoom, and click one to see its connections. Untick a kind under <b>Graph controls</b> to hide it."},
+ {part:"Graph",at:"graph",on:"#gwrap",open:"network",title:"Graph",text:"Shows who and what appears together in the logs. Filled dots are indicators and hollow ones were only seen in the logs. Drag to move a dot, scroll to zoom, and click one to see its connections."},
  {part:"Graph",at:"graph",on:"#gtoolbar",title:"Five views",text:"Switch from the network to one entity and its neighbors, <b>How it spread</b> from account to account, traffic from source to destination, or a map. <b>Capture graph for report</b> saves the current view as evidence."},
  {part:"Graph",at:"graph",on:"#gwrap",open:"map",title:"IP locations",text:"The map works offline. For city estimates, install the free GeoLite2 database under <b>Workspace → API keys</b>. Locations are estimates and often show a provider or VPN, not the person."},
 

@@ -29,6 +29,7 @@ New in 0.9.0:
 - **Log guide:** what you or a coworker asked for is marked **Investigator requested**, with the date. **LogLens suggests** marks the logs nobody has requested yet.
 - **Detection rules:** a page under **Workspace** shows every rule with its exact text. Turn rules on or off, add Sigma rules, or write your own with the guide or your AI assistant.
 - **Audit:** a window you can open from any case tab lists what changed in a case, when, and on which computer. Go to a change, undo it, or redo it. Changes to logs and evidence files can't be undone. It starts with changes made in this version.
+- **Graph:** **How it spread** shows how the attacker probably got in and which accounts were affected. It replaces the timeline lanes and the co-occurrence matrix. The lines in the entity network are easier to see.
 - **Timeline:** arrows on the line show which way time runs, also with the newest first.
 - **Logs:** the MITRE ATT&CK section of an event is closed until you open it, and names the techniques that the detection rules match.
 - **Personalization:** a page under **Workspace** for the theme, page width, background and guided tour. It can also put the case tabs in a menu that slides out from the left.
