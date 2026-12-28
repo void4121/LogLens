@@ -90,11 +90,18 @@ function withGuesses(list,field,lines,guess){
  const known=list||[],texts=[...new Set(lines.map(trimmed))].filter(text=>text&&!lineOrigin(known,field,text));
  return[...known,...texts.map(text=>({field,text,origin:guess(text)})).filter(({origin})=>origin)]
 }
-/* "Line 2" or "Lines 2-4, 7" */
-function lineNumbers(numbers){
+/* What to paint behind a text box: its rows, each made of the pieces that have an origin of their own. Several entries
+   can share a row, such as "a@example.org, b@example.org". `lines` are the entries. */
+function paintRows(text,lines,originOf){
+ const rows=text.split(/\r?\n/),from=line=>originOf(line)?.from||"";
+ if(rows.length>1||lines.length<2)return rows.map(row=>[{text:row,from:from(row)}]);
+ return[text.split(/([,;])/).map((piece,index)=>({text:piece,from:index%2?"":from(piece)}))]
+}
+/* "Line 2" or "Lines 2-4, 7". Entries that share a row are items. */
+function lineNumbers(numbers,word="Line"){
  const runs=[];
  for(const number of numbers){const last=runs.at(-1);if(last&&last[1]===number-1)last[1]=number;else runs.push([number,number])}
- return`${numbers.length===1?"Line":"Lines"} ${runs.map(([from,to])=>from===to?from:`${from}-${to}`).join(", ")}`
+ return`${word}${numbers.length===1?"":"s"} ${runs.map(([from,to])=>from===to?from:`${from}-${to}`).join(", ")}`
 }
 
 /* ---------- going back ---------- */
@@ -108,7 +115,7 @@ function originHref(origin,caseId){
  if(origin.from==="graph"&&origin.value)return at("graph",{focus:`${origin.kind}:${origin.value}`});
  return""
 }
-const tested={timelineOrigins,entityOrigin,iocOrigin,lineOrigin,markLines,followLines,lineGroups,withGuesses,markTyped,writtenBy,addedBy,lineNumbers,originHref};
+const tested={timelineOrigins,entityOrigin,iocOrigin,lineOrigin,markLines,followLines,lineGroups,withGuesses,markTyped,writtenBy,addedBy,paintRows,lineNumbers,originHref};
 if(inNode){module.exports=tested;return}
 
 /* ---------- the page ---------- */
@@ -160,6 +167,15 @@ const originMarks=origins=>{const marks=origins.map(origin=>originMark(origin)).
 const lineMarkBox=(field,index="")=>`<div class="origin-marks" data-line-marks="${esc(field)}" data-line-index="${index}"></div>`;
 const CASE_TITLE="case_title";
 const fieldLines=field=>field===CASE_TITLE?[C.title||""]:duplicateLines(field).lines;
+/* Numbers the lines of a text box and colors each like its mark, so that "Lines 2-4" can be found. This is a copy of the
+   text behind the box, laid out in the same way. Nothing is measured, because that is slow. */
+function paintLines(area,lines,originOf){
+ let box=area.closest(".line-box");
+ if(!box){box=root.document.createElement("span");box.className="line-box";area.replaceWith(box);box.innerHTML='<span class="line-paint" aria-hidden="true"></span>';box.append(area);area.addEventListener("scroll",()=>{box.firstChild.scrollTop=area.scrollTop})}
+ const rows=lines.filter(trimmed).length>1?paintRows(area.value,lines,originOf):[];
+ box.classList.toggle("numbered",rows.length>1);
+ box.firstChild.innerHTML=rows.map(row=>rows.length>1?`<span class="line-row" data-from="${row[0].from}">${esc(row[0].text)||"&#8203;"}</span>`:row.map(({text,from})=>`<span data-from="${from}">${esc(text)}</span>`).join("")).join("")
+}
 /* Guesses only from the exact text that LogLens writes, or from the audit trail. */
 function lineGuesser(){
  const category=CATS[C.category||"phishing"]||CATS.other,suggested=category.responseAttributes||DEFAULT_RESPONSE_ATTRIBUTES;
@@ -181,7 +197,10 @@ function drawLineMarks(field=""){
  root.document.querySelectorAll(":is(#p-overview,#p-report) [data-line-marks]").forEach(box=>{
   const name=box.dataset.lineMarks,index=box.dataset.lineIndex;if(field&&name!==field)return;
   const lines=fieldLines(name),origins=known(name,lines);
-  box.innerHTML=index!==""?originMark(lineOrigin(origins,name,lines[index])):lineGroups(origins,name,lines).map(group=>originMark(group.origin,lines.filter(trimmed).length>1?lineNumbers(group.lines):"")).join("")
+  if(index!==""){box.innerHTML=originMark(lineOrigin(origins,name,lines[index]));return}
+  const area=box.parentElement.querySelector("textarea"),word=area&&!area.value.includes("\n")?"Item":"Line";
+  box.innerHTML=lineGroups(origins,name,lines).map(group=>originMark(group.origin,lines.filter(trimmed).length>1?lineNumbers(group.lines,word):"")).join("");
+  if(area)paintLines(area,lines,line=>lineOrigin(origins,name,line))
  })
 }
 /* Call after adding lines to a field. */

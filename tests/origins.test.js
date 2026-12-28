@@ -1,7 +1,7 @@
 // Run with: node --test tests/origins.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { timelineOrigins, iocOrigin, lineOrigin, markLines, followLines, lineGroups, withGuesses, markTyped, writtenBy, addedBy, lineNumbers, originHref } = require("../static/origins.js");
+const { timelineOrigins, iocOrigin, lineOrigin, markLines, followLines, lineGroups, withGuesses, markTyped, writtenBy, addedBy, lineNumbers, paintRows, originHref } = require("../static/origins.js");
 const { mergeTimeline, mergeIoc } = require("../static/duplicates.js");
 const { mergeVersions, mergeLookups } = require("../static/merge.js");
 const { applyPlan } = require("../static/ai-import.js");
@@ -115,4 +115,13 @@ test("the audit trail says which older lines and entries someone typed", () => {
 test("names from a test build don't split what investigators typed", () => {
   const typed = (text, name) => ({ field: "analysis", text, origin: { from: "person", name } });
   assert.equal(lineGroups([typed("One", "sam on PC-2"), typed("Two")], "analysis", ["One", "Two"]).length, 1);
+});
+
+test("the text behind a box is split into its lines, or into the items of one line", () => {
+  const originOf = (line) => (line.trim() === "b" ? { from: "ai" } : null);
+  assert.deepEqual(paintRows("a\n\nb", ["a", "", "b"], originOf).map(([{ text, from }]) => [text, from]), [["a", ""], ["", ""], ["b", "ai"]]);
+  const [row] = paintRows("a, b; c", ["a", " b", " c"], originOf);
+  assert.equal(row.map(({ text }) => text).join(""), "a, b; c");
+  assert.deepEqual(row.filter(({ from }) => from), [{ text: " b", from: "ai" }]);
+  assert.equal(lineNumbers([1, 2], "Item"), "Items 1-2");
 });
